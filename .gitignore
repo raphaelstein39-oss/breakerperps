@@ -24,3 +24,6 @@ id.json
 .idea/
 .vscode/
 .env
+
+# build output of the app
+dist/
