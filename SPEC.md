@@ -1,6 +1,6 @@
 # Breaker v1 specification
 
-Status: draft 5, 2 December 2026, after the gate test (`GATE-RESULT.md`) and the first program review (`REVIEW-programm.md`). This file is the single source of truth. Change it first, then the code.
+Status: draft 6, 2 December 2026, after the gate test (`GATE-RESULT.md`), the first program review and its follow-up (`REVIEW-programm.md`). This file is the single source of truth. Change it first, then the code.
 
 ## 1. Problem and user
 
@@ -14,7 +14,7 @@ Breaker lets the trader sign one account-level rule: when the account's collater
 - One trip per rule. After a successful trip the rule is used up. The trader arms again if they want more protection.
 - One market and one direction per rule.
 - The program can only reduce. It cannot withdraw, open or increase positions. One side effect: if the trader's own resting order in the rule's market stands in the way of the reducing order, Phoenix cancels that order.
-- The position that gets reduced must be in a market on a short allowlist of crypto asset IDs. The program enforces the allowlist. The account may also hold equity positions, and their losses count toward the trigger.
+- The position that gets reduced must be in a market on a short allowlist of crypto asset IDs: SOL (0), BTC (1), ETH (2), confirmed against the perp asset map on mainnet (`docs/MAINNET-FACTS.md`). The program enforces the allowlist. The account may also hold equity positions, and their losses count toward the trigger.
 - A rule applies to whatever position is open in its market and direction when it trips, until it expires. That includes a position the trader closed and reopened after arming. The UI says so.
 
 ## 3. Components
@@ -82,7 +82,7 @@ Before the order:
 
 The order:
 
-7. CPI `PlaceMarketOrderDelegated` (`rust/ix/src/cpi.rs` line 1082): opposite side, `num_base_lots = min(max_base_lots, current size)`, `min_base_lots_to_fill = min_base_lots`, `price_in_ticks` = limit, `order_flags = ReduceOnly`, short `last_valid_slot`, `self_trade_behavior = CancelProvide`. With `CancelProvide` Phoenix cancels the trader's own resting order if the reducing order would trade against it, and the trip goes on. With `Abort` the trip would fail for as long as that order rests (owner decision, 2 December; counts as built only once its test passes). Signed with `invoke_signed` by the delegate PDA, passing the permission account. Phoenix clamps a reduce-only order to the position size and never flips the position (gate test G4).
+7. CPI `PlaceMarketOrderDelegated` (`rust/ix/src/cpi.rs` line 1082): opposite side, `num_base_lots = min(max_base_lots, current size)`, `min_base_lots_to_fill = min_base_lots`, `price_in_ticks` = limit, `order_flags = ReduceOnly`, short `last_valid_slot`, `self_trade_behavior = CancelProvide`. With `CancelProvide` Phoenix cancels the trader's own resting order if the reducing order would trade against it, and the trip goes on. With `Abort` the trip would fail for as long as that order rests (owner decision, 2 December; tested against the mainnet programs: the own order is cancelled and the fill comes from other makers). Signed with `invoke_signed` by the delegate PDA, passing the permission account. Phoenix clamps a reduce-only order to the position size and never flips the position (gate test G4).
 
 After the order, from fresh Hawkeye reads:
 
@@ -122,7 +122,7 @@ Gate result, 2 December: this path works for orders. The single action survives 
 - Finds armed accounts by reading rule accounts from chain.
 - Reads the margin from chain through the SDK's Hawkeye simulation over RPC (`viewMargin`, `ts/src/rpc.ts`), the same source `trip` uses. The simplest loop simulates `trip` itself and sends it when the simulation succeeds. The Phoenix API is only needed for exchange metadata. RPC: Helius.
 - Calls `trip` when the threshold is crossed. Simulates first.
-- Builds the transaction the normal way: compute budget instruction, real signatures. The same code path is used in tests and on mainnet. The gate probe used about 164,000 compute units, 15 accounts and 666 bytes, so no address lookup table is needed there. The real `trip` used 176,865 compute units with two open positions (16 accounts, 646 bytes). The keeper simulates `trip` and sets the compute unit limit to the simulated use plus 20%, at least 300,000 and at most 1,400,000. A fixed limit is not safe: the Hawkeye margin reads are expected to cost more with every open position (not measured yet).
+- Builds the transaction the normal way: compute budget instruction, real signatures. The same code path is used in tests and on mainnet. The gate probe used about 164,000 compute units, 15 accounts and 666 bytes, so no address lookup table is needed there. The real `trip` used 176,865 compute units with two open positions and 193,094 with three, so about 16,000 per further position (16 accounts, 646 bytes in both cases). With two positions and one own resting order that gets cancelled it used about 203,500. These are fixture numbers. The keeper simulates `trip` and sets the compute unit limit to the simulated use plus 20%, at least 300,000 and at most 1,400,000. A fixed limit is not safe for accounts with many positions.
 - Reports only confirmed outcomes: tripped, trip failed. Shows "last observed" and "last confirmed execution" as separate values.
 - Telegram is optional and the first thing to cut. If built, it stores only wallet address to chat ID.
 
@@ -131,7 +131,7 @@ Gate result, 2 December: this path works for orders. The single action survives 
 Screens. Visual reference: `design/Breaker-Vorschau-v2.html` (warm light workspace, dark risk chart, orange scenario point). Desktop first; the same layout collapses to one column on phones. Where the reference and this file differ, this file wins.
 
 1. **Stress test** (no wallet): enter an address, see account load and margin, apply one of three fixed scenarios with a scale slider, see each position's stop and whether it was reached. The demo link opens in a four-step walkthrough of the reference scenario: both markets fall a little, no stop fires, the account reaches the liquidation level, the same day with the rule. Each step is a fixed slider position with one sentence of text. After the last step the slider is free. The chart can draw the buffer with the rule as a second line, starting at the trip point.
-2. **Set up breaker**: threshold, position, maximum quantity, minimum fill, price limit, expiry. One screen states in plain words: which account, which market, which direction, how much at most, at what price limit, until when. Below it, separately: what Phoenix's permission allows, and what Breaker's code narrows it to. It also shows the worst accepted outcome: the buffer after a fill of exactly the minimum quantity at exactly the price limit. Only crypto positions can be chosen as the leg to reduce. The form refuses a price limit at or above the cap in section 9.
+2. **Set up breaker**: threshold, position, maximum quantity, minimum fill, price limit, expiry. One screen states in plain words: which account, which market, which direction, how much at most, at what price limit, until when. Below it, separately: what Phoenix's permission allows, and what Breaker's code narrows it to. It also shows the worst accepted outcome: the buffer after a fill of exactly the minimum quantity at exactly the price limit. Only crypto positions can be chosen as the leg to reduce. The form refuses a price limit at or above the cap in section 9. The default price limit is 1.5%, or the market's cap rounded down to 0.1% where that is lower (BTC on mainnet: 1.2%).
 3. **Monitor**: state (armed, tripped), before and after values (effective collateral, maintenance margin, ratio, dollar buffer, position in lots, signed minimum and maximum, actual fill), activity log with transaction links, keeper status, revoke. The Phoenix permission is shown as its own state: granted (1 order), used up, revoked or expired. After a successful trip it is used up.
 
 A stop is shown as "waiting" only if it exists in the account data. Anything simulated is labelled as simulated. UI copy is English.
@@ -158,7 +158,7 @@ Cap on the price limit. Selling notional N at slippage s with taker fee f lowers
 
 L is the market's highest max leverage, read on chain from leverage tier 0 of the perp asset map. Tiers are non-increasing (`rust/math/src/leverage_tiers.rs` lines 55 to 58), so tier 0 gives the tightest cap.
 
-The formula assumes maintenance margin is 50% of initial margin. Phoenix stores that factor per market on chain (`risk_factors[0]`, `rust/accounts/src/perp_asset_map/metadata.rs` line 70). `arm` uses the smaller of 50% and the stored factor, so the cap is never looser than this section says. The test fixture stores 60%. The mainnet value is read before deploy.
+The formula assumes maintenance margin is 50% of initial margin. Phoenix stores that factor per market on chain (`risk_factors[0]`, `rust/accounts/src/perp_asset_map/metadata.rs` line 70). `arm` uses the smaller of 50% and the stored factor, so the cap is never looser than this section says. Mainnet stores 5000 for SOL, BTC and ETH, read from chain at slot 476715967 on 2 December (`docs/MAINNET-FACTS.md`). With mainnet's highest leverage (SOL 25×, BTC 40×, ETH 25×) the highest accepted `max_slippage_bps` is 196 for SOL and ETH and 121 for BTC. The test fixture stores 6700 for BTC and 5000 for ETH and SOL.
 
 ## 10. Reference scenario
 
@@ -194,7 +194,7 @@ Finding from the numbers: reducing a leg that is not moving only lowers the marg
 
 ## 11d. Program ID
 
-The code still declares the program ID of Phoenix's example program (`6oy4nTsJWjAyMX86fxbWVK7UfpWPzzG6AdLouhLNkoen`, rise-public `programs/close-position-and-withdraw/src/lib.rs` line 19). Nobody on this project holds that key. Breaker's own program address is `FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro` (keypair generated by the owner on 2 December, kept outside the repo). Program, web app and keeper all use this address; the code is switched over before any deploy. Rule and delegate addresses derive from the program ID: a permission granted to a delegate under a foreign ID would belong to someone else's program.
+Breaker's program address is `FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro`. The owner generated the keypair on 2 December and keeps it outside the repo. The program declares this address, and web app and keeper read it from `packages/core/src/program-id.ts`; a test keeps the two equal. The fork started with the ID of Phoenix's example program (`6oy4nTsJWjAyMX86fxbWVK7UfpWPzzG6AdLouhLNkoen`, rise-public `programs/close-position-and-withdraw/src/lib.rs` line 19), whose key nobody on this project holds; a test fails if that ID comes back. Rule and delegate addresses derive from the program ID: a permission granted to a delegate under a foreign ID would belong to someone else's program.
 
 ## 11a. Market sessions
 
