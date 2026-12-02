@@ -916,24 +916,51 @@ fn rearm_replaces_a_tripped_rule() {
 #[test]
 fn trip_cost_compute_units_accounts_and_size() {
     let mut s = armed();
-    let accounts = s.trip_accounts(NONCE, "BTC");
-    let ix = trip_ix(&s.program_id, &accounts);
-    let keeper = s.context.signer_pubkey(KEEPER_SEED);
-    let message = solana_message::Message::new(
-        &with_compute_budget(TRIP_COMPUTE_UNIT_LIMIT, vec![ix]),
-        Some(&keeper),
-    );
-    let signatures = message.header.num_required_signatures as usize;
-    let size = 1 + 64 * signatures + message.serialize().len();
-    let tx = s.trip_succeeds(&accounts, "trip cost");
-    println!(
-        "COST trip: compute_units={} limit={} account_keys={} signatures={} tx_bytes={} (max 1232)",
-        tx.compute_units_consumed,
-        TRIP_COMPUTE_UNIT_LIMIT,
-        message.account_keys.len(),
-        signatures,
-        size
-    );
-    assert!(tx.compute_units_consumed <= TRIP_COMPUTE_UNIT_LIMIT as u64);
-    assert!(size <= 1232);
+    let units = s.trip_cost("two positions");
+    assert!(units <= TRIP_COMPUTE_UNIT_LIMIT as u64);
+}
+
+/// REVIEW-programm.md S1: the Hawkeye margin reads were expected to cost more
+/// with every open position. Same rule and drop as above, plus a SOL long.
+#[test]
+fn trip_cost_with_three_open_positions() {
+    let mut s = opened();
+    let sol = s.context.market("SOL");
+    let ix = market_order_ix(&s.context, &s.actor, &sol, Side::Bid, SOL_LONG_LOTS);
+    let seed = s.actor.seed.clone();
+    send(&mut s.context, vec![ix], &seed, "open-sol-long");
+    let trader = s.trader_account;
+    assert_eq!(hawkeye_asset(&mut s.context, trader, SOL_ASSET_ID).base_lots, SOL_LONG_LOTS as i64);
+    let params = default_arm_params(s.expires_at);
+    s.arm(&params).expect("arm should succeed");
+    s.drop_prices();
+    let units = s.trip_cost("three positions");
+    assert!(units <= TRIP_COMPUTE_UNIT_LIMIT as u64);
+}
+
+impl Scenario {
+    /// Trips the default rule and prints compute units, account keys and
+    /// transaction size.
+    fn trip_cost(&mut self, label: &str) -> u64 {
+        let accounts = self.trip_accounts(NONCE, "BTC");
+        let ix = trip_ix(&self.program_id, &accounts);
+        let keeper = self.context.signer_pubkey(KEEPER_SEED);
+        let message = solana_message::Message::new(
+            &with_compute_budget(TRIP_COMPUTE_UNIT_LIMIT, vec![ix]),
+            Some(&keeper),
+        );
+        let signatures = message.header.num_required_signatures as usize;
+        let size = 1 + 64 * signatures + message.serialize().len();
+        let tx = self.trip_succeeds(&accounts, label);
+        println!(
+            "COST trip ({label}): compute_units={} limit={} account_keys={} signatures={} tx_bytes={} (max 1232)",
+            tx.compute_units_consumed,
+            TRIP_COMPUTE_UNIT_LIMIT,
+            message.account_keys.len(),
+            signatures,
+            size
+        );
+        assert!(size <= 1232);
+        tx.compute_units_consumed
+    }
 }

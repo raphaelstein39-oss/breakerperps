@@ -48,11 +48,14 @@ const SETUP_COMPUTE_UNIT_LIMIT: u32 = 1_400_000;
 pub const KEEP_COLLATERAL_ATOMS: u64 = 560_000_000;
 pub const BTC_LONG_LOTS: u64 = 500;
 pub const ETH_LONG_LOTS: u64 = 1_000;
+/// Third position for the compute measurement (REVIEW-programm.md S1).
+pub const SOL_LONG_LOTS: u64 = 100;
 pub const BTC_PRICE_AFTER_DROP: f64 = 99_600.0;
 pub const ETH_PRICE_AFTER_DROP: f64 = 3_490.0;
 /// Fixture asset IDs (tests/fixture_facts.rs).
 pub const BTC_ASSET_ID: u32 = 0;
 pub const ETH_ASSET_ID: u32 = 1;
+pub const SOL_ASSET_ID: u32 = 2;
 pub const NONCE: u64 = 7;
 pub const RULE_TTL_SECONDS: i64 = 3_600;
 pub const KEEPER_SEED: &str = "breaker-keeper";
