@@ -1,6 +1,6 @@
 # Gate result
 
-Brief: `GATE-TEST.md`. Status: in progress. G1 and G2 pass; G3 to G10 follow.
+Brief: `GATE-TEST.md`. Status: in progress. G1 to G5 done; G6 to G10 follow.
 
 ## Environment
 
@@ -9,7 +9,7 @@ Brief: `GATE-TEST.md`. Status: in progress. G1 and G2 pass; G3 to G10 follow.
 - rise-public commit: `930d60041906c64eb388d74dfdccb1fe70138db6`
 - Cached mainnet binaries: see `docs/SETUP.md` (sha256 table, fetched 2 December 2026)
 - Tests: `programs/breaker/tests/gate.rs`, program instruction `trip_probe` in `programs/breaker/src/trip_probe.rs`
-- Command: `PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture` → `2 tests run: 2 passed, 0 skipped` (the inherited example test and G1/G2)
+- Command: `PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture` → `5 tests run: 5 passed, 0 skipped` (the inherited example test, G1/G2, G3, G4, G5)
 
 ## Scenario
 
@@ -25,11 +25,11 @@ Brief: `GATE-TEST.md`. Status: in progress. G1 and G2 pass; G3 to G10 follow.
 |---|---|---|---|
 | G1 | PDA with permission places reduce-only market order | pass | BTC position 500 → 300 lots. Phoenix logs `Place Market Order` under the Breaker program's CPI. Permission after the call: bits 0, actions 0. |
 | G2 | Hawkeye read after the order, same instruction | pass | The in-instruction reads equal independent Hawkeye reads after the transaction: before ec 482,009,250 / mm 254,080,000 / 500 lots; after ec 479,312,750 / mm 187,348,000 / 300 lots. EC/MM 1.897 → 2.558. Effective collateral fell (fill below mark), so the improvement comes from lower maintenance margin. |
-| G3 | Fill below `min_base_lots_to_fill` | | |
-| G4 | Order that would increase or flip the position | | |
-| G5a | Post-check fails on purpose; permission still has 1 action | | |
-| G5b | Valid call; order fills, remaining actions 0 | | |
-| G5c | Second valid call; rejected by Phoenix | | |
+| G3 | Fill below `min_base_lots_to_fill` | pass | Whole transaction fails with Phoenix `OrderIocMinimumNotMet` (custom 0x6002), position, margin and permission unchanged. Two cases: sell 500 with limit 99,400 (`Filled base: 400 base lots` of minimum 500), and sell 200 with limit 99,600 above the best bid (0 filled). |
+| G4 | Order that would increase or flip the position | pass, with a difference | Increase (buy 100 lots on the long): rejected, `OrderReduceOnlyIncreaseExposure` (custom 0x600c), nothing changed. Flip (sell 900 on a 500-lot long): Phoenix does not reject, it clamps the order to the position (`Original order size: BaseLots(900), new order size: BaseLots(500)`). With `min_base_lots_to_fill = 900` the transaction then fails with `OrderIocMinimumNotMet` (0x6002); with a minimum of 1 the position is closed to 0 and never turns short. |
+| G5a | Post-check fails on purpose; permission still has 1 action | pass | The order filled inside the instruction (200 lots), then the post-check failed with Breaker error 6105. Transaction rolled back: permission bits 8192, 1 action, position and margin unchanged. |
+| G5b | Valid call; order fills, remaining actions 0 | pass | 500 → 300 lots; permission after: bits 0, actions 0. |
+| G5c | Second valid call; rejected by Phoenix | pass | Phoenix: `Permission account does not have position authority permission`, `InstructionError(1, IncorrectAuthority)`. Nothing changed. |
 | G6 | Call after permission expired | | |
 | G7 | Call after permission revoked | | |
 | G8 | Account already below maintenance margin | | |
@@ -57,7 +57,12 @@ Each marked as: verified by test, read in source (file and line), or guessed.
 - The fixture's maker orderbook levels are the only liquidity. With them cancelled, a 200-lot sell filled 0 lots (`OrderIocMinimumNotMet`). Verified by test.
 - The account and order layout of `PlaceMarketOrderDelegated` in the Rust CPI (`rust/ix/src/cpi.rs:1082`) matches the TypeScript builder (`ts/src/core/ixBuilders/PlaceMarketOrderDelegated/ix.ts`): same order, global config writable, trader wallet read-only signer, permission writable. Read in source.
 - Hawkeye asset ids: BTC 0, ETH 1, SOL 2. Verified by test.
-- BTC and ETH positions share one margin calculation: the `ViewMargin` maintenance margin is the sum of both assets (33.5 + 8.75 USDC at entry). Verified by test. That the account is "cross-margin" in Phoenix's own terms: not yet found in source.
+- BTC and ETH positions share one margin calculation: the `ViewMargin` maintenance margin is the sum of both assets (33.5 + 8.75 USDC at entry). Verified by test.
+
+- Phoenix clamps a reduce-only order larger than the position to the position size instead of rejecting it. Verified by test (G4).
+- After the single action is used, Phoenix clears the permission bits as well as the counter (bits 8192 → 0). Verified by test (G1, G5b).
+- A rejected transaction does not consume the action, even when the order itself filled inside the instruction (all-or-nothing rollback). Verified by test (G5a).
+- The trader account is cross-margin: `max_positions = 128`, which `rust/ix/src/register_trader.rs:68` documents as cross margin (isolated: 1). Read in source and verified by test (asserted in G1).
 
 ## Logs
 

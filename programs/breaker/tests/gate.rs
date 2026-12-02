@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use borsh::{BorshSerialize, to_vec};
-use breaker::trip_probe::{DELEGATE_SEED, ProbePrice, TripProbeParams};
+use breaker::trip_probe::{DELEGATE_SEED, ProbePrice, TripProbeParams, probe_error};
 use phoenix_rise::accounts::owned::{Permission, Trader};
 use phoenix_rise::ix::HAWKEYE_PROGRAM_ID;
 use phoenix_rise::ix::constants::{
@@ -28,7 +28,9 @@ use phoenix_rise_litesvm_test::{
 };
 use solana_compute_budget_interface::ComputeBudgetInstruction;
 use solana_instruction::{AccountMeta, Instruction};
+use solana_instruction::error::InstructionError;
 use solana_pubkey::Pubkey;
+use solana_transaction_error::TransactionError;
 
 const PROGRAM_ENV: &str = "BREAKER_SO";
 const POSITION_AUTHORITY_PERMISSION: u64 = 1 << 13;
@@ -50,6 +52,12 @@ const ETH_ASSET_ID: u32 = 1;
 const TRIP_LOTS: u64 = 200; // 0.02 BTC
 const NONCE: u64 = 7;
 const PERMISSION_TTL_SECONDS: i64 = 3_600;
+/// Phoenix `OrderIocMinimumNotMet`, seen as custom error 0x6002.
+const PHOENIX_IOC_MINIMUM_NOT_MET: u32 = 0x6002;
+/// Phoenix `OrderReduceOnlyIncreaseExposure`, custom error 0x600c.
+const PHOENIX_REDUCE_ONLY_INCREASE_EXPOSURE: u32 = 0x600c;
+/// Cross margin per `rust/ix/src/register_trader.rs:68` (isolated: 1).
+const CROSS_MARGIN_MAX_POSITIONS: u32 = 128;
 
 // ---------------------------------------------------------------------------
 // Context
@@ -537,6 +545,58 @@ impl Scenario {
         );
     }
 
+    fn snapshot(&mut self) -> Snapshot {
+        let trader_account = self.trader_account;
+        let margin = self.margin();
+        let btc = hawkeye_asset(&mut self.context, trader_account, BTC_ASSET_ID);
+        let eth = hawkeye_asset(&mut self.context, trader_account, ETH_ASSET_ID);
+        let permission = self.permission_state();
+        let trader = decode_trader(&self.context, &self.trader_account);
+        Snapshot {
+            btc_lots: btc.base_lots,
+            eth_lots: eth.base_lots,
+            collateral: margin.collateral_quote_lots,
+            ec: margin.effective_collateral_quote_lots,
+            mm: margin.maintenance_margin_quote_lots,
+            permission_bits: permission.permission,
+            actions_remaining: permission.allowed_signer_actions,
+            position_authority: trader.position_authority,
+        }
+    }
+
+    /// Send trip_probe expecting failure; return the error and the logs.
+    fn probe_fails(
+        &mut self,
+        params: &TripProbeParams,
+        label: &str,
+    ) -> (TransactionError, Vec<String>) {
+        match self.try_probe(params) {
+            Ok(tx) => {
+                print_logs(&format!("{label} (unexpected success)"), &tx.logs);
+                panic!("{label}: trip_probe was expected to fail");
+            }
+            Err(failed) => {
+                print_logs(label, &failed.meta.logs);
+                println!("RESULT {label}: {:?}", failed.err);
+                (failed.err, failed.meta.logs)
+            }
+        }
+    }
+
+    fn probe_succeeds(&mut self, params: &TripProbeParams, label: &str) -> Vec<String> {
+        match self.try_probe(params) {
+            Ok(tx) => {
+                print_logs(label, &tx.logs);
+                println!("RESULT {label}: ok, {} CU", tx.compute_units_consumed);
+                tx.logs
+            }
+            Err(failed) => {
+                print_logs(&format!("{label} (FAILED)"), &failed.meta.logs);
+                panic!("{label}: trip_probe failed: {:?}", failed.err);
+            }
+        }
+    }
+
     /// The scenario precondition: below the test threshold, above IM.
     fn assert_in_trip_zone(&mut self) -> ViewMarginReturn {
         let margin = self.margin();
@@ -552,6 +612,33 @@ impl Scenario {
         assert!(ec > im, "account must still be above initial margin");
         margin
     }
+}
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+struct Snapshot {
+    btc_lots: i64,
+    eth_lots: i64,
+    collateral: i64,
+    ec: i64,
+    mm: u64,
+    permission_bits: u64,
+    actions_remaining: i64,
+    position_authority: Pubkey,
+}
+
+fn custom_error_at_probe(code: u32) -> TransactionError {
+    // Instruction 0 is the compute budget instruction, 1 is trip_probe.
+    TransactionError::InstructionError(1, InstructionError::Custom(code))
+}
+
+fn logs_contain(logs: &[String], needle: &str) -> bool {
+    logs.iter().any(|l| l.contains(needle))
+}
+
+/// True when the Phoenix program itself reported the failure.
+fn phoenix_failed(logs: &[String]) -> bool {
+    let phoenix = format!("Program {} failed", phoenix_id());
+    logs_contain(logs, &phoenix)
 }
 
 /// The values trip_probe logged for "before" or "after".
@@ -598,6 +685,8 @@ fn transaction_shape(scenario: &Scenario, params: &TripProbeParams) -> (usize, u
 fn gate_g1_g2_delegated_reduce_only_and_post_read() {
     let mut s = scenario();
     s.assert_primary_position_authority_is_wallet();
+    let trader = decode_trader(&s.context, &s.trader_account);
+    assert_eq!(trader.max_positions, CROSS_MARGIN_MAX_POSITIONS, "cross-margin trader account");
     let permission = s.permission_state();
     println!("permission before: {permission:?}");
     assert_eq!(permission.permission, POSITION_AUTHORITY_PERMISSION);
@@ -664,4 +753,140 @@ fn gate_g1_g2_delegated_reduce_only_and_post_read() {
         margin_after.effective_collateral_quote_lots <= margin_before.effective_collateral_quote_lots
     );
     assert!(buffer_improved(&margin_before, &margin_after));
+}
+
+// ---------------------------------------------------------------------------
+// G5: single-use permission across a rejected attempt and two valid calls
+
+#[test]
+fn gate_g5_single_use_permission() {
+    let mut s = scenario();
+    let start = s.snapshot();
+    assert_eq!(start.actions_remaining, 1);
+    assert_eq!(start.permission_bits, POSITION_AUTHORITY_PERMISSION);
+
+    // (a) The order fills inside the instruction, then the post-check fails
+    // on purpose (requires more shrink than the order size).
+    let mut params = s.probe_params();
+    params.required_shrink_lots = TRIP_LOTS + 1;
+    let (err, logs) = s.probe_fails(&params, "G5a");
+    assert_eq!(err, custom_error_at_probe(probe_error::SHRANK_TOO_LITTLE));
+    assert!(logs_contain(&logs, "breaker-probe: after ec="), "the order ran before the post-check");
+    assert!(logs_contain(&logs, "breaker-probe: shrink_lots=200"));
+    assert!(!phoenix_failed(&logs));
+    let after_a = s.snapshot();
+    println!(
+        "G5a permission: bits={} actions={}",
+        after_a.permission_bits, after_a.actions_remaining
+    );
+    assert_eq!(after_a, start, "rejected attempt changed nothing, permission still has 1 action");
+
+    // (b) A valid call fills and uses the single action.
+    let params = s.probe_params();
+    let logs = s.probe_succeeds(&params, "G5b");
+    assert!(logs_contain(&logs, "breaker-probe: post-check passed"));
+    let after_b = s.snapshot();
+    println!(
+        "G5b permission: bits={} actions={}",
+        after_b.permission_bits, after_b.actions_remaining
+    );
+    assert_eq!(after_b.btc_lots, start.btc_lots - TRIP_LOTS as i64);
+    assert_eq!(after_b.actions_remaining, 0);
+    assert_eq!(after_b.position_authority, s.wallet);
+
+    // (c) A second valid call is rejected by Phoenix.
+    let (err, logs) = s.probe_fails(&params, "G5c");
+    assert!(phoenix_failed(&logs), "Phoenix must be the program that rejects");
+    assert_eq!(
+        err,
+        TransactionError::InstructionError(1, InstructionError::IncorrectAuthority)
+    );
+    assert!(logs_contain(
+        &logs,
+        "Permission account does not have position authority permission"
+    ));
+    assert_eq!(s.snapshot(), after_b, "nothing changed");
+}
+
+// ---------------------------------------------------------------------------
+// G3: fill below min_base_lots_to_fill
+
+#[test]
+fn gate_g3_min_fill_not_met() {
+    let mut s = scenario();
+    let start = s.snapshot();
+
+    // Partial: sell the whole 500 lots with a limit of 99,400. Only the
+    // 99,500 bid level (400 lots) is inside the limit.
+    let mut params = s.probe_params();
+    params.num_base_lots = BTC_LONG_LOTS;
+    params.min_base_lots_to_fill = BTC_LONG_LOTS;
+    params.required_shrink_lots = BTC_LONG_LOTS;
+    params.price = ProbePrice::Ticks(99_400);
+    let (err, logs) = s.probe_fails(&params, "G3 partial fill");
+    assert_eq!(err, custom_error_at_probe(PHOENIX_IOC_MINIMUM_NOT_MET));
+    assert!(logs_contain(&logs, "OrderIocMinimumNotMet"));
+    assert!(logs_contain(&logs, "Filled base: 400 base lots"));
+    assert!(phoenix_failed(&logs));
+    assert_eq!(s.snapshot(), start);
+
+    // Nothing inside the limit: 200 lots at no less than 99,600 (best bid 99,500).
+    let mut params = s.probe_params();
+    params.price = ProbePrice::Ticks(99_600);
+    let (err, logs) = s.probe_fails(&params, "G3 no fill");
+    assert_eq!(err, custom_error_at_probe(PHOENIX_IOC_MINIMUM_NOT_MET));
+    assert!(logs_contain(&logs, "OrderIocMinimumNotMet"));
+    assert_eq!(s.snapshot(), start);
+}
+
+// ---------------------------------------------------------------------------
+// G4: an order that would increase or flip the position
+
+#[test]
+fn gate_g4_reduce_only_blocks_increase_and_flip() {
+    let mut s = scenario();
+    let start = s.snapshot();
+
+    // Increase: buy 100 lots on the long, limit above the asks.
+    let mut params = s.probe_params();
+    params.order_side = Side::Bid;
+    params.num_base_lots = 100;
+    params.min_base_lots_to_fill = 100;
+    params.required_shrink_lots = 0;
+    params.price = ProbePrice::Ticks(101_500);
+    let (err, logs) = s.probe_fails(&params, "G4 increase");
+    assert_eq!(err, custom_error_at_probe(PHOENIX_REDUCE_ONLY_INCREASE_EXPOSURE));
+    assert!(logs_contain(&logs, "OrderReduceOnlyIncreaseExposure"));
+    assert!(phoenix_failed(&logs), "Phoenix must be the program that rejects");
+    assert_eq!(s.snapshot(), start);
+
+    // Flip: sell 900 lots on a 500-lot long; the book has 900 lots down to 99,000.
+    let mut params = s.probe_params();
+    params.num_base_lots = 900;
+    params.min_base_lots_to_fill = 900;
+    params.required_shrink_lots = 1;
+    params.price = ProbePrice::Ticks(98_500);
+    // Phoenix clamps a reduce-only order to the position (900 -> 500), so the
+    // minimum fill of 900 cannot be met.
+    let (err, logs) = s.probe_fails(&params, "G4 flip, min fill 900");
+    assert_eq!(err, custom_error_at_probe(PHOENIX_IOC_MINIMUM_NOT_MET));
+    assert!(logs_contain(
+        &logs,
+        "Original order size: BaseLots(900), new order size: BaseLots(500)"
+    ));
+    assert!(logs_contain(&logs, "Filled base: 500 base lots"));
+    assert!(phoenix_failed(&logs), "Phoenix must be the program that rejects");
+    assert_eq!(s.snapshot(), start);
+
+    // Flip with a minimum fill of 1: Phoenix does not reject, it clamps the
+    // order to the position and closes it. The position never turns short.
+    params.min_base_lots_to_fill = 1;
+    let logs = s.probe_succeeds(&params, "G4 flip, min fill 1");
+    assert!(logs_contain(
+        &logs,
+        "Original order size: BaseLots(900), new order size: BaseLots(500)"
+    ));
+    let after = s.snapshot();
+    assert_eq!(after.btc_lots, 0, "closed, not flipped");
+    assert_eq!(after.eth_lots, start.eth_lots);
 }

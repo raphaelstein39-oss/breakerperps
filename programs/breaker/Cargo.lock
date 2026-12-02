@@ -659,6 +659,7 @@ dependencies = [
  "solana-instruction",
  "solana-message",
  "solana-pubkey 4.2.0",
+ "solana-transaction-error",
  "thiserror 2.0.20",
  "toml_parser",
  "zeroize",
