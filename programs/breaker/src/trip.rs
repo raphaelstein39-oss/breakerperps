@@ -50,8 +50,15 @@ pub const FIXED_ACCOUNT_COUNT: usize = 11;
 /// The order's `last_valid_slot` is the current slot plus this.
 pub const ORDER_SLOT_WINDOW: u64 = 2;
 const BPS: u128 = 10_000;
-const GTI_SEED: &[u8] = b"global_trader_index";
-const ATB_SEED: &[u8] = b"active_trader_buffer";
+/// Arena seeds, rise-public `rust/accounts/src/pda.rs` lines 7 to 14.
+pub const GTI_SEED: &[u8] = b"global_trader_index";
+pub const ATB_SEED: &[u8] = b"active_trader_buffer";
+
+/// Seeds of arena `index` of a group: the prefix and the index as u16 little
+/// endian. Index 0 is the header. Checked against the SDK in `tests/arena_pda.rs`.
+pub fn arena_seeds(seed: &[u8], index: usize) -> (&[u8], [u8; 2]) {
+    (seed, (index as u16).to_le_bytes())
+}
 
 struct TripAccounts<'a> {
     rule: &'a AccountInfo,
@@ -314,8 +321,8 @@ fn arena_group(
         return Err(fail(code::ACCOUNT_COUNT, "arena accounts"));
     }
     for (index, arena) in accounts.iter().enumerate().take(count).skip(1) {
-        let index_bytes = (index as u16).to_le_bytes();
-        let (derived, _) = find_program_address(&[seed, &index_bytes], &phoenix_id());
+        let (prefix, index_bytes) = arena_seeds(seed, index);
+        let (derived, _) = find_program_address(&[prefix, &index_bytes], &phoenix_id());
         if arena.key() != &derived {
             return Err(fail(code::PHOENIX_ACCOUNT, "arena address"));
         }
