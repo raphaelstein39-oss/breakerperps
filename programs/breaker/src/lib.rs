@@ -4,6 +4,7 @@ mod close_position;
 mod common;
 mod cpi;
 mod state_views;
+pub mod trip_probe;
 mod withdraw_all;
 
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -55,10 +56,14 @@ enum PhoenixCloseAndWithdrawInstruction {
     ClosePositionAndWithdraw,
     ClosePositionAndWithdrawWithBuilders,
     WithdrawAllCollateral,
+    TripProbe,
 }
 
 impl PhoenixCloseAndWithdrawInstruction {
     fn from_tag(tag: &[u8]) -> Option<Self> {
+        if tag == compute_discriminant("global:trip_probe") {
+            return Some(Self::TripProbe);
+        }
         if tag == compute_discriminant("global:close_position_and_withdraw") {
             return Some(Self::ClosePositionAndWithdraw);
         }
@@ -130,6 +135,13 @@ pub fn process_instruction(
                 params.active_trader_buffer_count as usize,
             )?;
             context.invoke()
+        }
+        PhoenixCloseAndWithdrawInstruction::TripProbe => {
+            let params = trip_probe::TripProbeParams::try_from_slice(data).map_err(|_| {
+                msg!("breaker-probe: invalid trip-probe params");
+                ProgramError::InvalidInstructionData
+            })?;
+            trip_probe::process(accounts, &params)
         }
     }
 }
