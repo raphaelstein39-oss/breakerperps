@@ -20,3 +20,11 @@ Submodules are not needed for the app build.
 
 The app is static: no server code, no wallet keys, no transactions on the
 build side. Signing happens in the user's wallet.
+
+## Bun version
+
+Local builds and the clean-clone check (3 December) used bun 1.4.5.
+`bun.lock` is the text lockfile, which needs bun 1.2 or later. Not yet
+checked: which bun Cloudflare's build image installs. If it is older, the
+build needs `BUN_VERSION`, which would be a second build variable; that is
+the owner's call.
