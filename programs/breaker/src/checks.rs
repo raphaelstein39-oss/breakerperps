@@ -102,11 +102,17 @@ pub struct MarketRisk {
     pub maintenance_factor_bps: u16,
 }
 
-/// Reads [`MarketRisk`] for `asset_id` from the perp asset map.
+/// Reads [`MarketRisk`] for `asset_id` from the perp asset map account.
 #[inline(never)]
 pub fn market_risk(perp_asset_map: &AccountInfo, asset_id: u32) -> Result<MarketRisk, ProgramError> {
     let data = perp_asset_map.try_borrow_data()?;
-    let map = PerpAssetMap::try_from_account_bytes(&data)
+    market_risk_from_data(&data, asset_id)
+}
+
+/// Pure part of [`market_risk`] over the account bytes; tested against the
+/// fixture in `tests/market_risk.rs`.
+pub fn market_risk_from_data(data: &[u8], asset_id: u32) -> Result<MarketRisk, ProgramError> {
+    let map = PerpAssetMap::try_from_account_bytes(data)
         .map_err(|_| fail(code::PHOENIX_ACCOUNT, "perp asset map data"))?;
     for entry in map.iter() {
         let entry = entry.map_err(|_| fail(code::PHOENIX_ACCOUNT, "perp asset map entry"))?;

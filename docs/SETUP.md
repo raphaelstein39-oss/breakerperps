@@ -44,7 +44,7 @@ cargo build-sbf --manifest-path programs/breaker/Cargo.toml --features test-only
 # not even as skipped.
 PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture
 PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture --features test-only
-# 2 December: 42 passed (default) and 57 passed (test-only), 0 skipped both times
+# 2 December: 45 passed (default) and 60 passed (test-only), 0 skipped both times
 
 # mainnet facts, read-only, needs HELIUS_RPC_URL from .env in the environment
 cargo run --manifest-path programs/breaker/Cargo.toml --example mainnet_facts -- docs/MAINNET-FACTS.md
@@ -57,7 +57,7 @@ bun test
 - `trip_probe` exists only with the `gate-probe` feature; the inherited `close_position_and_withdraw`, `close_position_and_withdraw_with_builders` and `withdraw_all_collateral` only with `upstream-example`. `test-only` turns on both. `tests/gate.rs` and `tests/close_position_and_withdraw.rs` declare `required-features`, so without `--features test-only` nextest does not build or list them at all. `tests/probe_absent.rs` checks that `target/deploy/breaker.so` rejects all four instructions as unknown and contains no probe code.
 - `PHOENIX_MAINNET_BPF_PROGRAMS=1` fetches Phoenix Eternal, Ember, Hawkeye, Flight and Flicker from mainnet over public RPC and caches them for 24 hours under `programs/breaker/target/deploy/.cache`.
 - `RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1` makes the tests fail instead of silently returning when a program binary is missing.
-- Check that tests ran: the nextest summary must list every test as passed with `0 skipped`. On 2 December: `57 passed` with `--features test-only` = 1 inherited example test, 14 gate tests, 3 probe-absence tests, 1 fixture-facts test, 1 program-ID test, 5 slippage-cap tests, 2 arena-PDA tests, 30 program tests in `tests/program.rs`; `42 passed` without the feature (the 15 inherited and gate tests are not built). The output must contain no line with `skipping`, and it must show `Program FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro invoke` lines.
+- Check that tests ran: the nextest summary must list every test as passed with `0 skipped`. On 2 December: `60 passed` with `--features test-only` = 1 inherited example test, 14 gate tests, 3 probe-absence tests, 1 fixture-facts test, 1 program-ID test, 5 slippage-cap tests, 2 arena-PDA tests, 3 market-risk tests, 30 program tests in `tests/program.rs`; `45 passed` without the feature (the 15 inherited and gate tests are not built). The output must contain no line with `skipping`, and it must show `Program FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro invoke` lines.
 - Check the build log for `overflows`: a function over the 4 KB stack frame prints `Error: Function ... overflows the maximum allowed frame space` but `cargo build-sbf` still exits 0.
 
 Cached mainnet binaries used on 2 December 2026 (sha256):

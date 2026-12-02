@@ -51,7 +51,7 @@ cargo build-sbf --manifest-path programs/breaker/Cargo.toml --features test-only
 # not even as skipped.
 PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture
 PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture --features test-only
-# 2 December: 42 passed (default) and 57 passed (test-only), 0 skipped both times
+# 2 December: 45 passed (default) and 60 passed (test-only), 0 skipped both times
 
 # mainnet facts, read-only, needs HELIUS_RPC_URL from .env in the environment
 cargo run --manifest-path programs/breaker/Cargo.toml --example mainnet_facts -- docs/MAINNET-FACTS.md
