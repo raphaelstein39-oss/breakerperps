@@ -426,7 +426,7 @@ fn scenario() -> Scenario {
     let (delegate, delegate_bump) = delegate_address(&program_id, &trader_account, NONCE);
     let permission = permission_address(&wallet, &delegate);
     let permission_expires_at = unix_timestamp(&context) + PERMISSION_TTL_SECONDS;
-    send(
+    let grant_logs = send(
         &mut context,
         vec![
             create_permission_ix(&wallet, &wallet, &delegate),
@@ -441,6 +441,7 @@ fn scenario() -> Scenario {
         &actor.seed,
         "grant-permission",
     );
+    print_logs("grant-permission", &grant_logs);
 
     // Both prices down (oracle mark and spot, and the spline mid). The maker
     // levels from the fixture stay where they are; in this fixture they are
@@ -1022,8 +1023,9 @@ fn gate_g7_revoke_permission_instruction_guessed_layout() {
         .try_send_instructions_with_metadata(with_compute_budget(vec![ix]), &seed)
         .expect_err("with this guessed layout Phoenix rejects the first account");
     print_logs("G7 RevokePermission (guessed layout, failed)", &failed.meta.logs);
-    // Phoenix logs "Phoenix Eternal Admin: RevokePermission": it is an admin
-    // instruction, not the trader's revoke.
+    // Phoenix logs "Phoenix Eternal Admin: RevokePermission", while
+    // CreatePermission and SetPermission log "Phoenix Eternal: ...". That
+    // suggests an admin instruction; it is an inference from the log prefix.
     assert!(logs_contain(&failed.meta.logs, "Phoenix Eternal Admin: RevokePermission"));
     assert!(logs_contain(&failed.meta.logs, "AccountPdaMismatch"));
     assert_eq!(
@@ -1264,4 +1266,33 @@ fn gate_g10_execution_far_below_mark() {
     assert!(!logs_contain(&logs, "OrderOutsideExecutionPriceBand"));
     assert!(phoenix_failed(&logs));
     assert_eq!(s.snapshot(), start);
+}
+
+/// Execution band without the margin check in the way: a well-collateralised
+/// trader (taker1, 10M USDC) sells reduce-only into a single bid 15 % below
+/// the mark. A plain order signed by the trader, not trip_probe.
+#[test]
+fn gate_g10_execution_far_below_mark_well_collateralised() {
+    let mut s = scenario();
+    let other = s.context.actor("taker1");
+    let other_account = parse_pubkey(&other.trader_account).unwrap();
+    let btc = s.context.market("BTC");
+    let ix = market_order_ix(&s.context, &other, &btc, Side::Bid, 100, OrderFlags::None);
+    send(&mut s.context, vec![ix], &other.seed, "taker1 opens BTC long");
+    s.context.send_fixture_transaction("orderbookCancelLevels");
+    let bid = maker_bid_ix(&s.context, "BTC", 85_000, 500);
+    let maker_seed = s.context.actor("orderbookTrader").seed;
+    send(&mut s.context, vec![bid], &maker_seed, "maker bid BTC 85,000");
+    print_margin("G10 taker1", &hawkeye_margin(&mut s.context, other_account));
+
+    // No execution band stops it: the fill at 85,000 goes through. In this
+    // fixture the band is wider than 15 % or not set.
+    let ix = market_order_ix(&s.context, &other, &btc, Side::Ask, 100, OrderFlags::ReduceOnly);
+    let tx = s
+        .context
+        .try_send_instructions_with_metadata(with_compute_budget(vec![ix]), &other.seed)
+        .expect("a fill 15 % below mark is accepted for a well-collateralised trader");
+    print_logs("G10 well collateralised", &tx.logs);
+    assert!(!logs_contain(&tx.logs, "OrderOutsideExecutionPriceBand"));
+    assert_eq!(asset_lots(&mut s.context, other_account, BTC_ASSET_ID), 0);
 }

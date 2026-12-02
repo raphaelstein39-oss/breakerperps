@@ -41,7 +41,8 @@ cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture
 
 - `PHOENIX_MAINNET_BPF_PROGRAMS=1` fetches Phoenix Eternal, Ember, Hawkeye, Flight and Flicker from mainnet over public RPC and caches them for 24 hours under `programs/breaker/target/deploy/.cache`.
 - `RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1` makes the tests fail instead of silently returning when a program binary is missing.
-- Check that tests ran: the nextest summary must say `1 passed, 0 skipped`, the output must contain no line with `skipping`, and it must show `Program 6oy4nTsJWjAyMX86fxbWVK7UfpWPzzG6AdLouhLNkoen invoke` lines.
+- Check that tests ran: the nextest summary must say `15 passed, 0 skipped` (the inherited example test and the gate tests in `tests/gate.rs`), the output must contain no line with `skipping`, and it must show `Program 6oy4nTsJWjAyMX86fxbWVK7UfpWPzzG6AdLouhLNkoen invoke` lines.
+- Check the build log for `overflows`: a function over the 4 KB stack frame prints `Error: Function ... overflows the maximum allowed frame space` but `cargo build-sbf` still exits 0.
 
 Cached mainnet binaries used on 2 December 2026 (sha256):
 
