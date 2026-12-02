@@ -30,7 +30,9 @@ use pinocchio::{ProgramResult, entrypoint, msg};
 #[cfg(feature = "upstream-example")]
 use withdraw_all::WithdrawAllCollateralContext;
 
-pinocchio_pubkey::declare_id!("6oy4nTsJWjAyMX86fxbWVK7UfpWPzzG6AdLouhLNkoen");
+// Breaker's program address (SPEC.md 11d). The keypair is held by the owner outside
+// the repo. packages/core/src/program-id.ts must match (tested there).
+pinocchio_pubkey::declare_id!("FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro");
 
 entrypoint!(process_instruction);
 
