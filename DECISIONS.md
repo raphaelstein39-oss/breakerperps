@@ -13,3 +13,4 @@ One line per decision: date, decision, reason. Newest at the bottom. See `CLAUDE
 | 2026-12-02 | Recorder spaces requests at least 1.1 s apart | API sustains about 1 request per second; owner asked to stay below that |
 | 2026-12-02 | Breaker is MIT licensed; the rise-public notice stays with the derived code | Owner's decision |
 | 2026-12-02 | Repo stays private for now; Breaker's program ID comes from the owner later | Owner's decision |
+| 2026-12-02 | Go: build the on-chain program (`arm`, `disarm`, `trip`) on the Phoenix permission path | Gate passed (`GATE-RESULT.md`): the single-use permission works for orders; DelegateTrader path dropped |

@@ -1,6 +1,6 @@
 # Breaker v1 specification
 
-Status: draft 3, 2 December 2026. This file is the single source of truth. Change it first, then the code.
+Status: draft 4, 2 December 2026, after the gate test (see `GATE-RESULT.md`). This file is the single source of truth. Change it first, then the code.
 
 ## 1. Problem and user
 
@@ -65,7 +65,7 @@ The web app puts Phoenix `CreatePermission` and `SetPermission` for the delegate
 
 Signed by the stored `authority` only. Closes the rule account and sends the rent to `rent_recipient`.
 
-Revoking the Phoenix permission is a separate state from disarming. The web app sends both in one transaction when it can. If the revoke is missing, the UI shows "rule disarmed, permission still granted" and offers the revoke on its own. Which Phoenix instruction revokes is determined by gate test G7.
+Revoking the Phoenix permission is a separate state from disarming. The web app sends both in one transaction when it can. If the revoke is missing, the UI shows "rule disarmed, permission still granted" and offers the revoke on its own. Revoking is `SetPermission` with permission bits 0; after that Phoenix rejects the delegate (gate test G7).
 
 ### trip
 
@@ -82,7 +82,7 @@ Before the order:
 
 The order:
 
-7. CPI `PlaceMarketOrderDelegated` (`rust/ix/src/cpi.rs` line 1082): opposite side, `num_base_lots = min(max_base_lots, current size)`, `min_base_lots_to_fill = min_base_lots`, `price_in_ticks` = limit, `order_flags = ReduceOnly`, short `last_valid_slot`. Signed with `invoke_signed` by the delegate PDA, passing the permission account.
+7. CPI `PlaceMarketOrderDelegated` (`rust/ix/src/cpi.rs` line 1082): opposite side, `num_base_lots = min(max_base_lots, current size)`, `min_base_lots_to_fill = min_base_lots`, `price_in_ticks` = limit, `order_flags = ReduceOnly`, short `last_valid_slot`. Signed with `invoke_signed` by the delegate PDA, passing the permission account. Phoenix clamps a reduce-only order to the position size and never flips the position (gate test G4).
 
 After the order, from fresh Hawkeye reads:
 
@@ -90,7 +90,13 @@ After the order, from fresh Hawkeye reads:
 9. The buffer improved: `EC_after * MM_before > EC_before * MM_after` in a wider integer type, or `MM_after == 0` with `EC_after > 0`.
 10. Only now set `status = tripped`.
 
-If any step fails, the whole transaction fails. A failed trip changes nothing: not the rule, not the position, not the permission's remaining action.
+If any step fails, the whole transaction fails. A failed trip changes nothing: not the rule, not the position, not the permission's remaining action (gate test G5a).
+
+What Phoenix does and does not check for us, from the gate test:
+
+- It accepts a reducing order even from an account that is already below maintenance margin (G8). Tripping late still works.
+- It rejects a very bad fill only when the account is thinly collateralized (G10). On a well-collateralized account a fill 15% under mark went through. The rule's price limit is the only protection against a bad fill.
+- The permission reaches every subaccount of the wallet (G9). The account check in step 3 is the only thing that keeps `trip` on the rule's account. It needs its own negative test.
 
 ## 6. Delegation
 
@@ -108,14 +114,14 @@ What the trader must be told before signing:
 - The permission is general trading authority. Market, direction, quantity and reduce-only are enforced only by the Breaker program's code.
 - The program's upgrade authority can change that code. The address is shown in the UI.
 
-Second path, only if the first fails the gate: `DelegateTrader` sets the position authority of a single trader account. It is narrower but has no expiry. Open question: can the trader still trade while it is set?
+Gate result, 2 December: this path works for orders. The single action survives a rolled-back attempt, is used up by one fill, and a second call is rejected (G5). Expiry is enforced (G6). The `DelegateTrader` path was not needed and is dropped.
 
 ## 7. Keeper
 
 - Finds armed accounts by reading rule accounts from chain.
-- Polls or subscribes to Phoenix trader state and recomputes the buffer.
+- Reads the margin from chain through the SDK's Hawkeye simulation over RPC (`viewMargin`, `ts/src/rpc.ts`), the same source `trip` uses. The simplest loop simulates `trip` itself and sends it when the simulation succeeds. The Phoenix API is only needed for exchange metadata. RPC: Helius.
 - Calls `trip` when the threshold is crossed. Simulates first.
-- Builds the transaction the normal way: compute budget instruction, real signatures, default limits. The same code path is used in tests and on mainnet.
+- Builds the transaction the normal way: compute budget instruction, real signatures. The same code path is used in tests and on mainnet. The gate probe used about 164,000 compute units, 15 accounts and 666 bytes, so no address lookup table is needed there. Set an explicit compute unit limit of 300,000: the default of 200,000 leaves too little room once the rule checks are added. Measure again on mainnet, where the account list can be longer.
 - Reports only confirmed outcomes: tripped, trip failed. Shows "last observed" and "last confirmed execution" as separate values.
 - Telegram is optional and the first thing to cut. If built, it stores only wallet address to chat ID.
 
@@ -176,6 +182,10 @@ Finding from the numbers: reducing a leg that is not moving only lowers the marg
 - Show a refused trip: position unchanged, rule still armed, permission's action still unused.
 - Show revoke: after disarm and revoke, trip fails.
 - A local run against mainnet programs is called LiteSVM in the video, not mainnet.
+
+## 11c. The gate probe is test-only
+
+`trip_probe` lets the caller choose quantity and price and does not check the target account. It must never be part of a deployed program. Keep it behind a cargo feature that the release build does not enable, or delete it once `trip` exists. The release build is checked for its absence before any deploy.
 
 ## 11a. Market sessions
 
