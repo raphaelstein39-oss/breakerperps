@@ -55,6 +55,12 @@ describe("rule below 2.2x, sell up to 175 NVDA", () => {
     expect(round(s, 1)).toBe(8.9);
     expect(round(s * paired.factors.NVDA!, 1)).toBe(6.3);
   });
+  test("a precomputed trip point gives the same reading", () => {
+    const tripAt = crossing(DEMO_ACCOUNT, paired, 2.2, 99);
+    expect(withRule(DEMO_ACCOUNT, paired, 7, rule, tripAt)).toEqual(withRule(DEMO_ACCOUNT, paired, 7, rule)!);
+    expect(withRule(DEMO_ACCOUNT, paired, 7, rule, null)).toBeNull();
+    expect(withRule(DEMO_ACCOUNT, paired, 7, rule, 5)!.tripAt).toBe(5);
+  });
   test("before the trip point there is no rule effect", () => {
     expect(withRule(DEMO_ACCOUNT, paired, 2.5, rule)).toBeNull();
   });

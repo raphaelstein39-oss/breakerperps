@@ -84,11 +84,24 @@ export function evaluate(account: StressAccount, scenario: Scenario, s: number):
   return { ec, mm, buffer: ratio(ec, mm), prices: now };
 }
 
-/** The account with the rule's one sale applied at the trip point, or null before the trip. */
-export function withRule(account: StressAccount, scenario: Scenario, s: number, rule: RuleSketch): RuleReading | null {
+/** The price move at which the rule trips in this scenario, or null if it never does. */
+export function tripPoint(account: StressAccount, scenario: Scenario, rule: RuleSketch): number | null {
+  return crossing(account, scenario, rule.threshold, SEARCH_MAX);
+}
+
+/**
+ * The account with the rule's one sale applied at the trip point, or null
+ * before the trip. Pass `tripAt` (from tripPoint) to skip the search.
+ */
+export function withRule(
+  account: StressAccount,
+  scenario: Scenario,
+  s: number,
+  rule: RuleSketch,
+  tripAt: number | null = tripPoint(account, scenario, rule),
+): RuleReading | null {
   const leg = account.positions.find((p) => p.symbol === rule.symbol);
   if (!leg || leg.units === 0) return null;
-  const tripAt = crossing(account, scenario, rule.threshold, SEARCH_MAX);
   if (tripAt === null || s < tripAt) return null;
   const at = evaluate(account, scenario, tripAt);
   const tripPrice = at.prices[leg.symbol]!;
@@ -114,7 +127,9 @@ export function crossing(
   maxS: number,
   rule?: RuleSketch,
 ): number | null {
-  const buffer = (s: number) => (rule ? withRule(account, scenario, s, rule) : null)?.buffer ?? evaluate(account, scenario, s).buffer;
+  const tripAt = rule ? tripPoint(account, scenario, rule) : null;
+  const buffer = (s: number) =>
+    (rule ? withRule(account, scenario, s, rule, tripAt) : null)?.buffer ?? evaluate(account, scenario, s).buffer;
   if (buffer(0) < level) return 0;
   const step = 0.01;
   let prev = 0;
