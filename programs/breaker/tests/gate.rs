@@ -18,7 +18,16 @@ use phoenix_rise::ix::hawkeye::{
     create_hawkeye_view_margin_for_asset_ix, create_hawkeye_view_margin_ix,
     decode_hawkeye_return_data,
 };
+use phoenix_rise::core::TraderKey;
+use phoenix_rise::ix::limit_order::{LimitOrderParams, create_place_limit_order_ix};
 use phoenix_rise::ix::market_order::{MarketOrderParams, create_place_market_order_ix};
+use phoenix_rise::ix::register_trader::{RegisterTraderParams, create_register_trader_ix};
+use phoenix_rise::ix::sync_parent_to_child::{
+    SyncParentToChildParams, create_sync_parent_to_child_ix,
+};
+use phoenix_rise::ix::transfer_collateral::{
+    TransferCollateralParams, create_transfer_collateral_ix,
+};
 use phoenix_rise::ix::types::{OrderFlags, SelfTradeBehavior, Side};
 use phoenix_rise::ix::withdraw_funds::{WithdrawFundsParams, create_withdraw_funds_ix};
 use phoenix_rise_litesvm_test::{
@@ -56,6 +65,12 @@ const PERMISSION_TTL_SECONDS: i64 = 3_600;
 const PHOENIX_IOC_MINIMUM_NOT_MET: u32 = 0x6002;
 /// Phoenix `OrderReduceOnlyIncreaseExposure`, custom error 0x600c.
 const PHOENIX_REDUCE_ONLY_INCREASE_EXPOSURE: u32 = 0x600c;
+/// Phoenix `MarginInsufficient`, custom error 0x5001.
+const PHOENIX_MARGIN_INSUFFICIENT: u32 = 0x5001;
+/// Phoenix `ExchangeStateDisallowsAction`, custom error 0x2001.
+const PHOENIX_EXCHANGE_STATE_DISALLOWS_ACTION: u32 = 0x2001;
+/// Phoenix `AccountPdaMismatch`, custom error 0x102.
+const PHOENIX_ACCOUNT_PDA_MISMATCH: u32 = 0x102;
 /// Cross margin per `rust/ix/src/register_trader.rs:68` (isolated: 1).
 const CROSS_MARGIN_MAX_POSITIONS: u32 = 128;
 
@@ -889,4 +904,364 @@ fn gate_g4_reduce_only_blocks_increase_and_flip() {
     let after = s.snapshot();
     assert_eq!(after.btc_lots, 0, "closed, not flipped");
     assert_eq!(after.eth_lots, start.eth_lots);
+}
+
+// ---------------------------------------------------------------------------
+// Helpers for G6 to G10
+
+fn set_unix_timestamp(context: &mut SdkLocalnetContext, unix_timestamp: i64) {
+    let mut clock: solana_clock::Clock = context.svm.get_sysvar();
+    clock.unix_timestamp = unix_timestamp;
+    context.svm.set_sysvar(&clock);
+}
+
+fn maker_bid_ix(
+    context: &SdkLocalnetContext,
+    symbol: &str,
+    price_in_ticks: u64,
+    base_lots: u64,
+) -> Instruction {
+    let maker = context.actor("orderbookTrader");
+    let market = context.market(symbol);
+    let params = LimitOrderParams::builder()
+        .trader(parse_pubkey(&maker.pubkey).unwrap())
+        .trader_account(parse_pubkey(&maker.trader_account).unwrap())
+        .perp_asset_map(perp_asset_map(context))
+        .orderbook(parse_pubkey(&market.orderbook).unwrap())
+        .spline_collection(parse_pubkey(&market.spline).unwrap())
+        .global_trader_index(gti(context))
+        .active_trader_buffer(atb(context))
+        .side(Side::Bid)
+        .price_in_ticks(price_in_ticks)
+        .num_base_lots(base_lots)
+        .self_trade_behavior(SelfTradeBehavior::CancelProvide)
+        .order_flags(OrderFlags::None)
+        .build()
+        .unwrap();
+    create_place_limit_order_ix(params).unwrap().into()
+}
+
+fn asset_lots(context: &mut SdkLocalnetContext, trader_account: Pubkey, asset_id: u32) -> i64 {
+    hawkeye_asset(context, trader_account, asset_id).base_lots
+}
+
+// ---------------------------------------------------------------------------
+// G6: expired permission
+
+#[test]
+fn gate_g6_expired_permission() {
+    // Control: the same clock jump, 10 s before expiry, still works. This shows
+    // that moving the clock alone does not break the call.
+    let mut control = scenario();
+    let expires_at = control.permission_expires_at;
+    set_unix_timestamp(&mut control.context, expires_at - 10);
+    let params = control.probe_params();
+    control.probe_succeeds(&params, "G6 control, 10 s before expiry");
+
+    let mut s = scenario();
+    set_unix_timestamp(&mut s.context, s.permission_expires_at + 1);
+    let start = s.snapshot();
+    let params = s.probe_params();
+    let (err, logs) = s.probe_fails(&params, "G6 expired");
+    assert_eq!(err, TransactionError::InstructionError(1, InstructionError::IncorrectAuthority));
+    assert!(logs_contain(&logs, "Permission has expired at timestamp: 3600"));
+    assert!(phoenix_failed(&logs), "Phoenix must be the program that rejects");
+    assert_eq!(s.snapshot(), start);
+}
+
+// ---------------------------------------------------------------------------
+// G7: revoked permission
+
+#[test]
+fn gate_g7_revoked_permission() {
+    let mut s = scenario();
+    // The SDK's documented revoke: SetPermission with no bits, signed by the
+    // trader wallet (ts/src/core/ixBuilders/Twap/ix.ts:249).
+    let revoke = set_permission_ix(&s.wallet, &s.delegate, 0, None, None);
+    let seed = s.actor.seed.clone();
+    send(&mut s.context, vec![revoke], &seed, "revoke via SetPermission(0)");
+    let permission = s.permission_state();
+    println!("G7 permission after revoke: {permission:?}");
+    assert_eq!(permission.permission, 0);
+    // `allowed_signer_actions: None` also sets the counter to 0.
+    assert_eq!(permission.allowed_signer_actions, 0);
+
+    let start = s.snapshot();
+    let params = s.probe_params();
+    let (err, logs) = s.probe_fails(&params, "G7 after revoke");
+    assert_eq!(err, TransactionError::InstructionError(1, InstructionError::IncorrectAuthority));
+    assert!(logs_contain(
+        &logs,
+        "Permission account does not have position authority permission"
+    ));
+    assert!(phoenix_failed(&logs), "Phoenix must be the program that rejects");
+    assert_eq!(s.snapshot(), start);
+}
+
+/// `RevokePermission` exists as a Phoenix instruction (discriminant
+/// "global:revoke_permission"), but rise-public has no builder and no account
+/// list for it. This tries the SetPermission account list with the revoke
+/// discriminant. The layout is a guess; a failure here says nothing.
+#[test]
+fn gate_g7_revoke_permission_instruction_guessed_layout() {
+    let mut s = scenario();
+    let ix = Instruction {
+        program_id: phoenix_id(),
+        accounts: vec![
+            AccountMeta::new_readonly(phoenix_id(), false),
+            AccountMeta::new_readonly(key(PHOENIX_LOG_AUTHORITY.to_bytes()), false),
+            AccountMeta::new(s.permission, false),
+            AccountMeta::new(s.wallet, true),
+            AccountMeta::new_readonly(s.delegate, false),
+        ],
+        data: compute_discriminant("global:revoke_permission").to_vec(),
+    };
+    let seed = s.actor.seed.clone();
+    let failed = s
+        .context
+        .try_send_instructions_with_metadata(with_compute_budget(vec![ix]), &seed)
+        .expect_err("with this guessed layout Phoenix rejects the first account");
+    print_logs("G7 RevokePermission (guessed layout, failed)", &failed.meta.logs);
+    // Phoenix logs "Phoenix Eternal Admin: RevokePermission": it is an admin
+    // instruction, not the trader's revoke.
+    assert!(logs_contain(&failed.meta.logs, "Phoenix Eternal Admin: RevokePermission"));
+    assert!(logs_contain(&failed.meta.logs, "AccountPdaMismatch"));
+    assert_eq!(
+        failed.err,
+        TransactionError::InstructionError(1, InstructionError::Custom(PHOENIX_ACCOUNT_PDA_MISMATCH))
+    );
+    assert_eq!(s.permission_state().allowed_signer_actions, 1);
+}
+
+// ---------------------------------------------------------------------------
+// G8: account already below maintenance margin
+
+#[test]
+fn gate_g8_below_maintenance_margin() {
+    let mut s = scenario();
+    // Replace the stale maker levels with a fresh bid at the new price, then
+    // move prices until the account is below maintenance margin.
+    s.context.send_fixture_transaction("orderbookCancelLevels");
+    s.context.move_market_price_usd("BTC", 96_000.0);
+    s.context.move_market_price_usd("ETH", 3_400.0);
+    let bid = maker_bid_ix(&s.context, "BTC", 95_900, 500);
+    let maker_seed = s.context.actor("orderbookTrader").seed;
+    send(&mut s.context, vec![bid], &maker_seed, "maker bid BTC 95,900");
+    let margin_before = s.margin();
+    print_margin("G8 before", &margin_before);
+    assert!(
+        margin_before.effective_collateral_quote_lots
+            < margin_before.maintenance_margin_quote_lots as i64,
+        "account must be below maintenance margin"
+    );
+    let start = s.snapshot();
+
+    assert_eq!(margin_before.is_liquidatable, 1);
+
+    // Phoenix accepts the delegated reduce-only order below maintenance margin.
+    let params = s.probe_params();
+    let logs = s.probe_succeeds(&params, "G8");
+    assert!(logs_contain(&logs, "breaker-probe: post-check passed"));
+    let after = s.margin();
+    print_margin("G8 after", &after);
+    assert_eq!(s.btc().base_lots, start.btc_lots - TRIP_LOTS as i64);
+    assert!(buffer_improved(&margin_before, &after));
+    assert_eq!(after.is_liquidatable, 0);
+}
+
+// ---------------------------------------------------------------------------
+// G9: does the permission reach another trader or another subaccount?
+
+#[test]
+fn gate_g9_other_trader_account() {
+    let mut s = scenario();
+    let other = s.context.actor("taker1");
+    let other_account = parse_pubkey(&other.trader_account).unwrap();
+    let btc = s.context.market("BTC");
+    let ix = market_order_ix(&s.context, &other, &btc, Side::Bid, 100, OrderFlags::None);
+    send(&mut s.context, vec![ix], &other.seed, "taker1 opens BTC long");
+    let other_before = asset_lots(&mut s.context, other_account, BTC_ASSET_ID);
+    assert_eq!(other_before, 100);
+    let start = s.snapshot();
+
+    // taker0's delegate and permission, pointed at taker1's trader account.
+    let mut params = s.probe_params();
+    params.num_base_lots = 100;
+    params.min_base_lots_to_fill = 100;
+    params.required_shrink_lots = 100;
+    let ix = s.probe_ix_for(&params, "BTC", other_account, s.trader_account, s.delegate, s.permission);
+    let failed = s
+        .context
+        .try_send_instructions_with_metadata(with_compute_budget(vec![ix]), KEEPER_SEED)
+        .expect_err("another trader's account must be rejected");
+    print_logs("G9 other trader (failed)", &failed.meta.logs);
+    assert_eq!(failed.err, TransactionError::InstructionError(1, InstructionError::IncorrectAuthority));
+    assert!(logs_contain(&failed.meta.logs, "Permission account authority mismatch"));
+    assert!(phoenix_failed(&failed.meta.logs));
+    assert_eq!(asset_lots(&mut s.context, other_account, BTC_ASSET_ID), other_before);
+    assert_eq!(s.snapshot(), start);
+}
+
+#[test]
+fn gate_g9_other_subaccount_same_wallet() {
+    let mut s = scenario();
+    let wallet = s.wallet;
+    let seed = s.actor.seed.clone();
+    let parent = s.trader_account;
+    let child = TraderKey::new_with_idx(wallet, 0, 1).pda();
+
+    let register = create_register_trader_ix(
+        RegisterTraderParams::builder()
+            .payer(wallet)
+            .trader(wallet)
+            .trader_account(child)
+            .max_positions(1)
+            .trader_pda_index(0)
+            .subaccount_index(1)
+            .build()
+            .unwrap(),
+    )
+    .unwrap()
+    .into();
+    let sync = create_sync_parent_to_child_ix(
+        SyncParentToChildParams::builder()
+            .trader_wallet(wallet)
+            .parent_trader_account(parent)
+            .child_trader_account(child)
+            .global_trader_index(gti(&s.context))
+            .build()
+            .unwrap(),
+    )
+    .unwrap()
+    .into();
+    let transfer = create_transfer_collateral_ix(
+        TransferCollateralParams::builder()
+            .trader(wallet)
+            .src_trader_account(parent)
+            .dst_trader_account(child)
+            .perp_asset_map(perp_asset_map(&s.context))
+            .global_trader_index(gti(&s.context))
+            .active_trader_buffer(atb(&s.context))
+            .amount(40_000_000)
+            .build()
+            .unwrap(),
+    )
+    .unwrap()
+    .into();
+    send(&mut s.context, vec![register, sync, transfer], &seed, "register child subaccount 1");
+    let child_trader = decode_trader(&s.context, &child);
+    println!(
+        "child subaccount: authority={} position_authority={} max_positions={} subaccount={}",
+        child_trader.authority,
+        child_trader.position_authority,
+        child_trader.max_positions,
+        child_trader.trader_subaccount_index
+    );
+
+    let btc = s.context.market("BTC");
+    let mut child_actor = s.actor.clone();
+    child_actor.trader_account = child.to_string();
+    let ix = market_order_ix(&s.context, &child_actor, &btc, Side::Bid, 50, OrderFlags::None);
+    send(&mut s.context, vec![ix], &seed, "child opens BTC long");
+    let child_before = asset_lots(&mut s.context, child, BTC_ASSET_ID);
+    assert_eq!(child_before, 50);
+    let start = s.snapshot();
+
+    // The parent's delegate and permission, pointed at the child subaccount.
+    let mut params = s.probe_params();
+    params.num_base_lots = 50;
+    params.min_base_lots_to_fill = 50;
+    params.required_shrink_lots = 50;
+    let ix = s.probe_ix_for(&params, "BTC", child, parent, s.delegate, s.permission);
+    // The permission is granted by the wallet, so Phoenix lets the delegate
+    // reduce a position in any trader account of that wallet, including an
+    // isolated subaccount the delegate's seeds do not name.
+    let tx = s
+        .context
+        .try_send_instructions_with_metadata(with_compute_budget(vec![ix]), KEEPER_SEED)
+        .expect("Phoenix accepts the parent's permission on the child subaccount");
+    print_logs("G9 child subaccount", &tx.logs);
+    assert_eq!(asset_lots(&mut s.context, child, BTC_ASSET_ID), 0);
+    assert_eq!(s.permission_state().allowed_signer_actions, 0);
+    let parent_after = s.snapshot();
+    assert_eq!(parent_after.btc_lots, start.btc_lots, "parent position untouched");
+    assert_eq!(parent_after.eth_lots, start.eth_lots);
+}
+
+// ---------------------------------------------------------------------------
+// G10: execution price band and exchange status
+
+#[test]
+fn gate_g10_limit_far_below_mark_fills_at_book() {
+    let mut s = scenario();
+    let start = s.snapshot();
+    // Sell with a limit about 50 % below the mark of 99,600. Phoenix does not
+    // reject the limit itself; the order fills at the best bid (99,500).
+    let mut params = s.probe_params();
+    params.price = ProbePrice::Ticks(50_000);
+    s.probe_succeeds(&params, "G10 limit far below mark");
+    assert_eq!(s.snapshot().btc_lots, start.btc_lots - TRIP_LOTS as i64);
+}
+
+#[test]
+fn gate_g10_exchange_in_maintenance() {
+    #[derive(BorshSerialize)]
+    struct ChangeExchangeStatusData {
+        active: Option<bool>,
+        gated: Option<bool>,
+        maintenance: Option<bool>,
+    }
+    let mut s = scenario();
+    let root_authority = s.context.signer_pubkey("payer");
+    let mut data = compute_discriminant("global:change_exchange_status").to_vec();
+    data.extend_from_slice(
+        &to_vec(&ChangeExchangeStatusData {
+            active: Some(true),
+            gated: None,
+            maintenance: Some(true),
+        })
+        .unwrap(),
+    );
+    // Account list as in programs/trader-onboarder/tests/trader_onboarder.rs:583.
+    let ix = Instruction {
+        program_id: phoenix_id(),
+        accounts: vec![
+            AccountMeta::new_readonly(phoenix_id(), false),
+            AccountMeta::new_readonly(key(PHOENIX_LOG_AUTHORITY.to_bytes()), false),
+            AccountMeta::new(key(PHOENIX_GLOBAL_CONFIGURATION.to_bytes()), false),
+            AccountMeta::new_readonly(root_authority, true),
+            AccountMeta::new(root_authority, false),
+        ],
+        data,
+    };
+    let logs = send(&mut s.context, vec![ix], "payer", "exchange maintenance on");
+    print_logs("G10 exchange maintenance on", &logs);
+    let start = s.snapshot();
+    let params = s.probe_params();
+    let (err, logs) = s.probe_fails(&params, "G10 exchange in maintenance");
+    assert_eq!(err, custom_error_at_probe(PHOENIX_EXCHANGE_STATE_DISALLOWS_ACTION));
+    assert!(logs_contain(&logs, "Global configuration must be active"));
+    assert!(phoenix_failed(&logs));
+    assert_eq!(s.snapshot(), start);
+}
+
+#[test]
+fn gate_g10_execution_far_below_mark() {
+    let mut s = scenario();
+    // Only liquidity: one maker bid at 85,000, about 15 % below the mark of 99,600.
+    s.context.send_fixture_transaction("orderbookCancelLevels");
+    let bid = maker_bid_ix(&s.context, "BTC", 85_000, 500);
+    let maker_seed = s.context.actor("orderbookTrader").seed;
+    send(&mut s.context, vec![bid], &maker_seed, "maker bid BTC 85,000");
+    let start = s.snapshot();
+    let mut params = s.probe_params();
+    params.price = ProbePrice::Ticks(80_000);
+    // Not the execution band error (0x600d): Phoenix rejects the fill because
+    // it would worsen the account's risk state.
+    let (err, logs) = s.probe_fails(&params, "G10 execution far below mark");
+    assert_eq!(err, custom_error_at_probe(PHOENIX_MARGIN_INSUFFICIENT));
+    assert!(logs_contain(&logs, "Risk-reducing market order worsened risk state"));
+    assert!(!logs_contain(&logs, "OrderOutsideExecutionPriceBand"));
+    assert!(phoenix_failed(&logs));
+    assert_eq!(s.snapshot(), start);
 }
