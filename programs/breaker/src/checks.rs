@@ -15,6 +15,7 @@ pub const TRADER_SEED: &[u8] = b"trader";
 /// Taker fee used for the slippage cap, SPEC.md section 9: f = 0.035 %.
 pub const TAKER_FEE_MICRO: u128 = 350;
 const MICRO: u128 = 1_000_000;
+const BPS: u128 = 10_000;
 
 pub fn phoenix_id() -> Pubkey {
     PHOENIX_PROGRAM_ID.to_bytes()
@@ -90,30 +91,48 @@ pub fn require_perp_asset_map(
     require_phoenix_owner(account, "perp asset map owner")
 }
 
-/// Highest max leverage of the market, i.e. leverage tier 0. Tiers are
-/// non-increasing (rise-public `rust/math/src/leverage_tiers.rs:55`), so tier 0
-/// gives the smallest maintenance rate and the tightest slippage cap.
+/// The two on-chain numbers of one market that the slippage cap needs.
+pub struct MarketRisk {
+    /// Leverage tier 0: the highest max leverage, so the tightest cap
+    /// (tiers never increase, rise-public `rust/math/src/leverage_tiers.rs`
+    /// lines 55 to 58).
+    pub max_leverage: u64,
+    /// `risk_factors[0]`: maintenance margin as basis points of initial margin
+    /// (rise-public `rust/accounts/src/perp_asset_map/metadata.rs` line 70).
+    pub maintenance_factor_bps: u16,
+}
+
+/// Reads [`MarketRisk`] for `asset_id` from the perp asset map.
 #[inline(never)]
-pub fn max_leverage(perp_asset_map: &AccountInfo, asset_id: u32) -> Result<u64, ProgramError> {
+pub fn market_risk(perp_asset_map: &AccountInfo, asset_id: u32) -> Result<MarketRisk, ProgramError> {
     let data = perp_asset_map.try_borrow_data()?;
     let map = PerpAssetMap::try_from_account_bytes(&data)
         .map_err(|_| fail(code::PHOENIX_ACCOUNT, "perp asset map data"))?;
     for entry in map.iter() {
         let entry = entry.map_err(|_| fail(code::PHOENIX_ACCOUNT, "perp asset map entry"))?;
         if entry.metadata.static_market_params().asset_id() == asset_id {
-            let leverage = entry.metadata.risk_params().leverage_tiers[0].max_leverage.as_inner();
-            if leverage == 0 {
+            let risk = entry.metadata.risk_params();
+            let max_leverage = risk.leverage_tiers[0].max_leverage.as_inner();
+            if max_leverage == 0 {
                 return Err(fail(code::MARKET_NOT_FOUND, "market has no leverage tier"));
             }
-            return Ok(leverage);
+            return Ok(MarketRisk { max_leverage, maintenance_factor_bps: risk.risk_factors[0] });
         }
     }
     Err(fail(code::MARKET_NOT_FOUND, "market not in perp asset map"))
 }
 
-/// SPEC.md section 9: the dollar buffer grows only if s + f < 1 / (2 L).
-/// In integers: (s_bps * 100 + f_micro) * 2 * L < 1_000_000.
-pub fn slippage_within_cap(max_slippage_bps: u16, max_leverage: u64) -> bool {
+/// Highest maintenance factor the cap assumes: 50% of initial margin.
+pub const MAX_MAINTENANCE_FACTOR_BPS: u16 = 5_000;
+
+/// SPEC.md section 9. Selling notional N at slippage s with taker fee f lowers
+/// EC by N (s + f) and MM by N m / L, with m = min(50%, risk_factors[0]). The
+/// dollar buffer grows only if s + f < m / L. In integers, with m in basis
+/// points and s + f in millionths:
+/// (s_bps * 100 + f_micro) * 10_000 * L < m_bps * 1_000_000.
+/// For m = 5000 this is (s_bps * 100 + 350) * 2 * L < 1_000_000.
+pub fn slippage_within_cap(max_slippage_bps: u16, max_leverage: u64, maintenance_factor_bps: u16) -> bool {
+    let m_bps = maintenance_factor_bps.min(MAX_MAINTENANCE_FACTOR_BPS) as u128;
     let cost_micro = (max_slippage_bps as u128) * 100 + TAKER_FEE_MICRO;
-    cost_micro * 2 * (max_leverage as u128) < MICRO
+    cost_micro * BPS * (max_leverage as u128) < m_bps * MICRO
 }

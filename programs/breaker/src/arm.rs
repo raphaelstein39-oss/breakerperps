@@ -6,7 +6,7 @@
 //! 2. trader_account Phoenix cross-margin trader account of the authority
 //! 3. permission     Phoenix permission `["permission", authority, delegate]`
 //! 4. global_config  Phoenix global configuration
-//! 5. perp_asset_map Phoenix perp asset map (for the market's max leverage)
+//! 5. perp_asset_map Phoenix perp asset map (max leverage and maintenance factor)
 //! 6. system_program
 
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -21,7 +21,7 @@ use pinocchio::sysvars::rent::Rent;
 use pinocchio::{ProgramResult, msg};
 
 use crate::checks::{
-    load_global_config, max_leverage, phoenix_id, require_perp_asset_map, require_trader_of,
+    load_global_config, market_risk, phoenix_id, require_perp_asset_map, require_trader_of,
     slippage_within_cap,
 };
 use crate::errors::{code, fail};
@@ -82,11 +82,11 @@ pub fn process(accounts: &[AccountInfo], params: &ArmParams) -> ProgramResult {
     }
     let config = load_global_config(global_config)?;
     require_perp_asset_map(perp_asset_map, &config)?;
-    let leverage = max_leverage(perp_asset_map, params.asset_id)?;
-    if !slippage_within_cap(params.max_slippage_bps, leverage) {
+    let risk = market_risk(perp_asset_map, params.asset_id)?;
+    if !slippage_within_cap(params.max_slippage_bps, risk.max_leverage, risk.maintenance_factor_bps) {
         msg!(&format!(
-            "breaker: slippage {} bps at max leverage {}x is at or above the cap",
-            params.max_slippage_bps, leverage
+            "breaker: slippage {} bps at max leverage {}x, maintenance factor {} bps is at or above the cap",
+            params.max_slippage_bps, risk.max_leverage, risk.maintenance_factor_bps
         ));
         return Err(fail(code::SLIPPAGE_CAP, "slippage at or above the cap"));
     }
