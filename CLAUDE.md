@@ -54,7 +54,7 @@ bun test
 ## Phoenix API
 
 - Base: `https://perp-api.phoenix.trade`, public, no auth for reads.
-- Rate limit: 429 after about 100 rapid requests. Pace requests and back off.
+- Rate limit: about 1 request per second sustained (measured 2 December). Faster gets 429. Pace requests and back off.
 
 ## Style
 

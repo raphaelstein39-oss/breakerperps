@@ -76,8 +76,9 @@ bun test
 bun run start
 ```
 
-- On first start it scans the `pnl1d` leaderboard, picks 20 accounts (two or more open markets first) and saves them to `data/accounts.json`. Later starts reuse that file; set `RECORDER_RESELECT=1` to pick again.
-- Every 30 s it records all 20 trader states, then mark stats and order books of their markets round-robin for the rest of the window.
+- Accounts come from `data/accounts.json`. Without that file it scans the `pnl1d` leaderboard and keeps up to 14 accounts that hold two or more open markets in one subaccount. Set `RECORDER_RESELECT=1` to pick again. The current list (2 December) is the 14 such accounts among the first 20 picked.
+- Every 30 s it records all trader states. In the rest of the window it records mark stats and order books of the crypto markets of those accounts (asset class from `/v1/view/exchange/markets`): first the markets of the accounts with the lowest effective collateral / maintenance margin, then the others round-robin.
 - Output: `data/YYYY-MM-DD/{trader_state,market_stats,orderbook,events}.jsonl`, one object per line with `recorded_at`.
-- Settings via environment: `RECORDER_INTERVAL_MS`, `RECORDER_PACE_MS` (default 500), `RECORDER_ACCOUNTS`, `RECORDER_SCAN_LIMIT`, `RECORDER_DATA_DIR`, `PHOENIX_API_BASE`.
-- Rate limit seen on 2 December 2026: HTTP 429 with `Retry-After: 2` about every tenth request at 300 ms spacing. The recorder waits for `Retry-After` and retries.
+- Settings via environment: `RECORDER_INTERVAL_MS`, `RECORDER_PACE_MS` (minimum and default 1100), `RECORDER_ACCOUNTS`, `RECORDER_SCAN_LIMIT`, `RECORDER_DATA_DIR`, `PHOENIX_API_BASE`.
+- Rate limit seen on 2 December 2026: about 1 request per second sustained; faster gets HTTP 429 with `Retry-After: 2`. The recorder waits for `Retry-After` and retries.
+- To keep it running after the terminal closes: `setsid nohup bash -c 'cd ~/breaker/recorder && exec bun run src/main.ts >> ~/breaker-logs/recorder.log 2>&1' < /dev/null > /dev/null 2>&1 &`. It stops when Windows restarts.
