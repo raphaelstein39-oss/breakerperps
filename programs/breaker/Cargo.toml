@@ -9,6 +9,16 @@ version      = "0.1.0"
 crate-type = ["cdylib", "lib"]
 test       = false
 
+[features]
+default = []
+# Test-only gate instrument (SPEC.md 11c). Never deploy a build with it.
+gate-probe = []
+
+[[test]]
+name              = "gate"
+path              = "tests/gate.rs"
+required-features = ["gate-probe"]
+
 [dependencies]
 borsh = { version = "1.7", features = ["derive"] }
 borsh-derive = "1.7"

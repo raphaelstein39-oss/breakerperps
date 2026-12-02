@@ -4,6 +4,7 @@ mod close_position;
 mod common;
 mod cpi;
 mod state_views;
+#[cfg(feature = "gate-probe")]
 pub mod trip_probe;
 mod withdraw_all;
 
@@ -56,11 +57,13 @@ enum PhoenixCloseAndWithdrawInstruction {
     ClosePositionAndWithdraw,
     ClosePositionAndWithdrawWithBuilders,
     WithdrawAllCollateral,
+    #[cfg(feature = "gate-probe")]
     TripProbe,
 }
 
 impl PhoenixCloseAndWithdrawInstruction {
     fn from_tag(tag: &[u8]) -> Option<Self> {
+        #[cfg(feature = "gate-probe")]
         if tag == compute_discriminant("global:trip_probe") {
             return Some(Self::TripProbe);
         }
@@ -136,6 +139,7 @@ pub fn process_instruction(
             )?;
             context.invoke()
         }
+        #[cfg(feature = "gate-probe")]
         PhoenixCloseAndWithdrawInstruction::TripProbe => {
             let params = trip_probe::TripProbeParams::try_from_slice(data).map_err(|_| {
                 msg!("breaker-probe: invalid trip-probe params");

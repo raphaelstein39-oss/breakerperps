@@ -34,14 +34,19 @@ If you cloned without `--recurse-submodules`: `git submodule update --init`.
 From the repo root:
 
 ```sh
+# test-only gate probe build (SPEC.md 11c), kept out of target/deploy
+cargo build-sbf --manifest-path programs/breaker/Cargo.toml --features gate-probe \
+  --sbf-out-dir programs/breaker/target/gate-probe
+# default build: the one that would be deployed
 cargo build-sbf --manifest-path programs/breaker/Cargo.toml
 PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 \
-cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture
+cargo nextest run --manifest-path programs/breaker/Cargo.toml --features gate-probe --no-capture
 ```
 
+- `trip_probe` exists only with the `gate-probe` feature. `tests/gate.rs` declares `required-features = ["gate-probe"]`, so without `--features gate-probe` nextest does not build or list the gate tests at all. `tests/probe_absent.rs` checks that `target/deploy/breaker.so` rejects the probe instruction and contains no probe code.
 - `PHOENIX_MAINNET_BPF_PROGRAMS=1` fetches Phoenix Eternal, Ember, Hawkeye, Flight and Flicker from mainnet over public RPC and caches them for 24 hours under `programs/breaker/target/deploy/.cache`.
 - `RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1` makes the tests fail instead of silently returning when a program binary is missing.
-- Check that tests ran: the nextest summary must say `15 passed, 0 skipped` (the inherited example test and the gate tests in `tests/gate.rs`), the output must contain no line with `skipping`, and it must show `Program 6oy4nTsJWjAyMX86fxbWVK7UfpWPzzG6AdLouhLNkoen invoke` lines.
+- Check that tests ran: the nextest summary must list every test as passed with `0 skipped` (with `--features gate-probe`: the inherited example test, the 14 gate tests, the probe-absence tests and the program tests), the output must contain no line with `skipping`, and it must show `Program 6oy4nTsJWjAyMX86fxbWVK7UfpWPzzG6AdLouhLNkoen invoke` lines.
 - Check the build log for `overflows`: a function over the 4 KB stack frame prints `Error: Function ... overflows the maximum allowed frame space` but `cargo build-sbf` still exits 0.
 
 Cached mainnet binaries used on 2 December 2026 (sha256):

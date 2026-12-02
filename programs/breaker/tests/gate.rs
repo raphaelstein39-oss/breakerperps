@@ -41,7 +41,7 @@ use solana_instruction::error::InstructionError;
 use solana_pubkey::Pubkey;
 use solana_transaction_error::TransactionError;
 
-const PROGRAM_ENV: &str = "BREAKER_SO";
+const PROGRAM_ENV: &str = "BREAKER_GATE_PROBE_SO";
 const POSITION_AUTHORITY_PERMISSION: u64 = 1 << 13;
 const SYSTEM_PROGRAM_ID: Pubkey = Pubkey::new_from_array([0; 32]);
 const COMPUTE_UNIT_LIMIT: u32 = 1_400_000;
@@ -95,8 +95,8 @@ fn find_program_path() -> Option<PathBuf> {
     }
     roots.into_iter().find_map(|root| {
         [
-            root.join("target/deploy/breaker.so"),
-            root.join("programs/breaker/target/deploy/breaker.so"),
+            root.join("target/gate-probe/breaker.so"),
+            root.join("programs/breaker/target/gate-probe/breaker.so"),
         ]
         .into_iter()
         .find(|p| p.exists())
@@ -113,7 +113,7 @@ fn new_context() -> (SdkLocalnetContext, Pubkey) {
         "run with RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 so nothing is skipped"
     );
     let program_path =
-        find_program_path().expect("breaker.so missing; run cargo build-sbf for programs/breaker");
+        find_program_path().expect("gate-probe breaker.so missing; build with --features gate-probe --sbf-out-dir target/gate-probe");
     let program_id = Pubkey::new_from_array(breaker::ID);
     let fixture = default_sdk_localnet_fixture().expect("fixture should deserialize");
     let mut context = SdkLocalnetContext::new_with_programs(
