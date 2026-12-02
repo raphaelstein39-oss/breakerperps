@@ -1,0 +1,84 @@
+import { expect, test } from "bun:test";
+import state from "./fixtures/trader-state.json";
+import { legsFromTraderState, scenariosFor, stopReached, type MarketInfo } from "../src/account";
+
+// Market parameters as perp-api /v1/view/exchange/markets returns them.
+const markets: MarketInfo[] = [
+  { symbol: "SOL", assetId: 0, tickSize: 100, baseLotsDecimals: 2 },
+  { symbol: "BTC", assetId: 1, tickSize: 100, baseLotsDecimals: 4 },
+  { symbol: "ETH", assetId: 2, tickSize: 100, baseLotsDecimals: 3 },
+  { symbol: "NVDA", assetId: 39, tickSize: 10, baseLotsDecimals: 3 },
+];
+
+test("legs come from subaccount 0 only, zero positions dropped", () => {
+  const { legs, skipped } = legsFromTraderState(state, markets);
+  expect(legs.map((l) => l.symbol)).toEqual(["BTC", "SOL"]);
+  expect(skipped).toEqual([]);
+});
+
+test("units, side, mark and maintenance rate from the API snapshot", () => {
+  const { legs } = legsFromTraderState(state, markets);
+  const btc = legs.find((l) => l.symbol === "BTC")!;
+  expect(btc.lots).toBe(20_000n);
+  expect(btc.units).toBe(2);
+  expect(btc.side).toBe("long");
+  expect(btc.mark).toBe(90_000);
+  expect(btc.maintenanceRate).toBe(0.0125);
+  expect(btc.assetId).toBe(1);
+  expect(btc.reducible).toBe(true);
+  const sol = legs.find((l) => l.symbol === "SOL")!;
+  expect(sol.units).toBe(-20);
+  expect(sol.side).toBe("short");
+  expect(sol.mark).toBe(100);
+  expect(sol.maintenanceRate).toBe(0.02);
+});
+
+test("stops: both kinds, prices from ticks; none means none", () => {
+  const { legs } = legsFromTraderState(state, markets);
+  const btc = legs.find((l) => l.symbol === "BTC")!;
+  expect(btc.stops).toEqual([
+    { triggerPrice: 82_800, status: "active", kind: "stop" },
+    { triggerPrice: 85_500, status: "active", kind: "conditional" },
+  ]);
+  expect(legs.find((l) => l.symbol === "SOL")!.stops).toEqual([]);
+});
+
+test("a position in a market the app does not know is reported, not guessed", () => {
+  const { legs, skipped } = legsFromTraderState(state, markets.filter((m) => m.symbol !== "SOL"));
+  expect(legs.map((l) => l.symbol)).toEqual(["BTC"]);
+  expect(skipped).toEqual(["SOL"]);
+});
+
+test("equity legs count but cannot be reduced", () => {
+  const nvda = structuredClone(state);
+  const sub = nvda.snapshot.subaccounts[1]!;
+  sub.positions![0]!.symbol = "NVDA";
+  (sub.margin.positions as Record<string, unknown>).NVDA = sub.margin.positions.BTC;
+  const { legs } = legsFromTraderState(nvda, markets);
+  expect(legs.find((l) => l.symbol === "NVDA")!.reducible).toBe(false);
+});
+
+test("no subaccount 0 means no cross-margin account", () => {
+  const none = structuredClone(state);
+  none.snapshot.subaccounts = none.snapshot.subaccounts.filter((s) => s.subaccountIndex !== 0);
+  expect(() => legsFromTraderState(none, markets)).toThrow("no cross-margin account");
+});
+
+test("scenarios: all markets, then the two largest legs alone", () => {
+  const { legs } = legsFromTraderState(state, markets);
+  const sc = scenariosFor(legs);
+  expect(sc.map((s) => [s.id, s.label, s.primary])).toEqual([
+    ["all", "All markets fall", "BTC"],
+    ["BTC", "BTC only", "BTC"],
+    ["SOL", "SOL only", "SOL"],
+  ]);
+  expect(sc[0]!.factors).toEqual({ BTC: 1, SOL: 1 });
+  expect(scenariosFor(legs.slice(0, 1)).map((s) => s.id)).toEqual(["all"]);
+});
+
+test("a long's stop is reached at or below its trigger; a short's at or above", () => {
+  expect(stopReached({ triggerPrice: 82_800, status: "active", kind: "stop" }, "long", 82_800)).toBe(true);
+  expect(stopReached({ triggerPrice: 82_800, status: "active", kind: "stop" }, "long", 82_801)).toBe(false);
+  expect(stopReached({ triggerPrice: 110, status: "active", kind: "stop" }, "short", 109.9)).toBe(false);
+  expect(stopReached({ triggerPrice: 110, status: "active", kind: "stop" }, "short", 110)).toBe(true);
+});

@@ -1,0 +1,85 @@
+{
+  "authority": "US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx",
+  "traderPdaIndex": 0,
+  "slot": "476720000",
+  "slotIndex": 3,
+  "snapshot": {
+    "version": 1,
+    "capabilities": {},
+    "makerFeeOverrideMultiplier": 1,
+    "takerFeeOverrideMultiplier": 1,
+    "subaccounts": [
+      {
+        "subaccountIndex": 1,
+        "collateral": "1000000",
+        "margin": {
+          "effectiveCollateral": { "value": 1000000, "decimals": 6, "ui": "1.000000" },
+          "maintenanceMargin": { "value": 0, "decimals": 6, "ui": "0.000000" },
+          "positions": {}
+        }
+      },
+      {
+        "subaccountIndex": 0,
+        "collateral": "20000000000",
+        "margin": {
+          "effectiveCollateral": { "value": 19500000000, "decimals": 6, "ui": "19500.000000" },
+          "maintenanceMargin": { "value": 2290000000, "decimals": 6, "ui": "2290.000000" },
+          "initialMargin": { "value": 4580000000, "decimals": 6, "ui": "4580.000000" },
+          "riskState": "healthy",
+          "riskTier": "safe",
+          "positions": {
+            "BTC": {
+              "positionValue": { "value": 180000000000, "decimals": 6, "ui": "180000.000000" },
+              "maintenanceMargin": { "value": 2250000000, "decimals": 6, "ui": "2250.000000" }
+            },
+            "SOL": {
+              "positionValue": { "value": -2000000000, "decimals": 6, "ui": "-2000.000000" },
+              "maintenanceMargin": { "value": 40000000, "decimals": 6, "ui": "40.000000" }
+            }
+          }
+        },
+        "positions": [
+          {
+            "symbol": "BTC",
+            "basePositionLots": "20000",
+            "entryPriceTicks": "88000",
+            "takeProfitTriggers": [],
+            "stopLossTriggers": [
+              {
+                "stopLossId": "1",
+                "trigger": { "triggerPriceTicks": "82800", "executionPriceTicks": "82000", "side": "ask", "kind": "ioc" },
+                "status": "active"
+              }
+            ],
+            "conditionalTakeProfitTriggers": [],
+            "conditionalStopLossTriggers": [
+              {
+                "conditionalStopLossId": "7",
+                "trigger": { "triggerPriceTicks": "85500", "executionPriceTicks": "85000", "side": "ask", "kind": "limit" },
+                "status": "active"
+              }
+            ]
+          },
+          {
+            "symbol": "SOL",
+            "basePositionLots": "-2000",
+            "entryPriceTicks": "10500",
+            "takeProfitTriggers": [],
+            "stopLossTriggers": [],
+            "conditionalTakeProfitTriggers": [],
+            "conditionalStopLossTriggers": []
+          },
+          {
+            "symbol": "ETH",
+            "basePositionLots": "0",
+            "entryPriceTicks": "0",
+            "takeProfitTriggers": [],
+            "stopLossTriggers": [],
+            "conditionalTakeProfitTriggers": [],
+            "conditionalStopLossTriggers": []
+          }
+        ]
+      }
+    ]
+  }
+}
