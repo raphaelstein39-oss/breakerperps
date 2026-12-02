@@ -2,19 +2,24 @@
 
 pub mod arm;
 pub mod checks;
+#[cfg(feature = "upstream-example")]
 mod close_position;
+#[cfg(feature = "upstream-example")]
 mod common;
 mod cpi;
 pub mod disarm;
 pub mod errors;
 pub mod rule;
 pub mod trip;
+#[cfg(feature = "upstream-example")]
 mod state_views;
 #[cfg(feature = "gate-probe")]
 pub mod trip_probe;
+#[cfg(feature = "upstream-example")]
 mod withdraw_all;
 
 use borsh::{BorshDeserialize, BorshSerialize};
+#[cfg(feature = "upstream-example")]
 use close_position::ClosePositionContext;
 use phoenix_rise::ix::constants::compute_discriminant;
 pub use phoenix_rise::ix::types::{SelfTradeBehavior, Side};
@@ -22,18 +27,21 @@ use pinocchio::account_info::AccountInfo;
 use pinocchio::program_error::ProgramError;
 use pinocchio::pubkey::Pubkey;
 use pinocchio::{ProgramResult, entrypoint, msg};
+#[cfg(feature = "upstream-example")]
 use withdraw_all::WithdrawAllCollateralContext;
 
 pinocchio_pubkey::declare_id!("6oy4nTsJWjAyMX86fxbWVK7UfpWPzzG6AdLouhLNkoen");
 
 entrypoint!(process_instruction);
 
+#[cfg(feature = "upstream-example")]
 #[derive(Debug, Clone, Copy, BorshDeserialize, BorshSerialize, PartialEq, Eq)]
 pub enum WithdrawMode {
     AllFreeCollateral,
     OrderFreeCollateralDelta,
 }
 
+#[cfg(feature = "upstream-example")]
 #[derive(Debug, Clone, BorshDeserialize, BorshSerialize)]
 pub struct ClosePositionAndWithdrawParams {
     pub withdraw_mode: WithdrawMode,
@@ -52,6 +60,7 @@ pub struct ClosePositionAndWithdrawParams {
     pub active_trader_buffer_count: u8,
 }
 
+#[cfg(feature = "upstream-example")]
 #[derive(Debug, Clone, BorshDeserialize, BorshSerialize)]
 pub struct WithdrawAllCollateralParams {
     pub global_trader_index_count: u8,
@@ -60,8 +69,11 @@ pub struct WithdrawAllCollateralParams {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PhoenixCloseAndWithdrawInstruction {
+    #[cfg(feature = "upstream-example")]
     ClosePositionAndWithdraw,
+    #[cfg(feature = "upstream-example")]
     ClosePositionAndWithdrawWithBuilders,
+    #[cfg(feature = "upstream-example")]
     WithdrawAllCollateral,
     Arm,
     Disarm,
@@ -85,12 +97,15 @@ impl PhoenixCloseAndWithdrawInstruction {
         if tag == compute_discriminant("global:trip_probe") {
             return Some(Self::TripProbe);
         }
+        #[cfg(feature = "upstream-example")]
         if tag == compute_discriminant("global:close_position_and_withdraw") {
             return Some(Self::ClosePositionAndWithdraw);
         }
+        #[cfg(feature = "upstream-example")]
         if tag == compute_discriminant("global:close_position_and_withdraw_with_builders") {
             return Some(Self::ClosePositionAndWithdrawWithBuilders);
         }
+        #[cfg(feature = "upstream-example")]
         if tag == compute_discriminant("global:withdraw_all_collateral") {
             return Some(Self::WithdrawAllCollateral);
         }
@@ -141,6 +156,7 @@ pub fn process_instruction(
             }
             trip::process(accounts)
         }
+        #[cfg(feature = "upstream-example")]
         PhoenixCloseAndWithdrawInstruction::ClosePositionAndWithdraw => {
             let params = ClosePositionAndWithdrawParams::try_from_slice(data).map_err(|_| {
                 msg!("close-position-and-withdraw: invalid close-position params");
@@ -154,6 +170,7 @@ pub fn process_instruction(
             )?;
             context.invoke(&params)
         }
+        #[cfg(feature = "upstream-example")]
         PhoenixCloseAndWithdrawInstruction::ClosePositionAndWithdrawWithBuilders => {
             let params = ClosePositionAndWithdrawParams::try_from_slice(data).map_err(|_| {
                 msg!("close-position-and-withdraw: invalid close-position params");
@@ -167,6 +184,7 @@ pub fn process_instruction(
             )?;
             context.invoke(&params)
         }
+        #[cfg(feature = "upstream-example")]
         PhoenixCloseAndWithdrawInstruction::WithdrawAllCollateral => {
             let params = WithdrawAllCollateralParams::try_from_slice(data).map_err(|_| {
                 msg!("close-position-and-withdraw: invalid withdraw-all params");

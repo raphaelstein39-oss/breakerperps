@@ -30,7 +30,7 @@ use solana_compute_budget_interface::ComputeBudgetInstruction;
 use solana_instruction::{AccountMeta, Instruction};
 use solana_pubkey::Pubkey;
 
-const CLOSE_POSITION_PROGRAM_ENV: &str = "BREAKER_SO";
+const CLOSE_POSITION_PROGRAM_ENV: &str = "BREAKER_TEST_ONLY_SO";
 const BTC_ASSET_ID: u32 = 0;
 const BTC_ORDER_BASE_LOTS: u64 = 100;
 const BTC_OPEN_PRICE_USD: f64 = 100_500.0;
@@ -1365,11 +1365,10 @@ fn find_close_position_program_path() -> Option<PathBuf> {
 
     for root in default_roots() {
         for path in [
-            root.join(
-                "programs/breaker/target/deploy/\
-                 breaker.so",
-            ),
-            root.join("target/deploy/breaker.so"),
+            // Test-only build (--features test-only): the default build in
+            // target/deploy no longer contains these instructions.
+            root.join("programs/breaker/target/test-only/breaker.so"),
+            root.join("target/test-only/breaker.so"),
         ] {
             if path.exists() {
                 return Some(path);

@@ -13,11 +13,21 @@ test       = false
 default = []
 # Test-only gate instrument (SPEC.md 11c). Never deploy a build with it.
 gate-probe = []
+# Instructions inherited from Phoenix's close-position-and-withdraw example.
+# Not in SPEC.md; kept only so the inherited test still runs.
+upstream-example = []
+# Everything test-only, built into target/test-only.
+test-only = ["gate-probe", "upstream-example"]
 
 [[test]]
 name              = "gate"
 path              = "tests/gate.rs"
 required-features = ["gate-probe"]
+
+[[test]]
+name              = "close_position_and_withdraw"
+path              = "tests/close_position_and_withdraw.rs"
+required-features = ["upstream-example"]
 
 [dependencies]
 borsh = { version = "1.7", features = ["derive"] }

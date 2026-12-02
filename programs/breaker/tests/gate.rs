@@ -95,8 +95,8 @@ fn find_program_path() -> Option<PathBuf> {
     }
     roots.into_iter().find_map(|root| {
         [
-            root.join("target/gate-probe/breaker.so"),
-            root.join("programs/breaker/target/gate-probe/breaker.so"),
+            root.join("target/test-only/breaker.so"),
+            root.join("programs/breaker/target/test-only/breaker.so"),
         ]
         .into_iter()
         .find(|p| p.exists())
@@ -113,7 +113,7 @@ fn new_context() -> (SdkLocalnetContext, Pubkey) {
         "run with RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 so nothing is skipped"
     );
     let program_path =
-        find_program_path().expect("gate-probe breaker.so missing; build with --features gate-probe --sbf-out-dir target/gate-probe");
+        find_program_path().expect("test-only breaker.so missing; build with --features test-only --sbf-out-dir target/test-only");
     let program_id = Pubkey::new_from_array(breaker::ID);
     let fixture = default_sdk_localnet_fixture().expect("fixture should deserialize");
     let mut context = SdkLocalnetContext::new_with_programs(
