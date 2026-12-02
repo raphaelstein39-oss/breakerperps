@@ -3,9 +3,19 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "bun test"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ellipsis-labs/rise": "0.11.1",
+    "@solana/kit": "^8.4.0"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.5"
+    "@types/bun": "^1.4.5",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.4"
   }
 }
