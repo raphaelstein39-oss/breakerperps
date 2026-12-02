@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
   backoffMs,
+  bufferRatio,
+  maxMarketsInOneSubaccount,
   openMarkets,
   parseRetryAfterMs,
+  planMarkets,
   rotate,
   selectAccounts,
   type Candidate,
@@ -44,28 +47,92 @@ describe("openMarkets", () => {
   });
 });
 
+describe("maxMarketsInOneSubaccount", () => {
+  test("counts open markets per subaccount and returns the largest count", () => {
+    const state = traderState([
+      [{ symbol: "SOL", lots: "1" }],
+      [
+        { symbol: "BTC", lots: "-2" },
+        { symbol: "ETH", lots: "3" },
+        { symbol: "XRP", lots: "0" },
+      ],
+    ]);
+    expect(maxMarketsInOneSubaccount(state)).toBe(2);
+  });
+
+  test("two subaccounts with one market each do not count as two", () => {
+    const state = traderState([[{ symbol: "SOL", lots: "1" }], [{ symbol: "BTC", lots: "1" }]]);
+    expect(maxMarketsInOneSubaccount(state)).toBe(1);
+  });
+
+  test("is 0 for unexpected shapes", () => {
+    expect(maxMarketsInOneSubaccount(null)).toBe(0);
+  });
+});
+
+describe("bufferRatio", () => {
+  const withMargin = (subs: [number, number][]): unknown => ({
+    snapshot: {
+      subaccounts: subs.map(([ec, mm]) => ({
+        margin: { effectiveCollateral: { value: ec }, maintenanceMargin: { value: mm } },
+      })),
+    },
+  });
+
+  test("is effective collateral over maintenance margin", () => {
+    expect(bufferRatio(withMargin([[3000, 1000]]))).toBe(3);
+  });
+
+  test("takes the weakest subaccount and ignores subaccounts without margin", () => {
+    expect(bufferRatio(withMargin([[5000, 1000], [10, 0], [2200, 1000]]))).toBe(2.2);
+  });
+
+  test("is null when no subaccount has maintenance margin", () => {
+    expect(bufferRatio(withMargin([[10, 0]]))).toBeNull();
+    expect(bufferRatio(null)).toBeNull();
+  });
+});
+
 describe("selectAccounts", () => {
-  const c = (authority: string, rank: number, markets: string[]): Candidate => ({
+  const c = (authority: string, rank: number, maxInOneSubaccount: number): Candidate => ({
     authority,
     rank,
-    markets,
+    markets: [],
+    maxInOneSubaccount,
   });
 
-  test("prefers accounts with two or more markets, then fills by rank", () => {
-    const candidates = [
-      c("a", 1, ["SOL"]),
-      c("b", 2, ["SOL", "BTC"]),
-      c("c", 3, []),
-      c("d", 4, ["ETH", "NVDA", "SOL"]),
-      c("e", 5, ["BTC"]),
-    ];
-    const picked = selectAccounts(candidates, 3);
-    expect(picked.map((p) => p.authority)).toEqual(["b", "d", "a"]);
+  test("keeps only accounts with two or more markets in one subaccount, by rank", () => {
+    const candidates = [c("a", 3, 2), c("b", 1, 1), c("c", 2, 4), c("d", 4, 0)];
+    expect(selectAccounts(candidates, 5).map((p) => p.authority)).toEqual(["c", "a"]);
   });
 
-  test("never picks accounts without open positions", () => {
-    const picked = selectAccounts([c("a", 1, []), c("b", 2, ["SOL"])], 5);
-    expect(picked.map((p) => p.authority)).toEqual(["b"]);
+  test("caps at the requested count", () => {
+    const candidates = [c("a", 1, 2), c("b", 2, 2), c("c", 3, 2)];
+    expect(selectAccounts(candidates, 2).map((p) => p.authority)).toEqual(["a", "b"]);
+  });
+});
+
+describe("planMarkets", () => {
+  test("riskiest accounts' markets first, the rest round-robin", () => {
+    const plan = planMarkets(["SOL", "BTC"], ["BTC", "ETH", "HYPE", "SOL", "ZEC"], 0, 4);
+    expect(plan.picked).toEqual(["SOL", "BTC", "ETH", "HYPE"]);
+    expect(plan.nextCursor).toBe(2);
+  });
+
+  test("priority takes at most half the budget, rounded up", () => {
+    const plan = planMarkets(["A", "B", "C", "D"], ["A", "B", "C", "D", "E", "F"], 0, 4);
+    expect(plan.picked).toEqual(["A", "B", "C", "D"].slice(0, 2).concat(["C", "D"]));
+  });
+
+  test("continues the round-robin at the cursor", () => {
+    const plan = planMarkets(["A"], ["A", "B", "C", "D"], 2, 3);
+    expect(plan.picked).toEqual(["A", "D", "B"]);
+    expect(plan.nextCursor).toBe(1);
+  });
+
+  test("never returns a market twice and handles a budget larger than the list", () => {
+    const plan = planMarkets(["B"], ["A", "B"], 0, 10);
+    expect(plan.picked).toEqual(["B", "A"]);
   });
 });
 
