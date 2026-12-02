@@ -34,19 +34,30 @@ If you cloned without `--recurse-submodules`: `git submodule update --init`.
 From the repo root:
 
 ```sh
-# test-only gate probe build (SPEC.md 11c), kept out of target/deploy
-cargo build-sbf --manifest-path programs/breaker/Cargo.toml --features gate-probe \
-  --sbf-out-dir programs/breaker/target/gate-probe
-# default build: the one that would be deployed
+# program: default build (the only one that may be deployed), then the
+# test-only build with the gate probe and the inherited example instructions
 cargo build-sbf --manifest-path programs/breaker/Cargo.toml
-PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 \
-cargo nextest run --manifest-path programs/breaker/Cargo.toml --features gate-probe --no-capture
+cargo build-sbf --manifest-path programs/breaker/Cargo.toml --features test-only   --sbf-out-dir programs/breaker/target/test-only
+
+# program tests: run both. Without --features test-only the gate and inherited
+# tests are not compiled (required-features) and nextest does not list them,
+# not even as skipped.
+PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture
+PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture --features test-only
+# 2 December: 42 passed (default) and 57 passed (test-only), 0 skipped both times
+
+# mainnet facts, read-only, needs HELIUS_RPC_URL from .env in the environment
+cargo run --manifest-path programs/breaker/Cargo.toml --example mainnet_facts -- docs/MAINNET-FACTS.md
+
+# app, keeper and packages/core (in each folder)
+bun install
+bun test
 ```
 
 - `trip_probe` exists only with the `gate-probe` feature; the inherited `close_position_and_withdraw`, `close_position_and_withdraw_with_builders` and `withdraw_all_collateral` only with `upstream-example`. `test-only` turns on both. `tests/gate.rs` and `tests/close_position_and_withdraw.rs` declare `required-features`, so without `--features test-only` nextest does not build or list them at all. `tests/probe_absent.rs` checks that `target/deploy/breaker.so` rejects all four instructions as unknown and contains no probe code.
 - `PHOENIX_MAINNET_BPF_PROGRAMS=1` fetches Phoenix Eternal, Ember, Hawkeye, Flight and Flicker from mainnet over public RPC and caches them for 24 hours under `programs/breaker/target/deploy/.cache`.
 - `RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1` makes the tests fail instead of silently returning when a program binary is missing.
-- Check that tests ran: the nextest summary must list every test as passed with `0 skipped` (with `--features test-only` on 2 December: `48 passed, 0 skipped` = 1 inherited example test, 14 gate tests, 3 probe-absence tests, 1 fixture-facts test, 1 program-ID test, 28 program tests in `tests/program.rs`; without the feature `33 passed`), the output must contain no line with `skipping`, and it must show `Program FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro invoke` lines.
+- Check that tests ran: the nextest summary must list every test as passed with `0 skipped`. On 2 December: `57 passed` with `--features test-only` = 1 inherited example test, 14 gate tests, 3 probe-absence tests, 1 fixture-facts test, 1 program-ID test, 5 slippage-cap tests, 2 arena-PDA tests, 30 program tests in `tests/program.rs`; `42 passed` without the feature (the 15 inherited and gate tests are not built). The output must contain no line with `skipping`, and it must show `Program FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro invoke` lines.
 - Check the build log for `overflows`: a function over the 4 KB stack frame prints `Error: Function ... overflows the maximum allowed frame space` but `cargo build-sbf` still exits 0.
 
 Cached mainnet binaries used on 2 December 2026 (sha256):

@@ -41,12 +41,22 @@ These are the security properties. A change that breaks one of them is wrong eve
 ## Commands
 
 ```sh
-# program
+# program: default build (the only one that may be deployed), then the
+# test-only build with the gate probe and the inherited example instructions
 cargo build-sbf --manifest-path programs/breaker/Cargo.toml
-PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 \
-cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture
+cargo build-sbf --manifest-path programs/breaker/Cargo.toml --features test-only   --sbf-out-dir programs/breaker/target/test-only
 
-# app and keeper
+# program tests: run both. Without --features test-only the gate and inherited
+# tests are not compiled (required-features) and nextest does not list them,
+# not even as skipped.
+PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture
+PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture --features test-only
+# 2 December: 42 passed (default) and 57 passed (test-only), 0 skipped both times
+
+# mainnet facts, read-only, needs HELIUS_RPC_URL from .env in the environment
+cargo run --manifest-path programs/breaker/Cargo.toml --example mainnet_facts -- docs/MAINNET-FACTS.md
+
+# app, keeper and packages/core (in each folder)
 bun install
 bun test
 ```
