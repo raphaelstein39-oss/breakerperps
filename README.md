@@ -2,7 +2,7 @@
 
 Breaker is an account-level emergency brake for cross-margin perp accounts on Phoenix, the perpetuals exchange on Solana. A price stop watches one position, but Phoenix liquidates a cross-margin account as a whole: on a day when several positions fall moderately, no stop fires and the account can still become liquidatable. With Breaker the trader signs one rule for the whole account: when collateral falls below a chosen multiple of maintenance margin, reduce one chosen position once, by at most a signed quantity, at a bounded price.
 
-The rule is enforced by an on-chain program. Anyone can call the trigger, but it only acts when the condition holds on chain, it can only reduce (never open, increase or withdraw), and the whole transaction fails unless the position actually shrank and the account's margin buffer improved. See `SPEC.md` for the full v1 specification. Status: early development, nothing deployed.
+By design, the rule is enforced by an on-chain program. Anyone will be able to call the trigger, but it acts only when the condition holds on chain, it can only reduce (never open, increase or withdraw), and the whole transaction fails unless the position actually shrank and the account's margin buffer improved. See `SPEC.md` for the full v1 specification. Status: setup only. `programs/breaker` is still the unchanged rise-public example (which includes a withdraw flow); none of Breaker's own instructions exist yet, and nothing is deployed.
 
 ## Built on rise-public
 
