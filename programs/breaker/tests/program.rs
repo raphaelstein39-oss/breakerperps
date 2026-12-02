@@ -9,6 +9,7 @@ mod support;
 use breaker::arm::{ArmParams, POSITION_AUTHORITY_PERMISSION};
 use breaker::errors::code;
 use breaker::rule::{PositionSide, RULE_LEN, Rule, STATUS_ARMED, STATUS_TRIPPED};
+use phoenix_rise::accounts::orderbook::Orderbook;
 use phoenix_rise::ix::constants::{PHOENIX_GLOBAL_CONFIGURATION, PHOENIX_LOG_AUTHORITY};
 use phoenix_rise::ix::limit_order::{LimitOrderParams, create_place_limit_order_ix};
 use phoenix_rise::ix::types::{OrderFlags, SelfTradeBehavior, Side};
@@ -730,40 +731,78 @@ fn trip_reduces_a_short() {
     assert_eq!(s.rule_state().unwrap().status, STATUS_TRIPPED);
 }
 
-/// The protected trader has their own resting BTC bid above the best maker
-/// bid. trip sells with `SelfTradeBehavior::Abort` (SPEC step 7 does not name
-/// the self-trade behaviour). Phoenix aborts the whole order with
-/// `OrderSelfTradeAbort` (0x6009, rise-public
-/// `rust/ix/src/diagnostics/catalog.rs:234`): the trip fails and changes
-/// nothing. Open question for the owner (DECISIONS.md), not a silent change.
+impl Scenario {
+    /// A resting BTC bid of the protected trader itself.
+    fn place_own_bid(&mut self, price_in_ticks: u64, base_lots: u64) {
+        let market = self.context.market("BTC");
+        let params = LimitOrderParams::builder()
+            .trader(self.wallet)
+            .trader_account(self.trader_account)
+            .perp_asset_map(perp_asset_map(&self.context))
+            .orderbook(parse_pubkey(&market.orderbook).unwrap())
+            .spline_collection(parse_pubkey(&market.spline).unwrap())
+            .global_trader_index(gti(&self.context))
+            .active_trader_buffer(atb(&self.context))
+            .side(Side::Bid)
+            .price_in_ticks(price_in_ticks)
+            .num_base_lots(base_lots)
+            .self_trade_behavior(SelfTradeBehavior::CancelProvide)
+            .order_flags(OrderFlags::None)
+            .build()
+            .unwrap();
+        let ix: Instruction = create_place_limit_order_ix(params).unwrap().into();
+        let seed = self.actor.seed.clone();
+        send(&mut self.context, vec![ix], &seed, "own resting bid");
+    }
+
+    /// Resting BTC bid lots at one price, from the orderbook account.
+    fn btc_bid_lots_at(&self, price_in_ticks: u64) -> u64 {
+        let market = self.context.market("BTC");
+        let data = self.context.account_data(&parse_pubkey(&market.orderbook).unwrap());
+        let book = Orderbook::try_from_account_bytes(&data).unwrap();
+        book.bids_tree
+            .iter()
+            .filter(|e| e.price_in_ticks().as_inner() == price_in_ticks)
+            .map(|e| e.num_base_lots_remaining().as_inner())
+            .sum()
+    }
+}
+
+/// (a) The trader's own resting bid of 10 lots at 99,550 sits above the best
+/// maker bid (99,500) and inside the price limit (97,608). With
+/// `SelfTradeBehavior::CancelProvide` Phoenix cancels it and the trip goes on
+/// (SPEC.md section 5 step 7).
 #[test]
-fn trip_with_own_resting_bid_above_best_bid() {
+fn trip_cancels_own_resting_bid_in_the_way() {
     let mut s = armed();
-    let market = s.context.market("BTC");
-    let params = LimitOrderParams::builder()
-        .trader(s.wallet)
-        .trader_account(s.trader_account)
-        .perp_asset_map(perp_asset_map(&s.context))
-        .orderbook(parse_pubkey(&market.orderbook).unwrap())
-        .spline_collection(parse_pubkey(&market.spline).unwrap())
-        .global_trader_index(gti(&s.context))
-        .active_trader_buffer(atb(&s.context))
-        .side(Side::Bid)
-        .price_in_ticks(99_550)
-        .num_base_lots(10)
-        .self_trade_behavior(SelfTradeBehavior::CancelProvide)
-        .order_flags(OrderFlags::None)
-        .build()
-        .unwrap();
-    let ix: Instruction = create_place_limit_order_ix(params).unwrap().into();
-    let seed = s.actor.seed.clone();
-    send(&mut s.context, vec![ix], &seed, "own resting bid 10 lots at 99,550");
-    let before = s.state(NONCE);
+    s.place_own_bid(99_550, 10);
+    assert_eq!(s.btc_bid_lots_at(99_550), 10, "own bid rests");
+    let maker_before = s.btc_bid_lots_at(99_500);
+    assert_eq!(s.btc_lots(), BTC_LONG_LOTS as i64);
     let accounts = s.trip_accounts(NONCE, "BTC");
-    let (err, logs) = s.trip_fails(&accounts, "trip with own resting bid");
-    assert_eq!(err, custom_at(1, 0x6009), "Phoenix OrderSelfTradeAbort");
-    assert!(logs_contain(&logs, &format!("Program {} failed", phoenix_id())));
-    assert_eq!(s.state(NONCE), before, "rule, permission and positions unchanged");
+    s.trip_succeeds(&accounts, "trip with own bid in the way");
+    assert_eq!(s.btc_bid_lots_at(99_550), 0, "own bid cancelled");
+    assert_eq!(s.btc_lots(), BTC_LONG_LOTS as i64 - 200, "position shrank by 200 lots");
+    assert_eq!(s.btc_bid_lots_at(99_500), maker_before - 200, "the 200 lots were filled by the maker");
+    assert_eq!(s.rule_state().unwrap().status, STATUS_TRIPPED);
+    let permission = decode_permission(&s.context, &accounts.permission);
+    assert_eq!(permission.permission, 0, "permission used up");
+    assert_eq!(permission.allowed_signer_actions, 0);
+}
+
+/// (b) An own resting bid below the price limit is never reached by the
+/// order and stays as it was.
+#[test]
+fn trip_leaves_own_bid_outside_the_price_limit() {
+    let mut s = armed();
+    s.place_own_bid(97_000, 10);
+    assert_eq!(s.btc_bid_lots_at(97_000), 10);
+    let accounts = s.trip_accounts(NONCE, "BTC");
+    let tx = s.trip_succeeds(&accounts, "trip with own bid below the limit");
+    assert!(logs_contain(&tx.logs, "limit_ticks=97608"));
+    assert_eq!(s.btc_bid_lots_at(97_000), 10, "own bid outside the limit untouched");
+    assert_eq!(s.btc_lots(), BTC_LONG_LOTS as i64 - 200);
+    assert_eq!(s.rule_state().unwrap().status, STATUS_TRIPPED);
 }
 
 /// A long rule on an account whose BTC position is short: no order.

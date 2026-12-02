@@ -432,7 +432,10 @@ fn place_order(
             num_quote_lots: None,
             min_base_lots_to_fill: rule.min_base_lots,
             min_quote_lots_to_fill: 0,
-            self_trade_behavior: SelfTradeBehavior::Abort,
+            // Owner decision, 2 December (SPEC.md section 5 step 7): Phoenix
+            // cancels the trader's own resting order if the reducing order
+            // would trade against it, and the trip goes on.
+            self_trade_behavior: SelfTradeBehavior::CancelProvide,
             match_limit: None,
             client_order_id: 0,
             last_valid_slot: Some(last_valid_slot),
