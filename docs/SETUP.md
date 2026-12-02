@@ -1,0 +1,83 @@
+# Setup
+
+How to build and test Breaker, and the toolchain the baseline ran with.
+
+## Toolchain (baseline run, 2 December 2026)
+
+| Tool | Version |
+|---|---|
+| OS | Windows 11 Pro with WSL2, Ubuntu 24.04.5 LTS (kernel 6.18.33.2-microsoft-standard-WSL2) |
+| git | 2.43.0 |
+| rustc / cargo | 1.98.1 / 1.98.1 (stable) |
+| Solana CLI (Agave) | 4.1.2 |
+| cargo build-sbf | 4.1.0, platform-tools v1.54 |
+| cargo-nextest | 0.9.152 |
+| bun | 1.4.5 |
+| node | 24.21.0 (not needed by the build) |
+
+rise-public is pinned at `930d60041906c64eb388d74dfdccb1fe70138db6` ("sync: Rise Rust v0.14.0", 1 December 2026). Its Rust workspace declares `rust-version = "1.89.0"`; the example declares `1.85.0`. Both built with stable 1.98.1 here.
+
+Work on the Linux filesystem (e.g. `~/breaker` in WSL), not under `/mnt/c`.
+
+## Clone
+
+```sh
+git clone --recurse-submodules https://github.com/raphaelstein39-oss/Breaker.git breaker
+cd breaker
+git -C vendor/rise-public log -1 --format=%H   # must print 930d6004...
+```
+
+If you cloned without `--recurse-submodules`: `git submodule update --init`.
+
+## Program
+
+From the repo root:
+
+```sh
+cargo build-sbf --manifest-path programs/breaker/Cargo.toml
+PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 \
+cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture
+```
+
+- `PHOENIX_MAINNET_BPF_PROGRAMS=1` fetches Phoenix Eternal, Ember, Hawkeye, Flight and Flicker from mainnet over public RPC and caches them for 24 hours under `programs/breaker/target/deploy/.cache`.
+- `RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1` makes the tests fail instead of silently returning when a program binary is missing.
+- Check that tests ran: the nextest summary must say `1 passed, 0 skipped`, the output must contain no line with `skipping`, and it must show `Program 6oy4nTsJWjAyMX86fxbWVK7UfpWPzzG6AdLouhLNkoen invoke` lines.
+
+Cached mainnet binaries used on 2 December 2026 (sha256):
+
+| Program | ID | sha256 |
+|---|---|---|
+| Phoenix Eternal | `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih` | `302004ae6d89b08f905ecda265d3fca77ed43ab30475396c150b3b70b91162f4` |
+| Hawkeye | `RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj` | `20ce7b3580d8ead7000778c7f1622c9d1e4df0525e68b39bb34ff6822795dd84` |
+| Ember | `EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy` | `cbf33bb02b0f6b30dcc8083e80ee7e3e9565647236b084074fc754aa6753ded0` |
+| Flight | `F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W` | `67a53143990b2af3f024c370e34b3faaa9f71ce7936d48574dc4a7881020e615` |
+| Flicker | `FLickryJ5sBSyBRj7sSzMnsP93jvPxEqNKjvG49q9CEU` | `54dd251a33a678519163264249160ab6f3d7d0ef1b93ec576483aa364e4c4208` |
+
+### Baseline: the unmodified example
+
+To re-run the upstream example inside the submodule (writes only to its ignored `target/`):
+
+```sh
+cd vendor/rise-public
+cargo build-sbf --manifest-path programs/close-position-and-withdraw/Cargo.toml
+PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 \
+cargo nextest run --manifest-path programs/close-position-and-withdraw/Cargo.toml --no-capture
+git status --porcelain   # must print nothing
+```
+
+## Recorder
+
+Polls the public Phoenix API and writes JSON lines to `data/` (ignored by git).
+
+```sh
+cd recorder
+bun install
+bun test
+bun run start
+```
+
+- On first start it scans the `pnl1d` leaderboard, picks 20 accounts (two or more open markets first) and saves them to `data/accounts.json`. Later starts reuse that file; set `RECORDER_RESELECT=1` to pick again.
+- Every 30 s it records all 20 trader states, then mark stats and order books of their markets round-robin for the rest of the window.
+- Output: `data/YYYY-MM-DD/{trader_state,market_stats,orderbook,events}.jsonl`, one object per line with `recorded_at`.
+- Settings via environment: `RECORDER_INTERVAL_MS`, `RECORDER_PACE_MS` (default 500), `RECORDER_ACCOUNTS`, `RECORDER_SCAN_LIMIT`, `RECORDER_DATA_DIR`, `PHOENIX_API_BASE`.
+- Rate limit seen on 2 December 2026: HTTP 429 with `Retry-After: 2` about every tenth request at 300 ms spacing. The recorder waits for `Retry-After` and retries.
