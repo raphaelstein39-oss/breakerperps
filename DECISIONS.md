@@ -14,3 +14,8 @@ One line per decision: date, decision, reason. Newest at the bottom. See `CLAUDE
 | 2026-12-02 | Breaker is MIT licensed; the rise-public notice stays with the derived code | Owner's decision |
 | 2026-12-02 | Repo stays private for now; Breaker's program ID comes from the owner later | Owner's decision |
 | 2026-12-02 | Go: build the on-chain program (`arm`, `disarm`, `trip`) on the Phoenix permission path | Gate passed (`GATE-RESULT.md`): the single-use permission works for orders; DelegateTrader path dropped |
+| 2026-12-02 | Allowlist of asset IDs is {0, 1, 2} | Mainnet: SOL 0, BTC 1, ETH 2 (perp-api markets, 2 Dec). The fixture has the same three IDs in another order (BTC 0, ETH 1, SOL 2, `tests/fixture_facts.rs`), so one list serves both |
+| 2026-12-02 | Slippage cap reads max leverage on-chain: leverage tier 0 of the market in Phoenix's perp asset map; fee fixed at 0.035 % | SPEC section 9 left the source open. Tier 0 is the highest leverage, so the tightest cap; no per-market table to keep in sync. Spec gap filled by the agent, owner to confirm |
+| 2026-12-02 | `rent_recipient` is the wallet that signs `arm` | SPEC section 4 only says "set at arm time"; no separate payer in v1 |
+| 2026-12-02 | `trip` checks GTI and ATB header keys against Phoenix's global configuration, takes the arena count from the header and checks further arenas at their PDAs | Every trip account is untrusted (CLAUDE.md); Hawkeye's margin read depends on them |
+| 2026-12-02 | The trip order's `last_valid_slot` is the current slot + 2 | SPEC asks for a short window; the order is a CPI inside one transaction |

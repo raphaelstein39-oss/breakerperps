@@ -1,8 +1,14 @@
 #![allow(dead_code, unused_imports)]
 
+pub mod arm;
+pub mod checks;
 mod close_position;
 mod common;
 mod cpi;
+pub mod disarm;
+pub mod errors;
+pub mod rule;
+pub mod trip;
 mod state_views;
 #[cfg(feature = "gate-probe")]
 pub mod trip_probe;
@@ -57,12 +63,24 @@ enum PhoenixCloseAndWithdrawInstruction {
     ClosePositionAndWithdraw,
     ClosePositionAndWithdrawWithBuilders,
     WithdrawAllCollateral,
+    Arm,
+    Disarm,
+    Trip,
     #[cfg(feature = "gate-probe")]
     TripProbe,
 }
 
 impl PhoenixCloseAndWithdrawInstruction {
     fn from_tag(tag: &[u8]) -> Option<Self> {
+        if tag == compute_discriminant("global:arm") {
+            return Some(Self::Arm);
+        }
+        if tag == compute_discriminant("global:disarm") {
+            return Some(Self::Disarm);
+        }
+        if tag == compute_discriminant("global:trip") {
+            return Some(Self::Trip);
+        }
         #[cfg(feature = "gate-probe")]
         if tag == compute_discriminant("global:trip_probe") {
             return Some(Self::TripProbe);
@@ -101,6 +119,28 @@ pub fn process_instruction(
     })?;
 
     match instruction {
+        PhoenixCloseAndWithdrawInstruction::Arm => {
+            let params = arm::ArmParams::try_from_slice(data).map_err(|_| {
+                msg!("breaker: invalid arm params");
+                ProgramError::InvalidInstructionData
+            })?;
+            arm::process(accounts, &params)
+        }
+        PhoenixCloseAndWithdrawInstruction::Disarm => {
+            if !data.is_empty() {
+                msg!("breaker: disarm takes no data");
+                return Err(ProgramError::InvalidInstructionData);
+            }
+            disarm::process(accounts)
+        }
+        PhoenixCloseAndWithdrawInstruction::Trip => {
+            // Accounts only: no caller-supplied parameters.
+            if !data.is_empty() {
+                msg!("breaker: trip takes no data");
+                return Err(ProgramError::InvalidInstructionData);
+            }
+            trip::process(accounts)
+        }
         PhoenixCloseAndWithdrawInstruction::ClosePositionAndWithdraw => {
             let params = ClosePositionAndWithdrawParams::try_from_slice(data).map_err(|_| {
                 msg!("close-position-and-withdraw: invalid close-position params");
