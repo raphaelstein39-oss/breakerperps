@@ -96,12 +96,12 @@ fn load_account_view<'a, T: Pod>(
     expected_discriminant: [u8; 8],
 ) -> Result<&'a T, ProgramError> {
     if data.len() < 8 {
-        msg!(&format!("close-position-and-withdraw: {label} too small"));
+        msg!(&format!("breaker: {label} too small"));
         return Err(ProgramError::InvalidAccountData);
     }
     if data[..8] != expected_discriminant {
         msg!(&format!(
-            "close-position-and-withdraw: {label} discriminant mismatch"
+            "breaker: {label} discriminant mismatch"
         ));
         return Err(ProgramError::InvalidAccountData);
     }
@@ -114,12 +114,12 @@ fn read_view_prefix<'a, T: Pod>(
 ) -> Result<&'a T, ProgramError> {
     let view_len = core::mem::size_of::<T>();
     let Some(prefix) = data.get(..view_len) else {
-        msg!(&format!("close-position-and-withdraw: {label} too small"));
+        msg!(&format!("breaker: {label} too small"));
         return Err(ProgramError::InvalidAccountData);
     };
     bytemuck::try_from_bytes(prefix).map_err(|_| {
         msg!(&format!(
-            "close-position-and-withdraw: {label} layout mismatch"
+            "breaker: {label} layout mismatch"
         ));
         ProgramError::InvalidAccountData
     })

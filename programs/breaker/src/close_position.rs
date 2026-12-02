@@ -53,7 +53,7 @@ impl<'a> ClosePositionContext<'a> {
             .and_then(|count| count.checked_add(active_trader_buffer_count))
             .ok_or(ProgramError::InvalidInstructionData)?;
         if accounts.len() != expected {
-            msg!("close-position-and-withdraw: invalid account count");
+            msg!("breaker: invalid account count");
             return Err(ProgramError::NotEnoughAccountKeys);
         }
 
@@ -266,10 +266,6 @@ impl<'a> ClosePositionContext<'a> {
             push_account(out, &mut account_count, account)?;
         }
         Ok(account_count)
-    }
-
-    fn market_order_account_count(&self) -> usize {
-        8 + self.common.global_trader_index.len() + self.common.active_trader_buffer.len()
     }
 }
 

@@ -19,7 +19,7 @@ impl<'a> WithdrawAllCollateralContext<'a> {
             .and_then(|count| count.checked_add(active_trader_buffer_count))
             .ok_or(ProgramError::InvalidInstructionData)?;
         if accounts.len() != expected {
-            msg!("close-position-and-withdraw: invalid account count");
+            msg!("breaker: invalid account count");
             return Err(ProgramError::NotEnoughAccountKeys);
         }
 

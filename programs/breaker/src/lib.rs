@@ -1,11 +1,10 @@
-#![allow(dead_code, unused_imports)]
-
 pub mod arm;
 pub mod checks;
 #[cfg(feature = "upstream-example")]
 mod close_position;
 #[cfg(feature = "upstream-example")]
 mod common;
+#[cfg(any(feature = "upstream-example", feature = "gate-probe"))]
 mod cpi;
 pub mod disarm;
 pub mod errors;
@@ -18,7 +17,9 @@ pub mod trip_probe;
 #[cfg(feature = "upstream-example")]
 mod withdraw_all;
 
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::BorshDeserialize;
+#[cfg(feature = "upstream-example")]
+use borsh::BorshSerialize;
 #[cfg(feature = "upstream-example")]
 use close_position::ClosePositionContext;
 use phoenix_rise::ix::constants::compute_discriminant;
@@ -70,7 +71,7 @@ pub struct WithdrawAllCollateralParams {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PhoenixCloseAndWithdrawInstruction {
+enum BreakerInstruction {
     #[cfg(feature = "upstream-example")]
     ClosePositionAndWithdraw,
     #[cfg(feature = "upstream-example")]
@@ -84,7 +85,7 @@ enum PhoenixCloseAndWithdrawInstruction {
     TripProbe,
 }
 
-impl PhoenixCloseAndWithdrawInstruction {
+impl BreakerInstruction {
     fn from_tag(tag: &[u8]) -> Option<Self> {
         if tag == compute_discriminant("global:arm") {
             return Some(Self::Arm);
@@ -125,32 +126,32 @@ pub fn process_instruction(
         return Err(ProgramError::IncorrectProgramId);
     }
     if instruction_data.len() < 8 {
-        msg!("close-position-and-withdraw: missing instruction discriminator");
+        msg!("breaker: missing instruction discriminator");
         return Err(ProgramError::InvalidInstructionData);
     }
 
     let (tag, data) = instruction_data.split_at(8);
-    let instruction = PhoenixCloseAndWithdrawInstruction::from_tag(tag).ok_or_else(|| {
-        msg!("close-position-and-withdraw: unknown instruction discriminator");
+    let instruction = BreakerInstruction::from_tag(tag).ok_or_else(|| {
+        msg!("breaker: unknown instruction discriminator");
         ProgramError::InvalidInstructionData
     })?;
 
     match instruction {
-        PhoenixCloseAndWithdrawInstruction::Arm => {
+        BreakerInstruction::Arm => {
             let params = arm::ArmParams::try_from_slice(data).map_err(|_| {
                 msg!("breaker: invalid arm params");
                 ProgramError::InvalidInstructionData
             })?;
             arm::process(accounts, &params)
         }
-        PhoenixCloseAndWithdrawInstruction::Disarm => {
+        BreakerInstruction::Disarm => {
             if !data.is_empty() {
                 msg!("breaker: disarm takes no data");
                 return Err(ProgramError::InvalidInstructionData);
             }
             disarm::process(accounts)
         }
-        PhoenixCloseAndWithdrawInstruction::Trip => {
+        BreakerInstruction::Trip => {
             // Accounts only: no caller-supplied parameters.
             if !data.is_empty() {
                 msg!("breaker: trip takes no data");
@@ -159,9 +160,9 @@ pub fn process_instruction(
             trip::process(accounts)
         }
         #[cfg(feature = "upstream-example")]
-        PhoenixCloseAndWithdrawInstruction::ClosePositionAndWithdraw => {
+        BreakerInstruction::ClosePositionAndWithdraw => {
             let params = ClosePositionAndWithdrawParams::try_from_slice(data).map_err(|_| {
-                msg!("close-position-and-withdraw: invalid close-position params");
+                msg!("breaker: invalid close-position params");
                 ProgramError::InvalidInstructionData
             })?;
             let context = ClosePositionContext::load(
@@ -173,9 +174,9 @@ pub fn process_instruction(
             context.invoke(&params)
         }
         #[cfg(feature = "upstream-example")]
-        PhoenixCloseAndWithdrawInstruction::ClosePositionAndWithdrawWithBuilders => {
+        BreakerInstruction::ClosePositionAndWithdrawWithBuilders => {
             let params = ClosePositionAndWithdrawParams::try_from_slice(data).map_err(|_| {
-                msg!("close-position-and-withdraw: invalid close-position params");
+                msg!("breaker: invalid close-position params");
                 ProgramError::InvalidInstructionData
             })?;
             let context = ClosePositionContext::load(
@@ -187,9 +188,9 @@ pub fn process_instruction(
             context.invoke(&params)
         }
         #[cfg(feature = "upstream-example")]
-        PhoenixCloseAndWithdrawInstruction::WithdrawAllCollateral => {
+        BreakerInstruction::WithdrawAllCollateral => {
             let params = WithdrawAllCollateralParams::try_from_slice(data).map_err(|_| {
-                msg!("close-position-and-withdraw: invalid withdraw-all params");
+                msg!("breaker: invalid withdraw-all params");
                 ProgramError::InvalidInstructionData
             })?;
             let context = WithdrawAllCollateralContext::load(
@@ -200,7 +201,7 @@ pub fn process_instruction(
             context.invoke()
         }
         #[cfg(feature = "gate-probe")]
-        PhoenixCloseAndWithdrawInstruction::TripProbe => {
+        BreakerInstruction::TripProbe => {
             let params = trip_probe::TripProbeParams::try_from_slice(data).map_err(|_| {
                 msg!("breaker-probe: invalid trip-probe params");
                 ProgramError::InvalidInstructionData

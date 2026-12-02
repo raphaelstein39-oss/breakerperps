@@ -39,7 +39,6 @@ use pinocchio::{ProgramResult, msg};
 
 use crate::arm::PERMISSION_SEED;
 use crate::checks::{load_global_config, phoenix_id, require_perp_asset_map, require_phoenix_owner};
-use crate::cpi::MAX_CPI_ACCOUNTS;
 use crate::errors::{code, fail};
 use crate::rule::{
     DELEGATE_SEED, PositionSide, Rule, STATUS, STATUS_ARMED, STATUS_TRIPPED, delegate_address,
@@ -50,6 +49,9 @@ pub const FIXED_ACCOUNT_COUNT: usize = 11;
 /// The order's `last_valid_slot` is the current slot plus this.
 pub const ORDER_SLOT_WINDOW: u64 = 2;
 const BPS: u128 = 10_000;
+/// Upper bound for the account list of one Phoenix or Hawkeye CPI.
+const MAX_CPI_ACCOUNTS: usize = 64;
+
 /// Arena seeds, rise-public `rust/accounts/src/pda.rs` lines 7 to 14.
 pub const GTI_SEED: &[u8] = b"global_trader_index";
 pub const ATB_SEED: &[u8] = b"active_trader_buffer";

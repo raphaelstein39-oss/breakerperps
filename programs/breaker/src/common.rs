@@ -50,7 +50,7 @@ impl<'a> SharedAccounts<'a> {
             .and_then(|count| count.checked_add(active_trader_buffer_count))
             .ok_or(ProgramError::InvalidInstructionData)?;
         if accounts.len() < common_end {
-            msg!("close-position-and-withdraw: invalid account count");
+            msg!("breaker: invalid account count");
             return Err(ProgramError::NotEnoughAccountKeys);
         }
 
@@ -92,7 +92,7 @@ impl<'a> SharedAccounts<'a> {
         check_program_id(self.token_program, &SPL_TOKEN_PROGRAM_ID, "SPL Token")?;
 
         if !self.trader_authority.is_signer() {
-            msg!("close-position-and-withdraw: trader authority must sign");
+            msg!("breaker: trader authority must sign");
             return Err(ProgramError::MissingRequiredSignature);
         }
 
@@ -176,11 +176,11 @@ impl<'a> SharedAccounts<'a> {
         let flags = self.trader_flags()?;
         if flags & TRADER_FLAG_HOT != 0 {
             msg!(&format!(
-                "close-position-and-withdraw: trader is hot; flags={flags}"
+                "breaker: trader is hot; flags={flags}"
             ));
         } else {
             msg!(&format!(
-                "close-position-and-withdraw: trader is cold; flags={flags}"
+                "breaker: trader is cold; flags={flags}"
             ));
         }
         Ok(())
@@ -192,18 +192,18 @@ impl<'a> SharedAccounts<'a> {
     ) -> Result<u64, ProgramError> {
         let amount = self.read_withdrawable_collateral()?;
         msg!(&format!(
-            "close-position-and-withdraw: withdrawable collateral {label}: {amount}"
+            "breaker: withdrawable collateral {label}: {amount}"
         ));
         Ok(amount)
     }
 
     pub(crate) fn withdraw(&self, amount: u64) -> ProgramResult {
         msg!(&format!(
-            "close-position-and-withdraw: collateral amount to withdraw: {amount}"
+            "breaker: collateral amount to withdraw: {amount}"
         ));
 
         if amount == 0 {
-            msg!("close-position-and-withdraw: no collateral to withdraw");
+            msg!("breaker: no collateral to withdraw");
             return Ok(());
         }
 
@@ -268,7 +268,7 @@ impl<'a> SharedAccounts<'a> {
             { ix::cpi::hawkeye::ViewMargin::DATA_LEN },
         >::new(self.hawkeye_program);
         let margin = view_margin.invoke_and_decode(&mut scratch).map_err(|_| {
-            msg!("close-position-and-withdraw: invalid Hawkeye margin return data");
+            msg!("breaker: invalid Hawkeye margin return data");
             ProgramError::InvalidAccountData
         })?;
         let free_collateral = margin.free_collateral_quote_lots.max(0) as u64;
@@ -286,7 +286,7 @@ impl<'a> SharedAccounts<'a> {
 
 fn check_pubkey(actual: &Pubkey, expected: &Pubkey, label: &'static str) -> ProgramResult {
     if actual != expected {
-        msg!(&format!("close-position-and-withdraw: {label} mismatch"));
+        msg!(&format!("breaker: {label} mismatch"));
         return Err(ProgramError::InvalidAccountData);
     }
     Ok(())
@@ -304,14 +304,14 @@ fn validate_token_account(
     })?;
     if token_account.mint() != expected_mint {
         msg!(&format!(
-            "close-position-and-withdraw: {label} mint mismatch"
+            "breaker: {label} mint mismatch"
         ));
         return Err(ProgramError::InvalidAccountData);
     }
     if let Some(expected_owner) = expected_owner {
         if token_account.owner() != expected_owner {
             msg!(&format!(
-                "close-position-and-withdraw: {label} owner mismatch"
+                "breaker: {label} owner mismatch"
             ));
             return Err(ProgramError::IllegalOwner);
         }

@@ -1,7 +1,11 @@
+#[cfg(feature = "upstream-example")]
 use phoenix_rise::cpi as rise_cpi;
+#[cfg(feature = "upstream-example")]
 use phoenix_rise::ix::PhoenixIxError;
+#[cfg(feature = "upstream-example")]
 use phoenix_rise::ix::types::Instruction;
 use pinocchio::account_info::AccountInfo;
+#[cfg(feature = "upstream-example")]
 use pinocchio::instruction::AccountMeta;
 use pinocchio::program_error::ProgramError;
 use pinocchio::pubkey::Pubkey;
@@ -9,8 +13,10 @@ use pinocchio::{ProgramResult, msg};
 use solana_pubkey::Pubkey as SolanaPubkey;
 
 pub(crate) const MAX_CPI_ACCOUNTS: usize = 64;
+#[cfg(feature = "upstream-example")]
 pub(crate) const MAX_FLIGHT_PROXY_ACCOUNTS: usize = 96;
 
+#[cfg(feature = "upstream-example")]
 pub(crate) fn invoke_rise_ix<const MAX_ACCOUNTS: usize>(
     ix: &Instruction,
     program: &AccountInfo,
@@ -22,13 +28,13 @@ pub(crate) fn invoke_rise_ix<const MAX_ACCOUNTS: usize>(
     if let Err(error) = rise_cpi::invoke_instruction(ix, program, accounts, &mut metas) {
         match error {
             ProgramError::IncorrectProgramId => {
-                msg!("close-position-and-withdraw: CPI program account mismatch");
+                msg!("breaker: CPI program account mismatch");
             }
             ProgramError::NotEnoughAccountKeys => {
-                msg!("close-position-and-withdraw: CPI account count mismatch");
+                msg!("breaker: CPI account count mismatch");
             }
             ProgramError::InvalidAccountData => {
-                msg!("close-position-and-withdraw: CPI account key mismatch");
+                msg!("breaker: CPI account key mismatch");
             }
             _ => {}
         }
@@ -39,7 +45,7 @@ pub(crate) fn invoke_rise_ix<const MAX_ACCOUNTS: usize>(
 
 pub(crate) fn check_key(account: &AccountInfo, expected: &SolanaPubkey) -> ProgramResult {
     if to_solana_pubkey(account.key()) != *expected {
-        msg!("close-position-and-withdraw: account key mismatch");
+        msg!("breaker: account key mismatch");
         return Err(ProgramError::InvalidAccountData);
     }
     Ok(())
@@ -52,13 +58,14 @@ pub(crate) fn check_program_id(
 ) -> ProgramResult {
     if to_solana_pubkey(account.key()) != *expected {
         msg!(&format!(
-            "close-position-and-withdraw: {label} program id mismatch"
+            "breaker: {label} program id mismatch"
         ));
         return Err(ProgramError::IncorrectProgramId);
     }
     Ok(())
 }
 
+#[cfg(feature = "upstream-example")]
 pub(crate) fn to_solana_pubkeys(accounts: &[AccountInfo]) -> Vec<SolanaPubkey> {
     accounts
         .iter()
@@ -70,6 +77,7 @@ pub(crate) fn to_solana_pubkey(key: &Pubkey) -> SolanaPubkey {
     SolanaPubkey::new_from_array(*key)
 }
 
+#[cfg(feature = "upstream-example")]
 pub(crate) fn map_ix_error(_error: PhoenixIxError) -> ProgramError {
     ProgramError::InvalidInstructionData
 }
