@@ -12,4 +12,4 @@ The program is a fork of the `close-position-and-withdraw` example from [Ellipsi
 git clone --recurse-submodules https://github.com/raphaelstein39-oss/Breaker.git
 ```
 
-Build and test instructions: `docs/SETUP.md`.
+Build and test instructions: `docs/SETUP.md`. Breaker is MIT licensed (`LICENSE`); the rise-public notice stays with the derived code.
