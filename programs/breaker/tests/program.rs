@@ -854,6 +854,29 @@ fn disarm_plus_revoke_then_trip_fails() {
     assert_eq!(s.state(NONCE), before);
 }
 
+/// The web app shows the Phoenix permission as granted, used up, revoked or
+/// expired (SPEC.md section 8). Revoking with SetPermission(0, None, None)
+/// leaves the permission account exactly as a trip does: bits 0 and no
+/// action left. The account alone cannot tell them apart; the app uses the
+/// rule (tripped means used up, closed means revoked).
+#[test]
+fn revoke_and_trip_leave_different_permission_states() {
+    let mut s = armed();
+    let granted = decode_permission(&s.context, &s.permission(NONCE));
+    assert_eq!((granted.permission, granted.allowed_signer_actions), (1 << 13, 1), "granted");
+    disarm_and_revoke(&mut s, NONCE);
+    let revoked = decode_permission(&s.context, &s.permission(NONCE));
+    assert_eq!((revoked.permission, revoked.allowed_signer_actions), (0, 0), "revoked: bits cleared, action count 0");
+    assert!(s.rule_state().is_none(), "revoked: rule closed");
+
+    let mut t = armed();
+    let accounts = t.trip_accounts(NONCE, "BTC");
+    t.trip_succeeds(&accounts, "trip for permission state");
+    let used = decode_permission(&t.context, &t.permission(NONCE));
+    assert_eq!((used.permission, used.allowed_signer_actions), (0, 0), "used up: bits cleared, no action left");
+    assert_eq!(t.rule_state().unwrap().status, STATUS_TRIPPED, "used up: rule kept, tripped");
+}
+
 #[test]
 fn disarm_requires_the_rule_authority() {
     let mut s = armed();
