@@ -1,0 +1,3 @@
+[submodule "vendor/rise-public"]
+	path = vendor/rise-public
+	url = https://github.com/Ellipsis-Labs/rise-public.git

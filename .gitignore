@@ -1,0 +1,25 @@
+# build output
+target/
+**/target/
+
+# dependencies
+node_modules/
+
+# secrets and local config
+.env
+.env.*
+!.env.example
+
+# recorded data (large, not part of the repo)
+data/
+
+# keypairs: never commit
+*-keypair.json
+keypair*.json
+id.json
+*.key
+
+# editors and OS
+.DS_Store
+.idea/
+.vscode/
