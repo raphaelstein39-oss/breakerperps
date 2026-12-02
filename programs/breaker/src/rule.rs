@@ -12,8 +12,8 @@ pub const RULE_SEED: &[u8] = b"rule";
 pub const DELEGATE_SEED: &[u8] = b"delegate";
 
 /// Market IDs Breaker may reduce (SPEC.md section 2: one crypto leg, by list).
-/// Mainnet (perp-api `/v1/view/exchange/markets`, 2 December 2026): SOL 0,
-/// BTC 1, ETH 2. The test fixture uses the same three IDs in another order
+/// Mainnet, read from the perp asset map on chain (`docs/MAINNET-FACTS.md`,
+/// slot 476715967, 2 December 2026): SOL 0, BTC 1, ETH 2. The test fixture uses the same three IDs in another order
 /// (BTC 0, ETH 1, SOL 2; `tests/fixture_facts.rs`).
 pub const ALLOWED_ASSET_IDS: [u32; 3] = [0, 1, 2];
 
