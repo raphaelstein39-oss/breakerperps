@@ -575,6 +575,21 @@ fn trip_rejects_wrong_orderbook_spline_permission_and_program_ids() {
     s.context.svm.expire_blockhash();
     s.trip_rejected_before_cpi(&a, code::DELEGATE, "wrong delegate");
 
+    let mut a = good.clone();
+    std::mem::swap(&mut a.gti, &mut a.atb);
+    s.context.svm.expire_blockhash();
+    s.trip_rejected_before_cpi(&a, code::PHOENIX_ACCOUNT, "GTI and ATB headers swapped");
+
+    let mut a = good.clone();
+    a.atb.push(Pubkey::new_unique());
+    s.context.svm.expire_blockhash();
+    s.trip_rejected_before_cpi(&a, code::ACCOUNT_COUNT, "one extra trailing account");
+
+    let mut a = good.clone();
+    a.atb.clear();
+    s.context.svm.expire_blockhash();
+    s.trip_rejected_before_cpi(&a, code::ACCOUNT_COUNT, "ATB missing");
+
     assert_eq!(s.state(NONCE), before, "no failed trip changed anything");
 
     // The untouched account set still trips.
@@ -651,6 +666,83 @@ fn trip_rejects_caller_supplied_data() {
     ix.data.extend_from_slice(&200u64.to_le_bytes());
     let err = s.send_tx(vec![ix], KEEPER_SEED, TRIP_COMPUTE_UNIT_LIMIT).unwrap_err().0;
     assert_eq!(err, TransactionError::InstructionError(1, InstructionError::InvalidInstructionData));
+}
+
+/// The short side: shorts in BTC and ETH, marks moved up to just under the
+/// best asks (100,500 and 3,515), so buying back fills at or above mark. The
+/// rule buys back 200 lots of the BTC short with Side::Bid and a limit
+/// rounded down.
+#[test]
+fn trip_reduces_a_short() {
+    let (mut context, program_id) = new_context();
+    let actor = context.actor("taker0");
+    let wallet = parse_pubkey(&actor.pubkey).unwrap();
+    let trader_account = parse_pubkey(&actor.trader_account).unwrap();
+    context.add_signer(KEEPER_SEED, 10_000_000_000);
+    let start = hawkeye_margin(&mut context, trader_account);
+    let withdraw = start.collateral_quote_lots as u64 - KEEP_COLLATERAL_ATOMS;
+    let ix = withdraw_ix(&context, &actor, withdraw);
+    send(&mut context, vec![ix], &actor.seed, "withdraw-down");
+    let btc = context.market("BTC");
+    let eth = context.market("ETH");
+    let ix = market_order_ix(&context, &actor, &btc, Side::Ask, BTC_LONG_LOTS);
+    send(&mut context, vec![ix], &actor.seed, "open-btc-short");
+    let ix = market_order_ix(&context, &actor, &eth, Side::Ask, ETH_LONG_LOTS);
+    send(&mut context, vec![ix], &actor.seed, "open-eth-short");
+    let expires_at = unix_timestamp(&context) + RULE_TTL_SECONDS;
+    let mut s = Scenario {
+        context,
+        program_id,
+        actor,
+        wallet,
+        trader_account,
+        expires_at,
+    };
+    let mut params = default_arm_params(expires_at);
+    params.side = PositionSide::Short;
+    s.arm(&params).expect("arm a short rule");
+    s.context.move_market_price_usd("BTC", 100_400.0);
+    s.context.move_market_price_usd("ETH", 3_510.0);
+
+    let margin_before = hawkeye_margin(&mut s.context, trader_account);
+    print_margin("short before", &margin_before);
+    assert!(
+        (margin_before.effective_collateral_quote_lots as i128) * 10_000
+            < 20_000 * margin_before.maintenance_margin_quote_lots as i128,
+        "short scenario must be below the threshold"
+    );
+    assert_eq!(s.btc_lots(), -(BTC_LONG_LOTS as i64));
+
+    let accounts = s.trip_accounts(NONCE, "BTC");
+    let tx = s.trip_succeeds(&accounts, "short trip");
+    assert!(logs_contain(&tx.logs, "limit_ticks=102408"), "100,400 x 1.02 rounded down");
+    assert_eq!(s.btc_lots(), -(BTC_LONG_LOTS as i64) + 200, "short reduced by 200 lots");
+    let margin_after = hawkeye_margin(&mut s.context, trader_account);
+    print_margin("short after", &margin_after);
+    assert!(
+        margin_after.effective_collateral_quote_lots as i128
+            * margin_before.maintenance_margin_quote_lots as i128
+            > margin_before.effective_collateral_quote_lots as i128
+                * margin_after.maintenance_margin_quote_lots as i128,
+        "buffer improved"
+    );
+    assert_eq!(s.rule_state().unwrap().status, STATUS_TRIPPED);
+}
+
+/// A long rule on an account whose BTC position is short: no order.
+#[test]
+fn trip_rejects_position_on_the_other_side() {
+    let mut s = opened();
+    let mut params = default_arm_params(s.expires_at);
+    params.side = PositionSide::Short;
+    s.arm(&params).expect("arm a short rule on a long position");
+    s.drop_prices();
+    let before = s.state(NONCE);
+    let accounts = s.trip_accounts(NONCE, "BTC");
+    let (err, logs) = s.trip_fails(&accounts, "short rule, long position");
+    assert_eq!(err, custom_at(1, code::NO_POSITION_ON_SIDE));
+    assert!(!logs_contain(&logs, &format!("Program {} invoke [2]", phoenix_id())), "no order");
+    assert_eq!(s.state(NONCE), before);
 }
 
 // ---------------------------------------------------------------------------
