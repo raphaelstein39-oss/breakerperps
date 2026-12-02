@@ -83,3 +83,18 @@ bun run start
 - Settings via environment: `RECORDER_INTERVAL_MS`, `RECORDER_PACE_MS` (minimum and default 1100), `RECORDER_ACCOUNTS`, `RECORDER_SCAN_LIMIT`, `RECORDER_DATA_DIR`, `PHOENIX_API_BASE`.
 - Rate limit seen on 2 December 2026: about 1 request per second sustained; faster gets HTTP 429 with `Retry-After: 2`. The recorder waits for `Retry-After` and retries.
 - To keep it running after the terminal closes: `setsid nohup bash -c 'cd ~/breaker/recorder && exec bun run src/main.ts >> ~/breaker-logs/recorder.log 2>&1' < /dev/null > /dev/null 2>&1 &`. It stops when Windows restarts.
+
+## RPC (Helius)
+
+The owner keeps `.env` in the repo root (git-ignored); `.env.example` lists the names with empty values.
+
+- `HELIUS_RPC_URL`: keeper only, contains the API key. Read in `keeper/src/env.ts`; the keeper stops with "HELIUS_RPC_URL is not set" if it is missing.
+- `VITE_RPC_URL`: web app only, the key-less secure URL (5 req/s per IP). Read in `app/src/env.ts`; Vite bundles it into the client. The Vite config must set `envDir: ".."`.
+
+Neither falls back to the other or to a default URL. Connection check, one `getSlot` per variable, prints only ok or failed:
+
+```sh
+cd keeper
+bun install
+bun run check-rpc
+```
