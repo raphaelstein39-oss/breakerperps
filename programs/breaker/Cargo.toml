@@ -49,6 +49,8 @@ toml_parser = "=1.0.6"
 zeroize = "=1.8.2"
 
 [dev-dependencies]
+base64 = "0.22"
+serde_json = "1"
 phoenix-rise = { path = "../../vendor/rise-public/rust/sdk", default-features = false, features = [
   "core",
 ] }
