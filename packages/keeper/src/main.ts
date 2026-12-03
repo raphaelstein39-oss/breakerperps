@@ -27,6 +27,10 @@ for (;;) {
   } catch (e) {
     s.log.info("pass failed", { error: (e as Error).message });
   }
-  if (s.mode.once) break;
+  if (s.mode.once) {
+    // --once: wait for a transaction still in flight, so its outcome is logged.
+    await s.keeper.settle();
+    break;
+  }
   await sleepMs(PASS_INTERVAL_MS);
 }

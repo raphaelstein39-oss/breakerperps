@@ -1,9 +1,15 @@
 // The keeper loop (SPEC.md section 7). Per pass: find armed rules on chain,
-// simulate `trip` for each, and in send mode send it only if the simulation
-// succeeded, with the compute unit limit set from the simulated use and a
-// priority fee from recent fees on the trip's writable accounts. After a send
-// it waits for the outcome before the next rule or pass, so a rule is never
-// touched while its transaction is in flight.
+// drop those past expires_at, simulate `trip` for each of the rest, and in
+// send mode send it only if the simulation succeeded, with the compute unit
+// limit set from the simulated use and a priority fee from recent fees on the
+// trip's writable accounts.
+//
+// Rules are watched independently. A send and its confirmation run in the
+// background, so a slow confirmation for one rule does not hold back the
+// simulation of another. A rule with a transaction in flight is skipped
+// (marked before the first await of the send) until that transaction is
+// confirmed, failed or expired. The status line of every rule shows the
+// seconds since its last completed simulation.
 //
 // No rule is stopped for good. A send refused before it went out, or one that
 // never landed, does not count. After a transaction that landed and failed the
@@ -75,6 +81,9 @@ interface Simulation {
 export class Keeper {
   private readonly rules = new Map<string, RuleStatus>();
   private readonly waitLogged = new Map<string, string>();
+  private readonly expiredLogged = new Map<string, bigint>();
+  /** Rules with a transaction in flight: the send and confirm job. */
+  private readonly inFlight = new Map<string, Promise<void>>();
   private readonly resolve: (address: string, rule: RuleAccount) => Promise<TripAccounts>;
   private readonly fees: FeeBounds;
   private readonly now: () => Date;
@@ -99,22 +108,39 @@ export class Keeper {
     return s;
   }
 
+  /** Resolves when every transaction in flight has settled (tests, and before a --once exit). */
+  async settle(): Promise<void> {
+    while (this.inFlight.size) await Promise.all([...this.inFlight.values()]);
+  }
+
   async tick(): Promise<void> {
-    const armed = await findArmedRules(this.o.rpc);
-    this.o.log.info("pass", { armedRules: armed.length });
+    const found = await findArmedRules(this.o.rpc);
+    // The program refuses trip once now >= expires_at (programs/breaker/src/trip.rs, step 1).
+    const nowS = BigInt(Math.floor(this.now().getTime() / 1000));
+    const armed = found.filter(({ address, rule }) => {
+      if (nowS < rule.expiresAt) return true;
+      if (this.expiredLogged.get(address) !== rule.nonce) this.o.log.info("expired, not watched", { rule: address, expiresAt: rule.expiresAt });
+      this.expiredLogged.set(address, rule.nonce);
+      return false;
+    });
+    this.o.log.info("pass", { armedRules: armed.length, expiredRules: found.length - armed.length });
     for (const { address, rule } of armed) {
-      try {
-        await this.handle(address, rule);
-      } catch (e) {
-        this.o.log.info("rule error", { rule: address, error: (e as Error).message });
-      }
       const s = this.entry(address, rule.nonce);
-      this.o.log.info("status", { rule: address, lastObserved: s.lastObserved, lastConfirmedExecution: s.lastConfirmedExecution, landedFailures: s.landedFailures, retryAt: s.retryAt });
+      if (this.inFlight.has(address)) {
+        this.o.log.info("skipped: transaction in flight", { rule: address });
+      } else {
+        try {
+          await this.handle(address, rule, s);
+        } catch (e) {
+          this.o.log.info("rule error", { rule: address, error: (e as Error).message });
+        }
+      }
+      const age = s.lastObserved ? (this.now().getTime() - Date.parse(s.lastObserved.time)) / 1000 : null;
+      this.o.log.info("status", { rule: address, secondsSinceSimulation: age, lastObserved: s.lastObserved, lastConfirmedExecution: s.lastConfirmedExecution, landedFailures: s.landedFailures, retryAt: s.retryAt });
     }
   }
 
-  private async handle(address: string, rule: RuleAccount): Promise<void> {
-    const s = this.entry(address, rule.nonce);
+  private async handle(address: string, rule: RuleAccount, s: RuleStatus): Promise<void> {
     const trip = await buildTripInstruction(await this.resolve(address, rule));
     // Without a keypair nothing is signed: the fee payer is KEEPER_PUBLIC_KEY's
     // address if given, otherwise the rule's own wallet, which exists on chain.
@@ -140,7 +166,24 @@ export class Keeper {
       this.o.log.info("dry run: would send trip", { rule: address, simulatedUnits: units, ...fee });
       return;
     }
-    const result = await sendAndConfirm(this.o.rpc, this.o.signer, limit, price, [trip], this.o.pollMs);
+    // Marked in flight before the first await of the send, so no later pass can touch the rule meanwhile.
+    const signer = this.o.signer;
+    let settled!: () => void;
+    this.inFlight.set(address, new Promise<void>((r) => (settled = r)));
+    void (async () => {
+      try {
+        this.record(address, s, await sendAndConfirm(this.o.rpc, signer, limit, price, [trip], this.o.pollMs), fee);
+      } catch (e) {
+        this.o.log.info("rule error", { rule: address, error: (e as Error).message, note: "not counted; simulated again next pass" });
+      } finally {
+        this.inFlight.delete(address);
+        settled();
+      }
+    })();
+  }
+
+  /** The outcome of one send. `s` is the status of the nonce it was sent for. */
+  private record(address: string, s: RuleStatus, result: SendResult, fee: { computeUnitLimit: number; microLamportsPerComputeUnit: number }): void {
     if (result.kind === "send failed") {
       this.o.log.info("send failed", { rule: address, error: result.error, note: "not counted; simulated again next pass" });
       return;
