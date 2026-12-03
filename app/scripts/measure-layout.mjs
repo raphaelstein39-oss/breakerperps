@@ -686,6 +686,26 @@ async function eventRows(page) {
   });
 }
 
+/**
+ * REPORT-H6 H38 (SPEC 8 draft 17): the same action carries the same label on
+ * every page. Collects the label of each action in the page's content: the
+ * buttons that lead to a page (data-nav) and the ones that open an account.
+ * The navigation tabs and the header mark are the navigation, not actions.
+ */
+const actionLabels = new Map();
+async function collectActions(page, where) {
+  const found = await page.evaluate(() =>
+    [...document.querySelectorAll("main button[data-nav], #dialog button[data-nav], main #openaccount, main #openyouraccount")]
+      .filter((b) => b.getBoundingClientRect().width > 0)
+      .map((b) => [b.dataset.nav ? `go to ${b.dataset.nav}` : "open an account", b.textContent.trim()]),
+  );
+  for (const [action, label] of found) {
+    if (!actionLabels.has(action)) actionLabels.set(action, new Map());
+    const m = actionLabels.get(action);
+    if (!m.has(label)) m.set(label, where);
+  }
+}
+
 async function sideways(page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
@@ -697,7 +717,7 @@ async function liveActivity(page, vp, stateChecks) {
     const LIVE = {
       armed: { want: ["Rule armed", "Armed", "Granted (1 order)", "buy back up to 0.5405 BTC", "Minimum fill0.0001 BTC", "Maximum buy price101% of the mark at execution", "Shown in the keeper's own log", "Fixture, not a live account"], links: 0 },
       executed: { want: ["Executed once", "Used up", "Bought back 0.5405 BTC", "0.5405 BTC short → flat", "0.0001–0.5405 BTC", "Buffer immediately after execution", "Position reduced"], links: 3 },
-      expired: { want: ["Rule expired", "Expired", "can no longer execute", "Arm a new rule"], links: 0 },
+      expired: { want: ["Rule expired", "Expired", "can no longer execute", "arming a new rule replaces it", "Preview a one-time reduction"], links: 0 },
       leftover: { want: ["No rule armed", "Granted, rule disarmed (arming nonce 7)", "Connect wallet"], links: 0 },
       unreadable: { want: ["Executed once", "Details could not be read from the transaction log.", "Account buffer now"], links: 3 },
     };
@@ -747,6 +767,7 @@ for (const vp of VIEWPORTS) {
     for (const w of await wordFindings(page)) fail(where, w);
     for (const o of await chartOverlaps(page)) fail(where, o);
     for (const e of await eventRows(page)) fail(where, e);
+    await collectActions(page, where);
   };
   for (const pg of PAGES) {
     const where = `${vp.name} ${pg.name}`;
@@ -813,6 +834,7 @@ for (const vp of VIEWPORTS) {
     if (pg.name === "rule") for (const f of await worstEdge(page)) fail(where, f);
     for (const o of await chartOverlaps(page)) fail(where, o);
     for (const e of await eventRows(page)) fail(where, e);
+    await collectActions(page, where);
     if (pg.name === "stress") {
       for (const f of await stressLayout(page, vp.width)) fail(where, f);
       for (const f of await valueFit(page)) fail(where, f);
@@ -1125,6 +1147,11 @@ for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", wi
   await ctx.close();
 }
 
+console.log("actions and their labels:");
+for (const [action, labels] of actionLabels) {
+  console.log(`  ${action}: ${[...labels.keys()].map((l) => `"${l}"`).join(", ")}`);
+  if (labels.size > 1) fail("labels", `"${action}" is labelled ${[...labels].map(([l, w]) => `"${l}" (${w})`).join(" and ")}`);
+}
 console.log("controls (hover / pressed / focus):");
 for (const [kind, s] of controlInventory) console.log(`  ${kind}: ${s.hover ? "hover" : "NO hover"}, ${s.pressed ? "pressed" : "NO pressed"}, ${s.focus ? "focus" : "NO focus"} (${s.pages.length} pages)`);
 

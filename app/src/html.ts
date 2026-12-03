@@ -1,5 +1,8 @@
 // Small HTML helpers shared by main.ts and the page modules. No state.
 
+/** The way to the rule page, on every page (REPORT-H6 H38: the stress test's label). */
+export const RULE_ACTION = "Preview a one-time reduction";
+
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const money = (n: number) => (n < 0 ? "−$" : "$") + Math.round(Math.abs(n)).toLocaleString("en-US");
 export const ratio = (n: number) => (!Number.isFinite(n) || n > 999 ? ">999×" : n.toFixed(2) + "×");

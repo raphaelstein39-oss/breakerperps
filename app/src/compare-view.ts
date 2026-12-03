@@ -10,7 +10,7 @@ import { comparison, DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS,
 import { evaluate, tripPoint, withRule } from "../../packages/core/src/stress";
 import type { ChartSpec } from "./chart";
 import { stressFinding } from "./findings";
-import { esc, money, ratio, usd } from "./html";
+import { esc, money, ratio, RULE_ACTION, usd } from "./html";
 import { chartTitle, eventsHtml, stressChart, type StressPageInput } from "./stress-page";
 import { demoLegs, moveLabel, scenarioSlider, stopRows, type StopRow } from "./stress-view";
 
@@ -153,8 +153,6 @@ export interface ComparePageInput {
   fee: { percent: string; readOn: string } | null;
   /** The trail above the headline (main.ts passes the account link). */
   trail?: string;
-  /** The label of the action that opens the rule page (REPORT-H6 H38). */
-  ruleAction?: string;
 }
 
 export const ASSUMPTIONS =
@@ -203,7 +201,7 @@ export function comparePageHtml(i: ComparePageInput): string {
     `<details class="foot-details"><summary>Simulation assumptions</summary><p class="note">${esc(ASSUMPTIONS)}</p></details></div></div>`;
   const right =
     `<aside class="cmpside" aria-label="Collateral value and costs">${test ? "" : collateralHtml(i.step)}${saleCostHtml()}${liquidationCostHtml(i.fee)}` +
-    `<div class="sideactions"><button class="darkbtn" data-nav="rule">${esc(i.ruleAction ?? "Preview a rule")}</button><button class="lightbtn" data-nav="stress">Back to stress test</button></div></aside>`;
+    `<div class="sideactions"><button class="darkbtn" data-nav="rule">${RULE_ACTION}</button><button class="lightbtn" data-nav="stress">Back to stress test</button></div></aside>`;
   return `${head}${stepRow}<div class="cmpgrid">${left}${right}</div>`;
 }
 
