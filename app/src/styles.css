@@ -223,6 +223,10 @@ a{color:inherit}
 .statusline+.statusline{border-top:1px solid var(--line)}
 .statusline b{font-size:16px}
 .statusline span{color:var(--text-2)}
+.statusline span{min-width:150px}
+.statusline b{margin-right:auto}
+.tag{display:inline-block;width:fit-content}
+.panel .caption,.statuslines .caption,.receipt .caption{color:var(--text-2)}
 .receipt h2{font-size:26px;margin:6px 0 4px}
 .receiptvals{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
 .receiptvals b{display:block;font-size:30px;font-weight:550;letter-spacing:-.04em}

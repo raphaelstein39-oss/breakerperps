@@ -68,6 +68,48 @@ async function open(page, hash) {
   await page.evaluate(() => document.fonts.ready);
 }
 
+// Text contrast against the colour directly behind it (SPEC 8: at least
+// 4.5:1, 3:1 for large text). Behind a gradient (the dark result area) the
+// lightest stop, --dark-2, is used. SVG text uses its fill.
+async function lowContrast(page) {
+  return page.evaluate(() => {
+    const rgb = (s) => (s.match(/[\d.]+/g) || []).map(Number);
+    const lum = ([r, g, b]) => {
+      const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const ratio = (a, b) => {
+      const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+      return (x + 0.05) / (y + 0.05);
+    };
+    const dark2 = rgb(getComputedStyle(document.documentElement).getPropertyValue("--dark-2").trim().replace(/^#(..)(..)(..)$/, (_, r, g, b) => `${parseInt(r, 16)},${parseInt(g, 16)},${parseInt(b, 16)}`));
+    const behind = (el) => {
+      for (let e = el; e; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (cs.backgroundImage.includes("gradient")) return dark2;
+        const c = rgb(cs.backgroundColor);
+        if (c.length >= 3 && (c.length === 3 || c[3] > 0.95)) return c.slice(0, 3);
+      }
+      return rgb(getComputedStyle(document.body).backgroundColor).slice(0, 3);
+    };
+    const out = [];
+    const els = [...document.querySelectorAll("main *, header *")].filter((e) => !e.closest("dialog") && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+    for (const e of els) {
+      const r = e.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const cs = getComputedStyle(e);
+      if (cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.1) continue;
+      const svg = e instanceof SVGElement;
+      const fg = rgb(svg ? cs.fill : cs.color).slice(0, 3);
+      const size = parseFloat(cs.fontSize), bold = Number(cs.fontWeight) >= 700;
+      const need = size >= 24 || (size >= 18.66 && bold) ? 3 : 4.5;
+      const k = ratio(fg, behind(svg ? e.closest("svg") : e));
+      if (k < need) out.push({ text: e.textContent.trim().slice(0, 40), ratio: k, need });
+    }
+    return out;
+  });
+}
+
 async function sideways(page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
@@ -121,6 +163,7 @@ for (const vp of VIEWPORTS) {
       if ((pg.name === "stress" || pg.name === "compare") && !(await page.evaluate(() => [...document.querySelectorAll("main svg text")].some((t) => t.getBoundingClientRect().width > 0))))
         fail(where, "no chart drawn");
     }
+    for (const c of await lowContrast(page)) fail(where, `text contrast ${c.ratio.toFixed(2)}:1 (needs ${c.need}): "${c.text}"`);
     await page.screenshot({ path: join(screens, `${vp.name}-${pg.name}.png`), fullPage: true });
   }
 
@@ -140,6 +183,23 @@ for (const vp of VIEWPORTS) {
     await page.evaluate(() => document.querySelectorAll("details.chartbox").forEach((d) => (d.open = true)));
     await page.waitForTimeout(150);
     await page.screenshot({ path: join(screens, "390-compare-chart-open.png"), fullPage: true });
+  }
+
+  // The full flow: sample -> rule -> "Arm demo rule" (local, no wallet) -> activity.
+  {
+    await open(page, "");
+    await page.click("[data-nav=rule] >> nth=-1");
+    await page.click("#arm");
+    const dlg = await page.evaluate(() => document.querySelector("#dialog")?.textContent ?? "");
+    if (!/Nothing is signed or sent, and no wallet is asked/.test(dlg)) fail(`${vp.name} flow`, "the demo confirm step does not say it is local");
+    await page.click("#confirmDemo");
+    await page.waitForTimeout(100);
+    const at = await page.evaluate(() => ({ hash: location.hash, text: document.querySelector("main")?.textContent ?? "" }));
+    if (at.hash !== "#activity") fail(`${vp.name} flow`, `after "Arm demo rule" the page is ${at.hash || "stress"}, not activity`);
+    for (const want of ["Executed once", "Used up", "Local example", "2.18×", "2.54×", "Recorded at execution".toLowerCase()])
+      if (!at.text.includes(want)) fail(`${vp.name} flow`, `activity lacks "${want}"`);
+    if (await sideways(page)) fail(`${vp.name} flow`, "activity after the flow scrolls sideways");
+    await page.screenshot({ path: join(screens, `${vp.name}-flow-activity.png`), fullPage: true });
   }
 
   // One long error text on the rule screen.

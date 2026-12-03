@@ -34,6 +34,7 @@ import { confirmSignature, getLatestBlockhash } from "./rpc";
 import { buildArmTransaction, buildRevokeTransaction } from "./actions";
 import { currentReceipt, gateRuleStatus, lastExecution, logEntries, readActivity, revokeDecision, ruleView, type LogRow } from "./activity";
 import { buildPermissionRevokeTransaction } from "./revoke";
+import { demoEvents, demoReceipt, demoStatusLines, permissionLine, ruleLine as ruleStateLabel } from "./demo-activity";
 import { deploymentRecord } from "./deployment-record";
 import { deploymentStatus, lotUnits, parseDraft, reviewBlocker, traderAccountCheck, walletBlocker, type Draft, type Field, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
 import { breakerLimits, consequence, demoArm, gateInputFor, PHOENIX_GRANTS, priceLimitLine, worstOutcome, type DemoArmed } from "./rule-view";
@@ -791,8 +792,22 @@ async function armRule(p: Parsed, expiresAt: bigint): Promise<void> {
 // ---------------------------------------------------------------------------
 // Activity
 
-const permLabel = (s: PermissionState | undefined) =>
-  s === "granted" ? "Granted · 1 order" : s === "used-up" ? "Used up · 0 of 1 orders left" : s === "revoked" ? "Revoked" : s === "expired" ? "Expired" : s === "none" ? "None" : "Reading…";
+const permLabel = permissionLine;
+
+function statusLines(lines: { label: string; value: string; note?: string; action?: string }[]): string {
+  return `<section class="statuslines" aria-label="Rule and permission">${lines
+    .map((l) => `<div class="statusline"><span>${esc(l.label)}</span><b>${esc(l.value)}</b>${l.note ? `<small class="tag">${esc(l.note)}</small>` : ""}${l.action ?? ""}</div>`)
+    .join("")}</section>`;
+}
+
+function demoActivity(): string {
+  const r = demoReceipt();
+  const receipt = `<section class="panel receipt"><div class="caption muted">Execution receipt · ${esc(r.label)}</div><h2 style="margin-top:8px">One sale at ${esc(r.move)}</h2><div class="receiptvals"><div><small>Before · ${esc(r.recorded.toLowerCase())}</small><b>${r.before}</b></div><div><small>Buffer immediately after execution</small><b>${r.after}</b></div></div>${r.rows.map(([k, v]) => pair(esc(k), esc(v))).join("")}${pair("Transaction", "None: a local example is not sent")}</section>`;
+  const log = demoEvents(demoArmed)
+    .map((e) => `<div class="event"><i></i><div><b>${esc(e.title)}</b><small class="tag">${esc(e.tag)}</small><small>${esc(e.detail)}</small></div></div>`)
+    .join("");
+  return `${heading("Rule activity", "", "A local example with the sample account: the comparison’s sale as a receipt. Nothing here is on chain.")}${statusLines(demoStatusLines())}<div class="split"><div>${receipt}<p class="bodycopy">Load your own account to see its rule, its Phoenix permission and confirmed receipts from chain.</p><div class="actionlist"><button class="darkbtn" id="openaccount">Open account ${icon("arrow")}</button></div></div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}</section></div>${footer()}`;
+}
 
 function receiptView(e: BoundEvent, symbolDecimals: { symbol: string; decimals: number }, signed: { min: bigint; max: bigint } | null): string {
   if (e.log.kind !== "trip") return "";
@@ -802,7 +817,7 @@ function receiptView(e: BoundEvent, symbolDecimals: { symbol: string; decimals: 
   const after = { ec: usd(t.after.ecQuoteLots), mm: usd(t.after.mmQuoteLots) };
   const lots = (n: bigint) => `${n.toString()} lots${symbolDecimals.decimals ? ` (${fmtUnits(unitsFromLots(n, { tickSize: 1, baseLotsDecimals: symbolDecimals.decimals }), symbolDecimals.decimals)} ${esc(symbolDecimals.symbol)})` : ""}`;
   const fill = (t.before.baseLots < 0n ? -t.before.baseLots : t.before.baseLots) - (t.after.baseLots < 0n ? -t.after.baseLots : t.after.baseLots);
-  return `<section class="panel receipt"><div class="caption muted">Execution receipt · Rule used</div><h2 style="margin-top:8px">Reduced ${esc(symbolDecimals.symbol)} by ${lots(fill)}</h2><div class="receiptvals"><div><small>Before</small><b>${ratio(before.ec / before.mm)}</b></div><div><small>After</small><b>${ratio(after.ec / after.mm)}</b></div></div>${pair("Actual fill / signed range", `${fill} / ${signed ? `${signed.min}–${signed.max}` : "—"} lots`)}${pair("Position", `${t.before.baseLots} → ${t.after.baseLots} lots`)}${pair("Effective collateral", `${money(before.ec)} → ${money(after.ec)}`)}${pair("Maintenance margin", `${money(before.mm)} → ${money(after.mm)}`)}${pair("Dollar buffer", `${money(before.ec - before.mm)} → ${money(after.ec - after.mm)}`)}${pair("Transaction", `<a class="txlink" href="${explorer(e.signature)}" target="_blank" rel="noopener">${short(e.signature)}</a>${e.blockTime ? " · " + utc(e.blockTime) : ""}`)}</section>`;
+  return `<section class="panel receipt"><div class="caption muted">Execution receipt · Rule used</div><h2 style="margin-top:8px">Reduced ${esc(symbolDecimals.symbol)} by ${lots(fill)}</h2><div class="receiptvals"><div><small>Before · recorded at execution</small><b>${ratio(before.ec / before.mm)}</b></div><div><small>Buffer immediately after execution</small><b>${ratio(after.ec / after.mm)}</b></div></div>${pair("Actual fill / signed range", `${fill} / ${signed ? `${signed.min}–${signed.max}` : "—"} lots`)}${pair("Position", `${t.before.baseLots} → ${t.after.baseLots} lots`)}${pair("Effective collateral (recorded)", `${money(before.ec)} → ${money(after.ec)}`)}${pair("Maintenance margin (recorded)", `${money(before.mm)} → ${money(after.mm)}`)}${pair("Dollar buffer (recorded)", `${money(before.ec - before.mm)} → ${money(after.ec - after.mm)}`)}${pair("Transaction", `<a class="txlink" href="${explorer(e.signature)}" target="_blank" rel="noopener">${short(e.signature)}</a>${e.blockTime ? " · " + utc(e.blockTime) : ""}`)}</section>`;
 }
 
 function eventRow(row: LogRow): string {
@@ -835,11 +850,9 @@ function eventRow(row: LogRow): string {
   return `<div class="event${e.failed ? " failed" : ""}"><i></i><div><b>${name}</b>${earlier}<small>${detail}</small><small class="mono"><a class="txlink" href="${explorer(e.signature)}" target="_blank" rel="noopener">${short(e.signature)}</a>${e.blockTime ? " · " + utc(e.blockTime) : ""}</small></div></div>`;
 }
 
-const RULE_LABEL = { armed: "Armed", tripped: "Tripped", expired: "Expired", none: "None" } as const;
 
 function activityPage(): string {
-  if (view.kind === "demo")
-    return `${heading("Rule activity")}<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">This is the sample account. Load your own account to see its rule, its Phoenix permission and confirmed receipts from chain.</p><div class="actionlist"><button class="darkbtn" id="openaccount">Open account ${icon("arrow")}</button></div></section>${footer()}`;
+  if (view.kind === "demo") return demoActivity();
   if (chain.events === undefined && !chain.loadingActivity) queueMicrotask(() => void loadActivity());
   const r = chain.rule && chain.rule !== "error" ? chain.rule : null;
   const rr = r?.rule ?? null;
@@ -849,7 +862,7 @@ function activityPage(): string {
   const market = view.legs.find((l) => l.assetId === rr?.assetId);
   const symbol = market?.symbol ?? (rr?.assetId === 0 ? "SOL" : rr?.assetId === 1 ? "BTC" : rr?.assetId === 2 ? "ETH" : "");
   const signed = rr ? { min: rr.minBaseLots, max: rr.maxBaseLots } : null;
-  const ruleState = chain.loadingActivity && !r ? "Reading…" : RULE_LABEL[state];
+  const ruleState = chain.loadingActivity && !r ? "Reading…" : ruleStateLabel(state);
   const now = evaluate(view.account, view.scenarios[0]!, 0).buffer;
   let main = "";
   if (receipt && state !== "armed") main = receiptView(receipt, { symbol, decimals: market?.baseLotsDecimals ?? 0 }, signed);
@@ -866,9 +879,9 @@ function activityPage(): string {
       ? `<button class="lightbtn" id="revoke" ${busy ? "disabled" : ""}>Disarm and revoke</button>`
       : walletGate
     : chain.leftover != null
-      ? `<p class="bodycopy">Rule disarmed, permission still granted (arming nonce ${chain.leftover}).</p>${owner === "owner" ? `<button class="lightbtn" id="revokeleft" ${busy ? "disabled" : ""}>Revoke permission</button>` : walletGate}`
+      ? `${owner === "owner" ? `<button class="lightbtn" id="revokeleft" ${busy ? "disabled" : ""}>Revoke permission</button>` : walletGate}`
       : "";
-  const permText = !rr && chain.leftover != null ? "Granted · rule disarmed" : permLabel(chain.permission);
+  const permText = !rr && chain.leftover != null ? `Granted · rule disarmed (arming nonce ${chain.leftover})` : permLabel(chain.permission);
   const last = lastExecution(events, rr);
   const lastExec = last
     ? `<a class="txlink" href="${explorer(last.event.signature)}" target="_blank" rel="noopener">${last.event.blockTime ? utc(last.event.blockTime) : short(last.event.signature)}</a>${last.earlier ? " · earlier arming" : ""}`
@@ -876,7 +889,7 @@ function activityPage(): string {
       ? "Reading…"
       : "None";
   const keeper = `<div class="sectionhead"><h2>Keeper</h2></div>${pair("Last observed", "Not available: the keeper is not running yet")}${pair("Last confirmed execution", lastExec)}`;
-  const authority = `<div class="sectionhead"><h2>Permission</h2><span class="stand">${permText}</span></div><div class="btnrow">${revokeBlock}</div><p class="reason" style="margin-top:6px">${esc(busy)}</p><div id="error" class="error" role="status">${esc(revokeNotice)}</div>`;
+  const authority = `<p class="reason" style="margin-top:6px">${esc(busy)}</p><div id="error" class="error" role="status">${esc(revokeNotice)}</div>`;
   const log =
     chain.events === "error"
       ? '<p class="bodycopy">Could not read the activity from chain.</p>'
@@ -887,7 +900,12 @@ function activityPage(): string {
           : logEntries(events, rr).map(eventRow).join("");
   const showAfter = receipt && state !== "armed" && receipt.log.kind === "trip";
   const bufferValue = showAfter && receipt.log.kind === "trip" ? ratio(Number(receipt.log.after.ecQuoteLots) / Number(receipt.log.after.mmQuoteLots)) : ratio(now);
-  return `${heading("Rule activity")}${snapshotBar()}<div class="state-line"><div><small>Rule</small><b>${ruleState}</b></div><div><small>${showAfter ? "Buffer after execution" : "Account buffer now"}</small><b>${bufferValue}</b></div><div><small>Phoenix permission</small><b>${permText}</b></div></div><div class="split"><div>${main}${authority}${keeper}</div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}<p class="note" style="margin-top:10px">Confirmed transactions that call Breaker with this account's rule. Failed ones: the five most recent.</p></section></div>${footer()}`;
+  const lines = statusLines([
+    { label: "Rule", value: ruleState },
+    { label: "Trading permission", value: permText, action: revokeBlock ? `<div class="btnrow">${revokeBlock}</div>` : "" },
+    { label: showAfter ? "Buffer immediately after execution" : "Account buffer now", value: bufferValue, note: showAfter ? "Recorded at execution" : "Hawkeye, at load" },
+  ]);
+  return `${heading("Rule activity")}${snapshotBar()}${lines}<div class="split"><div>${main}${authority}${keeper}</div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}<p class="note" style="margin-top:10px">Confirmed transactions that call Breaker with this account's rule. Failed ones: the five most recent.</p></section></div>${footer()}`;
 }
 
 let revokeNotice = "";
