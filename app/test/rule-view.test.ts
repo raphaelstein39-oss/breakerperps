@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import { DEMO_ACCOUNT, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
 import type { Leg } from "../src/account";
 import type { MarketRisk } from "../src/chain";
 import { armBlocker, parseDraft, type Draft, type GateInput } from "../src/rule-form";
-import { breakerLimits, consequence, demoArm, gateInputFor, parseWithField, PHOENIX_GRANTS, priceLimitLine, reviewBlocker, walletBlocker, worstOutcome } from "../src/rule-view";
+import { breakerLimits, consequence, gateInputFor, parseWithField, PHOENIX_GRANTS, priceLimitLine, reviewBlocker, walletBlocker, worstOutcome } from "../src/rule-view";
 import { demoLegs } from "../src/stress-view";
+import { demoArm } from "../src/demo-activity";
 
 // SPEC 6 and 8.2, design handoff screen 2.
 const solRisk: MarketRisk = { assetId: 0, maxLeverage: 25n, maintenanceFactorBps: 5000 };
@@ -109,10 +109,7 @@ test("F1 stays fail-closed: an account view without a trader account check block
   expect(reviewBlocker(gateInputFor({ ...base, traderCheck: undefined }))).toContain("not been checked");
 });
 
-test("Arm demo rule is a local path: the same values, a local confirmation, no gate, no wallet, no transaction code", () => {
+test("Arm demo rule keeps the confirmed values; it lives in demo-activity.ts, away from the gate", () => {
   const d = demoArm(parsed, 1_800_000_000, 7);
   expect(d).toEqual({ symbol: "SOL", side: "long", threshold: 2.2, maxUnits: 200, minUnits: 160, limitBps: 150, armedAt: 1_800_000_000, expiresAt: 1_800_604_800, local: true });
-  const src = readFileSync(new URL("../src/rule-view.ts", import.meta.url), "utf8");
-  const imports = [...src.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
-  for (const banned of ["./actions", "./wallet", "./tx", "./rpc", "./chain", "./revoke"]) expect(imports).not.toContain(banned);
 });

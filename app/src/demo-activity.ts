@@ -1,20 +1,23 @@
-// The activity screen's words (SPEC.md section 8.3, design handoff screen 3):
-// rule and permission as two separate lines, and the sample account's local
-// example: the comparison's sale as a receipt, recorded at execution. All
-// numbers come from packages/core's model.
+// The activity screen's words (SPEC.md section 8.3, design handoff screen 3)
+// and the sample account's local demo: "Arm demo rule", "Simulate fill",
+// "Try thin liquidity" and revoke, as a small state machine. Nothing here is
+// signed or sent, and this module imports no gate, wallet, transaction or
+// chain code (test/demo-activity.test.ts checks its imports).
+//
+// Differences from the saved preview (design/moss/README.md): the
+// permission is used up after an execution (3); the demo does not refuse
+// below 1.00×, because the program does not (4, gate test G8); the receipt
+// is the comparison's sale (7): the fill happens where the rule trips, the
+// first 0.1-point step below the trigger, as the keeper would send it.
 
 import type { PermissionState } from "../../packages/core/src/permission-state";
-import { comparison, DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
-import { evaluate, withRule } from "../../packages/core/src/stress";
-import type { DemoArmed } from "./rule-view";
-import { priceLimitLine, utc } from "./rule-view";
+import { DEMO_ACCOUNT, DEMO_RULE_OPTIONS } from "../../packages/core/src/demo";
+import { evaluate, tripPoint, withRule, type Scenario } from "../../packages/core/src/stress";
+import { priceLimitLine, utc } from "./wording";
 import { moveLabel } from "./stress-view";
 
 const ratio = (n: number) => n.toFixed(2) + "×";
 const dollar = (n: number) => "$" + n.toFixed(2);
-const paired = DEMO_SCENARIOS[0]!;
-const rule = { symbol: DEMO_RULE.symbol, maxUnits: DEMO_RULE.maxUnits, threshold: DEMO_RULE.threshold };
-const SOL_UNITS = DEMO_ACCOUNT.positions.find((p) => p.symbol === "SOL")!.units;
 export const LOCAL = "Local example";
 
 export function ruleLine(state: "armed" | "tripped" | "expired" | "none"): string {
@@ -27,27 +30,47 @@ export function permissionLine(s: PermissionState | undefined): string {
   return { granted: "Granted · 1 order", "used-up": "Used up", revoked: "Revoked", expired: "Expired", none: "None" }[s];
 }
 
-export interface StatusLine {
-  label: "Rule" | "Trading permission";
-  value: string;
-  note: string;
+/** The values a demo arming holds: the same the confirm step showed. */
+export interface DemoArmed {
+  symbol: string;
+  side: "long" | "short";
+  threshold: number;
+  maxUnits: number;
+  minUnits: number;
+  limitBps: number;
+  armedAt: number;
+  expiresAt: number;
+  local: true;
 }
 
-/** The sample: the rule executed once in the comparison, so its permission is used up. */
-export function demoStatusLines(): StatusLine[] {
-  return [
-    { label: "Rule", value: ruleLine("tripped"), note: LOCAL },
-    { label: "Trading permission", value: permissionLine("used-up"), note: LOCAL },
-  ];
+/** The parsed form, structurally (rule-form's Parsed fits). */
+interface FormValues {
+  leg: { symbol: string; side: "long" | "short" };
+  thresholdBps: number;
+  maxUnits: number;
+  minUnits: number;
+  limitBps: number;
 }
 
-/** One reduction at SOL −s% with the sample rule. Like the program, it does not refuse because the buffer is below 1.00× (gate test G8). */
-export function localTrip(s: number): { before: number; after: number; sold: number; refused: boolean } {
-  const before = evaluate(DEMO_ACCOUNT, paired, s).buffer;
-  const r = withRule(DEMO_ACCOUNT, paired, s, rule, s, DEMO_RULE_OPTIONS)!;
-  // The program refuses only a fill below the minimum or one that does not raise the buffer (SPEC 5, steps 8 and 9).
-  const refused = r.soldUnits < DEMO_RULE.minUnits || !(r.bufferAfterTrip > before);
-  return { before, after: r.bufferAfterTrip, sold: r.soldUnits, refused };
+/** "Arm demo rule": a local confirmation of the form's values. Nothing is signed or sent. */
+export function demoArm(p: FormValues, nowUnix: number, days: number): DemoArmed {
+  return {
+    symbol: p.leg.symbol,
+    side: p.leg.side,
+    threshold: p.thresholdBps / 10_000,
+    maxUnits: p.maxUnits,
+    minUnits: p.minUnits,
+    limitBps: p.limitBps,
+    armedAt: nowUnix,
+    expiresAt: nowUnix + days * 86_400,
+    local: true,
+  };
+}
+
+export interface DemoEvent {
+  title: string;
+  detail: string;
+  tag: string;
 }
 
 export interface DemoReceipt {
@@ -59,41 +82,108 @@ export interface DemoReceipt {
   label: string;
 }
 
-/** The comparison's sale step as a receipt. */
-export function demoReceipt(): DemoReceipt {
-  const sale = comparison()[1]!;
-  const r = withRule(DEMO_ACCOUNT, paired, sale.sol, rule, sale.sol, DEMO_RULE_OPTIONS)!;
+export interface DemoState {
+  armed: DemoArmed;
+  phase: "armed" | "executed" | "revoked";
+  events: DemoEvent[];
+  receipt?: DemoReceipt;
+}
+
+const event = (title: string, detail: string): DemoEvent => ({ title, detail, tag: LOCAL });
+
+export function demoArmedState(armed: DemoArmed): DemoState {
+  const limit = priceLimitLine(armed.side, armed.limitBps).replace(": ", " ").replace(" at execution.", "");
   return {
-    move: `SOL ${moveLabel(sale.sol)}`,
-    before: ratio(sale.without),
-    after: ratio(sale.with),
+    armed,
+    phase: "armed",
+    events: [event("Rule armed", `${armed.symbol} ${armed.side}, below ${ratio(armed.threshold)}, ${armed.minUnits}–${armed.maxUnits} ${armed.symbol}, ${limit.charAt(0).toLowerCase() + limit.slice(1)}, until ${utc(armed.expiresAt)}.`)],
+  };
+}
+
+export type Execution =
+  | { kind: "declined"; reason: string }
+  | { kind: "executed"; at: number; beforeBuffer: number; afterBuffer: number; sold: number; fillPrice: number; floor: number; fee: number; left: number; total: number };
+
+/**
+ * One execution attempt at `at` (percent move of the scenario's primary
+ * market). Refused only for what the program refuses (SPEC 5, steps 5 to 9):
+ * too little to sell, a price below the signed limit, no improvement. Not
+ * for a buffer at or below 1.00×.
+ */
+export function localExecution(armed: DemoArmed, scenario: Scenario, at: number, thin: boolean): Execution {
+  const pos = DEMO_ACCOUNT.positions.find((p) => p.symbol === armed.symbol);
+  if (!pos) return { kind: "declined", reason: `No ${armed.symbol} position in the sample account.` };
+  const total = Math.abs(pos.units);
+  const available = thin ? armed.minUnits - 1 : total;
+  if (available < armed.minUnits) return { kind: "declined", reason: `Available ${available} ${armed.symbol} · minimum ${armed.minUnits} ${armed.symbol}.` };
+  const rule = { symbol: armed.symbol, maxUnits: Math.min(armed.maxUnits, available), threshold: armed.threshold };
+  const r = withRule(DEMO_ACCOUNT, scenario, at, rule, at, DEMO_RULE_OPTIONS)!;
+  const mark = r.tripPrice;
+  const floor = armed.side === "long" ? mark * (1 - armed.limitBps / 10_000) : mark * (1 + armed.limitBps / 10_000);
+  if (armed.side === "long" ? r.fillPrice < floor : r.fillPrice > floor)
+    return { kind: "declined", reason: `The fill price ${dollar(r.fillPrice)} is ${armed.side === "long" ? "below the signed minimum sale" : "above the signed maximum buy"} price ${dollar(floor)}.` };
+  const before = evaluate(DEMO_ACCOUNT, scenario, at).buffer;
+  if (!(r.bufferAfterTrip > before)) return { kind: "declined", reason: "The fill would not improve the buffer." };
+  return { kind: "executed", at, beforeBuffer: before, afterBuffer: r.bufferAfterTrip, sold: r.soldUnits, fillPrice: r.fillPrice, floor, fee: r.fee, left: total - r.soldUnits, total };
+}
+
+/** "Simulate fill" (or "Try thin liquidity"): the scenario runs to the stress test's point; the rule acts where it first trips. */
+export function demoAttempt(state: DemoState, scenario: Scenario, upTo: number, thin: boolean): DemoState {
+  if (state.phase !== "armed") return state;
+  const a = state.armed;
+  const f = scenario.factors[scenario.primary] ?? 1;
+  const where = (s: number) => `${scenario.primary} ${moveLabel(f * s)}`;
+  const trip = tripPoint(DEMO_ACCOUNT, scenario, { symbol: a.symbol, maxUnits: a.maxUnits, threshold: a.threshold }, DEMO_RULE_OPTIONS.step);
+  const declined = (reason: string): DemoState => ({ ...state, events: [...state.events, event("Execution declined", `${reason} Rule stays armed.`)] });
+  if (trip === null || trip > upTo + 1e-9)
+    return declined(`Up to ${where(upTo)} the buffer stays above ${ratio(a.threshold)} (${ratio(evaluate(DEMO_ACCOUNT, scenario, upTo).buffer)} there).`);
+  const x = localExecution(a, scenario, trip, thin);
+  if (x.kind === "declined") return declined(x.reason);
+  const pct = (100 - a.limitBps / 100).toFixed(2).replace(/\.?0+$/, "");
+  const receipt: DemoReceipt = {
+    move: where(x.at),
+    before: ratio(x.beforeBuffer),
+    after: ratio(x.afterBuffer),
     rows: [
-      ["Sold", `${sale.soldUnits} SOL of ${SOL_UNITS}`],
-      ["Fill price", `${dollar(r.fillPrice)} (99.8% of the mark)`],
-      ["Signed minimum sale price", priceLimitLine("long", DEMO_RULE.limitBps).replace("Minimum sale price: ", "").replace(" at execution.", "")],
-      ["Fee", dollar(r.fee)],
-      ["Position left", `${SOL_UNITS - sale.soldUnits} SOL long`],
+      ["Sold", `${x.sold} ${a.symbol} of ${x.total}`],
+      ["Fill price", `${dollar(x.fillPrice)} (99.8% of the mark)`],
+      [a.side === "long" ? "Signed minimum sale price" : "Signed maximum buy price", `${dollar(x.floor)} (${a.side === "long" ? pct : (100 + a.limitBps / 100).toFixed(2).replace(/\.?0+$/, "")}% of the mark)`],
+      ["Fee", dollar(x.fee)],
+      ["Position left", `${x.left} ${a.symbol} ${a.side}`],
     ],
     recorded: "Recorded at execution",
     label: `${LOCAL} · simulated, nothing on chain`,
   };
+  return {
+    ...state,
+    phase: "executed",
+    receipt,
+    events: [...state.events, event("Position reduced", `At ${receipt.move}: ${x.sold} ${a.symbol} sold at ${dollar(x.fillPrice)}, buffer ${receipt.before} → ${receipt.after}, recorded at execution.`)],
+  };
 }
 
-export interface DemoEvent {
-  title: string;
-  detail: string;
-  tag: string;
+/** Local revoke while the rule is armed: the rule is gone, the permission revoked. */
+export function demoRevoke(state: DemoState): DemoState {
+  if (state.phase !== "armed") return state;
+  return { ...state, phase: "revoked", events: [...state.events, event("Rule disarmed, permission revoked", "Nothing was signed: this is the local example.")] };
 }
 
-/** The sample's activity: arming (the one from "Arm demo rule" if there was one) and the execution. */
-export function demoEvents(armed: DemoArmed | null): DemoEvent[] {
-  const r = demoReceipt();
-  const sale = comparison()[1]!;
-  const arm = armed
-    ? `${armed.symbol} ${armed.side}, below ${ratio(armed.threshold)}, ${armed.minUnits}–${armed.maxUnits} ${armed.symbol}, ${priceLimitLine(armed.side, armed.limitBps).replace(": ", " ").replace(" at execution.", "").toLowerCase()}, until ${utc(armed.expiresAt)}.`
-    : `the sample rule: SOL long, below ${ratio(DEMO_RULE.threshold)}, ${DEMO_RULE.minUnits}–${DEMO_RULE.maxUnits} SOL.`;
+export interface StatusLine {
+  label: "Rule" | "Trading permission";
+  value: string;
+  note: string;
+}
+
+export function demoStatusLines(state: DemoState | null): StatusLine[] {
+  const [rule, perm]: [string, string] = !state
+    ? [ruleLine("none"), permissionLine("none")]
+    : state.phase === "armed"
+      ? [ruleLine("armed"), permissionLine("granted")]
+      : state.phase === "executed"
+        ? [ruleLine("tripped"), permissionLine("used-up")]
+        : [ruleLine("none"), permissionLine("revoked")];
   return [
-    { title: "Rule armed", detail: armed ? arm : "With " + arm, tag: LOCAL },
-    { title: "Position reduced", detail: `At ${r.move}: ${sale.soldUnits} SOL sold, buffer ${r.before} → ${r.after}, recorded at execution.`, tag: LOCAL },
+    { label: "Rule", value: rule, note: LOCAL },
+    { label: "Trading permission", value: perm, note: LOCAL },
   ];
 }

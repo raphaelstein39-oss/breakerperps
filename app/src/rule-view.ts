@@ -1,23 +1,20 @@
 // What the rule screen says, as plain functions (SPEC.md sections 6 and 8.2,
 // design handoff screen 2): the consequence in words, the price limit as a
 // minimum sale or maximum buy price, the two permission sections, the worst
-// accepted outcome as a number, the gate input and the local demo arming.
-//
-// This module must not import transaction, wallet or chain code: the demo
-// arming is local and never reaches the gate or a wallet (test/rule-view.test.ts).
+// accepted outcome as a number and the gate input. The local demo arming
+// lives in demo-activity.ts, away from the gate.
 
 import type { RuleOptions, Scenario, StressAccount } from "../../packages/core/src/stress";
 import { tripPoint, worstAccepted } from "../../packages/core/src/stress";
 import type { DeploymentRecord } from "../../packages/core/src/deployment";
 import type { Leg } from "./account";
+import { priceLimitLine, utc } from "./wording";
 import { armBlocker, parseDraft, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
 
 const ratio = (n: number) => n.toFixed(2) + "×";
 const dollar = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const qty = (n: number, decimals: number) => Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: decimals });
-const trimPct = (n: number) => String(Number(n.toFixed(2)));
 const fall = (s: number) => (s === 0 ? "0.0%" : "−" + s.toFixed(1) + "%");
-export const utc = (unix: number) => new Date(unix * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";
 
 /** The form field an error belongs to, so the screen can show it there. */
 export type Field = "threshold" | "symbol" | "max" | "min" | "limit" | "days";
@@ -76,13 +73,6 @@ export function consequence(p: Parsed): string[] {
     "An armed rule cannot prevent liquidation in every price path.",
   );
   return out;
-}
-
-/** SPEC 5, trip step 6: a long sells no lower than mark × (1 − limit), a short buys no higher than mark × (1 + limit). */
-export function priceLimitLine(side: "long" | "short", limitBps: number): string {
-  return side === "long"
-    ? `Minimum sale price: ${trimPct(100 - limitBps / 100)}% of the mark at execution.`
-    : `Maximum buy price: ${trimPct(100 + limitBps / 100)}% of the mark at execution.`;
 }
 
 /** SPEC 6: what the trader must be told before signing. */
@@ -159,29 +149,4 @@ export function gateInputFor(s: GateState): GateInput {
   };
 }
 
-export interface DemoArmed {
-  symbol: string;
-  side: "long" | "short";
-  threshold: number;
-  maxUnits: number;
-  minUnits: number;
-  limitBps: number;
-  armedAt: number;
-  expiresAt: number;
-  local: true;
-}
-
-/** "Arm demo rule": a local confirmation of the sample's values. Nothing is signed or sent. */
-export function demoArm(p: Parsed, nowUnix: number, days: number): DemoArmed {
-  return {
-    symbol: p.leg.symbol,
-    side: p.leg.side,
-    threshold: p.thresholdBps / 10_000,
-    maxUnits: p.maxUnits,
-    minUnits: p.minUnits,
-    limitBps: p.limitBps,
-    armedAt: nowUnix,
-    expiresAt: nowUnix + days * 86_400,
-    local: true,
-  };
-}
+export { priceLimitLine, utc };

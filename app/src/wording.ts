@@ -1,0 +1,13 @@
+// Shared wording for the rule and the demo: no imports, so the demo path
+// can use it without touching the gate.
+
+const trimPct = (n: number) => String(Number(n.toFixed(2)));
+
+/** SPEC 5, trip step 6: a long sells no lower than mark × (1 − limit), a short buys no higher than mark × (1 + limit). */
+export function priceLimitLine(side: "long" | "short", limitBps: number): string {
+  return side === "long"
+    ? `Minimum sale price: ${trimPct(100 - limitBps / 100)}% of the mark at execution.`
+    : `Maximum buy price: ${trimPct(100 + limitBps / 100)}% of the mark at execution.`;
+}
+
+export const utc = (unix: number) => new Date(unix * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";

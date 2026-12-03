@@ -1,5 +1,6 @@
 // Breaker web app (SPEC.md section 8). Layout, colours, type and copy follow
-// design/Breaker-Vorschau-v2.html; where they differ, SPEC.md wins.
+// design/Breaker-Claude-Design-Handoff.md (Moss Light) and design/moss/;
+// where they differ, SPEC.md wins (design/moss/README.md lists the differences).
 
 import "./styles.css";
 import markSvg from "./assets/breaker-mark.svg?raw";
@@ -34,10 +35,10 @@ import { confirmSignature, getLatestBlockhash } from "./rpc";
 import { buildArmTransaction, buildRevokeTransaction } from "./actions";
 import { currentReceipt, gateRuleStatus, lastExecution, logEntries, readActivity, revokeDecision, ruleView, type LogRow } from "./activity";
 import { buildPermissionRevokeTransaction } from "./revoke";
-import { demoEvents, demoReceipt, demoStatusLines, permissionLine, ruleLine as ruleStateLabel } from "./demo-activity";
+import { demoArm, demoArmedState, demoAttempt, demoRevoke, demoStatusLines, permissionLine, ruleLine as ruleStateLabel, type DemoState } from "./demo-activity";
 import { deploymentRecord } from "./deployment-record";
 import { deploymentStatus, lotUnits, traderAccountCheck, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
-import { breakerLimits, consequence, demoArm, gateInputFor, parseWithField, PHOENIX_GRANTS, priceLimitLine, reviewBlocker, walletBlocker, worstOutcome, type DemoArmed, type Field } from "./rule-view";
+import { breakerLimits, consequence, gateInputFor, parseWithField, PHOENIX_GRANTS, priceLimitLine, reviewBlocker, walletBlocker, worstOutcome, type Field } from "./rule-view";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
 
 // ---------------------------------------------------------------------------
@@ -87,8 +88,8 @@ let wallet: Connected | null = null;
 let busy = "";
 let pageError = "";
 let loadingAccount = false;
-/** "Arm demo rule": a local example, never signed or sent. */
-let demoArmed: DemoArmed | null = null;
+/** "Arm demo rule" and what followed: a local example, never signed or sent. */
+let demoState: DemoState | null = null;
 
 let rpcUrl = "";
 try {
@@ -725,7 +726,7 @@ function reviewSignature(): void {
   );
   bind("confirmDemo", "click", () => {
     ($("dialog") as HTMLDialogElement).close();
-    demoArmed = demoArm(p, now, draft.days);
+    demoState = demoArmedState(demoArm(p, now, draft.days));
     navigate("activity");
   });
   document.querySelectorAll<HTMLButtonElement>("[data-sign]").forEach((b) =>
@@ -802,12 +803,26 @@ function statusLines(lines: { label: string; value: string; note?: string; actio
 }
 
 function demoActivity(): string {
-  const r = demoReceipt();
-  const receipt = `<section class="panel receipt"><div class="caption muted">Execution receipt · ${esc(r.label)}</div><h2 style="margin-top:8px">One sale at ${esc(r.move)}</h2><div class="receiptvals"><div><small>Before · ${esc(r.recorded.toLowerCase())}</small><b>${r.before}</b></div><div><small>Buffer immediately after execution</small><b>${r.after}</b></div></div>${r.rows.map(([k, v]) => pair(esc(k), esc(v))).join("")}${pair("Transaction", "None: a local example is not sent")}</section>`;
-  const log = demoEvents(demoArmed)
-    .map((e) => `<div class="event"><i></i><div><b>${esc(e.title)}</b><small class="tag">${esc(e.tag)}</small><small>${esc(e.detail)}</small></div></div>`)
-    .join("");
-  return `${heading("Rule activity", "", "A local example with the sample account: the comparison’s sale as a receipt. Nothing here is on chain.")}${statusLines(demoStatusLines())}<div class="split"><div>${receipt}<p class="bodycopy">Load your own account to see its rule, its Phoenix permission and confirmed receipts from chain.</p><div class="actionlist"><button class="darkbtn" id="openaccount">Open account ${icon("arrow")}</button></div></div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}</section></div>${footer()}`;
+  const st = demoState;
+  const lines = demoStatusLines(st).map((l) => ({
+    ...l,
+    action: l.label === "Trading permission" && st?.phase === "armed" ? `<div class="btnrow"><button class="lightbtn" id="demorevoke">Revoke permission</button></div>` : "",
+  }));
+  const sc = scenario();
+  const f = sc.factors[sc.primary] ?? 1;
+  let main = "";
+  if (!st)
+    main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">Arm the demo rule on the Rule page to try an execution here. Nothing is signed or sent.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Configure rule ${icon("arrow")}</button></div></section>`;
+  else if (st.receipt) {
+    const r = st.receipt;
+    main = `<section class="panel receipt"><div class="caption">Execution receipt · ${esc(r.label)}</div><h2 style="margin-top:8px">One sale at ${esc(r.move)}</h2><div class="receiptvals"><div><small>Before · ${esc(r.recorded.toLowerCase())}</small><b>${r.before}</b></div><div><small>Buffer immediately after execution</small><b>${r.after}</b></div></div>${r.rows.map(([k, v]) => pair(esc(k), esc(v))).join("")}${pair("Transaction", "None: a local example is not sent")}</section>`;
+  } else if (st.phase === "armed")
+    main = `<section class="panel"><div class="phead">${icon("check")}<h2>Demo rule armed</h2></div><p class="bodycopy">Simulate the price path of the stress test’s scenario “${esc(sc.label)}” up to ${esc(sc.primary)} ${moveLabel(f * shock)}. The rule acts where the buffer first falls below its trigger, checked in steps of 0.1 percentage points.</p><div class="actionlist btnrow"><button class="darkbtn" id="demofill">Simulate fill ${icon("arrow")}</button><button class="lightbtn" id="demothin">Try thin liquidity</button></div><p class="note">Change the scenario or the point on the Stress test page.</p></section>`;
+  else main = `<section class="panel"><div class="phead">${icon("doc")}<h2>Demo rule disarmed</h2></div><p class="bodycopy">The local example ends here. Arm it again on the Rule page.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Configure rule ${icon("arrow")}</button></div></section>`;
+  const log = (st?.events ?? []).length
+    ? st!.events.map((e) => `<div class="event"><i></i><div><b>${esc(e.title)}</b><small class="tag">${esc(e.tag)}</small><small>${esc(e.detail)}</small></div></div>`).join("")
+    : '<p class="bodycopy">No events yet.</p>';
+  return `${heading("Rule activity", "", "A local example with the sample account. Nothing here is on chain.")}${statusLines(lines)}<div class="split"><div>${main}<p class="bodycopy">Load your own account to see its rule, its Phoenix permission and confirmed receipts from chain.</p><div class="actionlist"><button class="lightbtn" id="openaccount">Open account ${icon("arrow")}</button></div></div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}</section></div>${footer()}`;
 }
 
 function receiptView(e: BoundEvent, symbolDecimals: { symbol: string; decimals: number }, signed: { min: bigint; max: bigint } | null): string {
@@ -1021,7 +1036,7 @@ function useSample(): void {
   shock = DEMO_OPENING_SHOCK;
   ruleLine = false;
   draft = demoDraft();
-  demoArmed = null;
+  demoState = null;
   chain = {};
   pageError = "";
   const url = new URL(location.href);
@@ -1138,6 +1153,13 @@ function render(): void {
     bind("arm", "click", reviewSignature);
   }
   if (page === "activity") {
+    const demoStep = (next: DemoState | null) => {
+      demoState = next;
+      render();
+    };
+    bind("demofill", "click", () => demoState && demoStep(demoAttempt(demoState, scenario(), shock, false)));
+    bind("demothin", "click", () => demoState && demoStep(demoAttempt(demoState, scenario(), shock, true)));
+    bind("demorevoke", "click", () => demoState && demoStep(demoRevoke(demoState)));
     bind("revoke", "click", () => void revokeRule());
     bind("revokeleft", "click", () => void revokeLeftover());
   }

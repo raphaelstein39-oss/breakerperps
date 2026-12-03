@@ -12,6 +12,10 @@
 // Screenshots go to the folder given as the second argument.
 //
 // Usage: node app/scripts/measure-layout.mjs <dist dir> <screens dir>
+// Build the dist with a placeholder RPC, so no real RPC URL is bundled and
+// the page makes no request outside the app (any such request fails the run):
+//   cd app && VITE_RPC_URL=http://127.0.0.1:9 bunx vite build --outDir /tmp/breaker-dist --emptyOutDir
+//   node scripts/measure-layout.mjs /tmp/breaker-dist /tmp/breaker-screens
 // playwright-core comes from PLAYWRIGHT_CORE (path to its index.mjs), by
 // default ~/breaker-tools/node_modules/playwright-core (1.49.1, Chromium 1148).
 
@@ -210,8 +214,15 @@ for (const vp of VIEWPORTS) {
     await page.waitForTimeout(100);
     const at = await page.evaluate(() => ({ hash: location.hash, text: document.querySelector("main")?.textContent ?? "" }));
     if (at.hash !== "#activity") fail(`${vp.name} flow`, `after "Arm demo rule" the page is ${at.hash || "stress"}, not activity`);
-    for (const want of ["Executed once", "Used up", "Local example", "2.18×", "2.54×", "Recorded at execution".toLowerCase()])
-      if (!at.text.includes(want)) fail(`${vp.name} flow`, `activity lacks "${want}"`);
+    for (const want of ["Armed", "Granted · 1 order", "Local example"]) if (!at.text.includes(want)) fail(`${vp.name} flow`, `armed activity lacks "${want}"`);
+    if (at.text.includes("Executed once")) fail(`${vp.name} flow`, "shows an execution right after arming");
+    await page.click("#demothin");
+    const thin = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
+    if (!thin.includes("Available 159 SOL · minimum 160 SOL. Rule stays armed.")) fail(`${vp.name} flow`, "thin liquidity is not declined with the amounts");
+    await page.click("#demofill");
+    const done = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
+    for (const want of ["Executed once", "Used up", "SOL −2.8%", "2.18×", "2.54×", "recorded at execution"])
+      if (!done.includes(want)) fail(`${vp.name} flow`, `activity after "Simulate fill" lacks "${want}"`);
     if (await sideways(page)) fail(`${vp.name} flow`, "activity after the flow scrolls sideways");
     await page.screenshot({ path: join(screens, `${vp.name}-flow-activity.png`), fullPage: true });
   }
