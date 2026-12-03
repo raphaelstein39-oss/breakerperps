@@ -171,7 +171,9 @@ async function stressLayout(page, w) {
     const out = [];
     const parts = [["the finding", "#finding"], ["the chart", "#chart"], ["the events", "#events"], ["Buffer now", ".buffernow"], ["Scenario", ".scenariocard"], ["Positions and stops", ".stopscard"], ["the actions", ".sideactions"]];
     // An account whose path has no event in range has an empty, hidden list; the content check covers that case.
+    // Owner, REPORT-H5 item 5: only then. An empty list beside a chart with numbered markers or stop lines fails.
     const noEvents = !document.querySelector("#events li");
+    if (noEvents && document.querySelector("#chart svg .marker, #chart svg path.l-stop")) out.push("the events list is empty, but the chart shows events");
     const rects = parts.filter(([, sel]) => !(sel === "#events" && noEvents)).map(([name, sel]) => {
       const e = document.querySelector(sel);
       return [name, e && e.offsetParent !== null ? e.getBoundingClientRect() : null];
@@ -340,8 +342,13 @@ async function plainChecks(page) {
     const strings = [document.querySelector("main")?.innerText ?? "", document.querySelector("header")?.innerText ?? "", ...[...document.querySelectorAll("[aria-label],[title],option")].map((e) => e.getAttribute("aria-label") ?? e.getAttribute("title") ?? e.textContent)];
     for (const str of strings) for (const m of str.matchAll(/[^\n·]{0,30}·[^\n·]{0,30}/g)) out.push(`middle dot: "${m[0].trim()}"`);
     for (const b of document.querySelectorAll("main button, header button, dialog button")) {
-      // The tabs carry icons on phones; the brand button carries the Breaker mark, not an arrow.
-      if (b.closest(".tabs") || b.matches(".brand")) continue;
+      // The tabs carry icons on phones. Owner, REPORT-H5 item 5: the exception for the header covers
+      // only the Breaker mark; the brand button may carry no other picture and no arrow.
+      if (b.closest(".tabs")) continue;
+      if (b.matches(".brand")) {
+        if (/[→←➜]/.test(b.textContent) || [...b.querySelectorAll("svg")].some((s) => !s.closest("#brandmark"))) out.push("the header's Breaker button carries more than the mark");
+        continue;
+      }
       if (/[→←➜]/.test(b.textContent) || b.querySelector("svg")) out.push(`arrow or icon in the button "${b.textContent.trim().slice(0, 40)}"`);
     }
     for (const e of document.querySelectorAll("main .status, main .chip, main .tag")) {

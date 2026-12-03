@@ -155,7 +155,7 @@ export function liveActivityHtml(i: LiveInput): string {
         : "";
     const [k, v] = priceLimit(rr.side, rr.maxSlippageBps);
     const max = rr.side === "long" ? "sell" : "buy back";
-    main = `<section class="summary"><div class="state">${esc(head)}</div><p class="phrase">If the buffer falls below <b>${ratio(rr.thresholdBps / 10_000)}</b>, ${max} up to <b>${esc(qty(rr.maxBaseLots, m))}${m.decimals === null ? ` ${esc(m.symbol)}` : ""}</b>. Once.</p>${pair("Account buffer now", nowText)}${pair("Minimum fill", esc(qty(rr.minBaseLots, m)))}${pair(esc(k), esc(v))}${pair("Expires", utc(Number(rr.expiresAt)))}${expiredNote}</section>`;
+    main = `<section class="summary"><div class="state">${esc(head)}</div><p class="phrase">If the buffer falls below <b class="trig">${ratio(rr.thresholdBps / 10_000)}</b>, ${max} up to <b>${esc(qty(rr.maxBaseLots, m))}${m.decimals === null ? ` ${esc(m.symbol)}` : ""}</b>. Once.</p>${pair("Account buffer now", nowText)}${pair("Minimum fill", esc(qty(rr.minBaseLots, m)))}${pair(esc(k), esc(v))}${pair("Expires", utc(Number(rr.expiresAt)))}${expiredNote}</section>`;
   } else
     main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">There is no Breaker rule for this account on chain.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">${RULE_ACTION}</button></div></section>`;
   const walletGate = i.owner === "none" ? `<button class="lightbtn" id="connect">Connect wallet</button>` : i.owner === "other" ? `<span class="reason">The connected wallet does not own this account.</span>` : "";
