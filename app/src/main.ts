@@ -47,7 +47,7 @@ import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected 
 import { esc, fmtUnits, icon, money, pair, ratio, short, statusLines } from "./html";
 import { liveActivityHtml } from "./live-activity";
 import { decimalField } from "./decimal";
-import { blockerWhileLoading, loadingPageHtml, showsLoading } from "./loading";
+import { blockerWhileLoading, loadingPageHtml, pageWhenOpening, showsLoading } from "./loading";
 import { accountDraft, minFollowingMax, choicesHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, refreshedDraft, whileRisksRead, blockerWhileRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 
 // ---------------------------------------------------------------------------
@@ -600,6 +600,8 @@ function demoActivity(): string {
 }
 
 function activityPage(): string {
+  // REPORT-H6 H29: while another account loads, nothing of the sample or of the account before.
+  if (showsLoading(loadingFor, view)) return loadingPageHtml("activity", loadingFor!);
   if (view.kind === "demo") return demoActivity();
   if (chain.events === undefined && !chain.loadingActivity) queueMicrotask(() => void loadActivity());
   const r = chain.rule && chain.rule !== "error" ? chain.rule : null;
@@ -724,7 +726,11 @@ function openAccount(): void {
       return;
     }
     ($("dialog") as HTMLDialogElement).close();
-    page = "stress";
+    // REPORT-H6 H29: the visitor stays on the page they are on.
+    page = pageWhenOpening(page);
+    const url = new URL(location.href);
+    url.hash = page === "stress" ? "" : page;
+    history.replaceState(null, "", url);
     void loadAccount(value);
   });
   bind("example", "click", () => {

@@ -1061,6 +1061,40 @@ for (const locale of ["en-US", "de-DE"]) {
   }
   await ctx.close();
 }
+// REPORT-H6 H29 (SPEC 8.1 draft 17): opening an account keeps the visitor on the page they are on, and
+// while it loads the stress test, the rule page and the activity page show a loading state with no
+// values of the sample. Every request outside the app is held here and never answered: nothing leaves
+// the machine, and the load stays in progress for the check and the screenshot.
+for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", width: 390, height: 844 }]) {
+  const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1 });
+  await ctx.route((url) => !url.href.startsWith(base), () => new Promise(() => {}));
+  const page = await ctx.newPage();
+  for (const [hash, want, title, h1] of [["", "", "Stress test", "Account stress test"], ["#compare", "", "Stress test", "Account stress test"], ["#rule", "#rule", "Rule", "Configure rule"], ["#activity", "#activity", "Activity", "Rule activity"]]) {
+    const where = `${vp.name} opening an account from ${hash || "#stress"}`;
+    await open(page, hash);
+    await page.click("#accountlink");
+    await page.fill("#addr", "Cy2kRRYbLWnBN6bwgTbwk5xJ7tim8561xD8fAreMYETU");
+    await page.click("#lookupform button[type=submit]");
+    await page.waitForTimeout(200);
+    const at = await page.evaluate(() => ({
+      hash: location.hash,
+      title: document.title,
+      h1: document.querySelector("main h1")?.textContent.trim(),
+      text: document.querySelector("main").innerText,
+      busy: !!document.querySelector("main [aria-busy=true]"),
+      env: document.getElementById("envlabel").textContent,
+    }));
+    if (at.title !== `Breaker — ${title}` || at.h1 !== h1) fail(where, `the page is "${at.title}" with "${at.h1}", not "${title}" with "${h1}"`);
+    if (at.hash !== want) fail(where, `the address says ${at.hash || "#stress"}, the page is ${title}`);
+    if (!at.busy || !at.text.includes("Loading account")) fail(where, "no loading state while the account loads");
+    for (const v of ["Sample", "sample", "NVDA", "3.11", "5,900", "Armed", "Granted", "Executed"]) if (at.text.includes(v)) fail(where, `the loading page shows "${v}"`);
+    if (at.env !== "Loading account") fail(where, `the account indicator reads "${at.env}"`);
+    for (const f of await plainChecks(page)) fail(where, f);
+    if (hash === "#activity") await page.screenshot({ path: join(screens, `${vp.name}-activity-loading.png`), fullPage: true });
+  }
+  await ctx.close();
+}
+
 console.log("controls (hover / pressed / focus):");
 for (const [kind, s] of controlInventory) console.log(`  ${kind}: ${s.hover ? "hover" : "NO hover"}, ${s.pressed ? "pressed" : "NO pressed"}, ${s.focus ? "focus" : "NO focus"} (${s.pages.length} pages)`);
 

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Leg } from "../src/account";
-import { blockerWhileLoading, LOADING_REASON, loadingPageHtml, showsLoading } from "../src/loading";
+import { blockerWhileLoading, LOADING_REASON, loadingPageHtml, pageWhenOpening, showsLoading } from "../src/loading";
 import { minFollowingMax, refreshedDraft } from "../src/rule-screen";
 import type { Field } from "../src/rule-view";
 
@@ -82,4 +82,25 @@ test("H24: Refresh with a typed maximum and an untyped minimum gives 80% of the 
   // Untyped quantities still follow the position size (REPORT-H4 item 2).
   const u = refreshedDraft({ ...draft }, typed(), [leg("SOL", 500n, 2), ETH]);
   expect([u.max, u.min]).toEqual(["2.5", "2"]);
+});
+
+// REPORT-H6 H29, SPEC 8.1 (draft 17): the activity page shows a loading state
+// too, with no values of the sample or of the account shown before; opening an
+// account keeps the visitor on the page they are on.
+test("H29: the activity page while loading names the account and shows none of the sample's values", () => {
+  const html = loadingPageHtml("activity", ADDR);
+  const t = text(html);
+  expect(t).toContain("Loading account");
+  expect(t).toContain("Cy2k…YETU");
+  expect(t).toContain("Rule activity");
+  expect(html).toContain('aria-busy="true"');
+  for (const v of [...SAMPLE_VALUES, "Armed", "Executed", "Granted", "Revoked", "receipt"]) expect(t).not.toContain(v);
+  expect(html).not.toContain('id="arm"');
+});
+
+test("H29: opening an account keeps the page; the comparison, which is the sample's, gives way to the stress test", () => {
+  expect(pageWhenOpening("stress")).toBe("stress");
+  expect(pageWhenOpening("rule")).toBe("rule");
+  expect(pageWhenOpening("activity")).toBe("activity");
+  expect(pageWhenOpening("compare")).toBe("stress");
 });
