@@ -9,7 +9,9 @@ mod support;
 use breaker::arm::ArmParams;
 use breaker::rule::{DELEGATE_SEED, PositionSide, RULE_LEN, RULE_SEED, Rule, STATUS_ARMED, STATUS_TRIPPED};
 use phoenix_rise::accounts::PhoenixAccount;
+use phoenix_rise::accounts::pda::{derive_active_trader_buffer_address, derive_global_trader_index_address};
 use phoenix_rise::core::TraderKey;
+use phoenix_rise::ix::constants::{PHOENIX_GLOBAL_CONFIGURATION, PHOENIX_LOG_AUTHORITY, PROD_PHOENIX_PROGRAM_ID};
 use phoenix_rise_litesvm_test::SdkLocalnetContext;
 use serde_json::{Value, json};
 use solana_instruction::Instruction;
@@ -31,7 +33,7 @@ fn ix_json(ix: &Instruction) -> Value {
     })
 }
 
-fn case(context: &SdkLocalnetContext, name: &str, wallet: Pubkey, params: ArmParams, status: u8) -> Value {
+fn case(context: &SdkLocalnetContext, name: &str, market: &str, wallet: Pubkey, params: ArmParams, status: u8) -> Value {
     let program_id = Pubkey::new_from_array(breaker::ID);
     let trader_account = TraderKey::new_with_idx(wallet, 0, 0).pda();
     let delegate = delegate_address(&program_id, &trader_account, params.nonce);
@@ -66,6 +68,22 @@ fn case(context: &SdkLocalnetContext, name: &str, wallet: Pubkey, params: ArmPar
         min_base_lots: params.min_base_lots,
         expires_at: params.expires_at,
     };
+    let m = context.market(market);
+    let trip = TripAccounts {
+        rule: rule_address(&program_id, &trader_account),
+        phoenix: phoenix_id(),
+        hawkeye: hawkeye_id(),
+        log_authority: key(PHOENIX_LOG_AUTHORITY.to_bytes()),
+        global_config: key(PHOENIX_GLOBAL_CONFIGURATION.to_bytes()),
+        delegate,
+        permission,
+        trader_account,
+        perp_asset_map: perp_asset_map(context),
+        orderbook: parse_pubkey(&m.orderbook).unwrap(),
+        spline: parse_pubkey(&m.spline).unwrap(),
+        gti: gti(context),
+        atb: atb(context),
+    };
     let mut rule_data = vec![0u8; RULE_LEN];
     rule.encode(&mut rule_data).unwrap();
     json!({
@@ -89,6 +107,13 @@ fn case(context: &SdkLocalnetContext, name: &str, wallet: Pubkey, params: ArmPar
         "permission": permission.to_string(),
         "armInstructions": arm.iter().map(ix_json).collect::<Vec<_>>(),
         "revokeInstructions": revoke.iter().map(ix_json).collect::<Vec<_>>(),
+        "trip": {
+            "orderbook": trip.orderbook.to_string(),
+            "spline": trip.spline.to_string(),
+            "gti": trip.gti.iter().map(|k| k.to_string()).collect::<Vec<_>>(),
+            "atb": trip.atb.iter().map(|k| k.to_string()).collect::<Vec<_>>(),
+            "instruction": ix_json(&trip_ix(&program_id, &trip)),
+        },
     })
 }
 
@@ -131,7 +156,7 @@ fn vectors() -> Value {
     let (mut context, _) = new_context();
     let permission_accounts = permission_accounts(&mut context);
     let cases = vec![
-        case(&context, "btc long, mainnet asset id 1", Pubkey::new_from_array([7; 32]), ArmParams {
+        case(&context, "btc long, mainnet asset id 1", "BTC", Pubkey::new_from_array([7; 32]), ArmParams {
             nonce: 1_796_250_000_123,
             asset_id: 1,
             side: PositionSide::Long,
@@ -141,7 +166,7 @@ fn vectors() -> Value {
             max_slippage_bps: 120,
             expires_at: 1_796_850_000,
         }, STATUS_ARMED),
-        case(&context, "sol short, large values", Pubkey::new_from_array([200; 32]), ArmParams {
+        case(&context, "sol short, large values", "SOL", Pubkey::new_from_array([200; 32]), ArmParams {
             nonce: u64::MAX - 5,
             asset_id: 0,
             side: PositionSide::Short,
@@ -158,6 +183,14 @@ fn vectors() -> Value {
         "permissionAccountDiscriminant": PhoenixAccount::PermissionAccount.discriminant().iter().map(|b| format!("{b:02x}")).collect::<String>(),
         "perpAssetMap": perp_asset_map(&context).to_string(),
         "permissionAccounts": permission_accounts,
+        "phoenixGlobalConfiguration": key(PHOENIX_GLOBAL_CONFIGURATION.to_bytes()).to_string(),
+        "phoenixLogAuthority": key(PHOENIX_LOG_AUTHORITY.to_bytes()).to_string(),
+        // Arena PDAs for index 1 to 3 from the Rust SDK (rise-public rust/accounts/src/pda.rs):
+        // the fixture and mainnet have only the header, so the trip vectors never contain one.
+        "arenaAddresses": {
+            "globalTraderIndex": (1..=3u16).map(|i| derive_global_trader_index_address(&PROD_PHOENIX_PROGRAM_ID, i).to_string()).collect::<Vec<_>>(),
+            "activeTraderBuffer": (1..=3u16).map(|i| derive_active_trader_buffer_address(&PROD_PHOENIX_PROGRAM_ID, i).to_string()).collect::<Vec<_>>(),
+        },
         "cases": cases,
     })
 }

@@ -1,4 +1,16 @@
 {
+  "arenaAddresses": {
+    "activeTraderBuffer": [
+      "GdEPmjgrFJhJ6bUnYMgE6DEie7zonKDf4UQuaZ2TxChb",
+      "AixZSTMsCctyy6NEmCSvpUZvNyCvZjnkSCV5pKRarXpE",
+      "CvsjhggsUAZQfPp7DxsVgfFtEkUUi3kb8j5qZjs3zm7p"
+    ],
+    "globalTraderIndex": [
+      "4UswZSTcY6CGu6tTLFzjG95CZqm2hp39US22uViiW5ob",
+      "DNpcAhNavy5LqtRB942zJ6nxw1tXsmcdZrhpnjkB2JNS",
+      "235ZRVWzdFtbLmUQjknTxiUczDBiDq17ZvjeA8QvcQZa"
+    ]
+  },
   "cases": [
     {
       "armInstructions": [
@@ -192,6 +204,87 @@
       "ruleAccountData": "62ecd56b7d270ed39be76024f4c1e545e9238e4f9b3dacb59d381a0059d4424b7b426efafddf171307070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707fbdad738a2010000010000000001fefff055000078000000409c000000000000007d00000000000050c1196b00000000",
       "ruleStatus": 1,
       "traderAccount": "BVapj9ibLRm7UAUVro55bRX63Ym5ZZtYvGh7rT7dZPm4",
+      "trip": {
+        "atb": [
+          "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok"
+        ],
+        "gti": [
+          "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK"
+        ],
+        "instruction": {
+          "accounts": [
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "EZVnTXkJS7DH4rLiuyRQxqdxZKkes8P9hYPvJAaws55K"
+            },
+            {
+              "isSigner": false,
+              "isWritable": false,
+              "pubkey": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+            },
+            {
+              "isSigner": false,
+              "isWritable": false,
+              "pubkey": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj"
+            },
+            {
+              "isSigner": false,
+              "isWritable": false,
+              "pubkey": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+            },
+            {
+              "isSigner": false,
+              "isWritable": false,
+              "pubkey": "6r9cwZQaT4bscWW9qFpcopw7JfZhYBPmG7Kt1z1dMB3e"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "6TaeKk2PFPGmLeji7ERPRi2b4FkhJA8RmgqJAgqCG6Z7"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "BVapj9ibLRm7UAUVro55bRX63Ym5ZZtYvGh7rT7dZPm4"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "2yLiFHyZiTj6339LJfn8PJfZPNpxdtDsq6iXi8A7Xt67"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "FQKqynzMoUZUzNMhbnaQ9tfAJ212FrRE7C95n9hsrp6D"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "9J7gqEXKXmMKRuME4bgKeR3udrUPJLeP1R2bxyfGkS51"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok"
+            }
+          ],
+          "data": "a30e44f65e4b2d38",
+          "programId": "FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro"
+        },
+        "orderbook": "FQKqynzMoUZUzNMhbnaQ9tfAJ212FrRE7C95n9hsrp6D",
+        "spline": "9J7gqEXKXmMKRuME4bgKeR3udrUPJLeP1R2bxyfGkS51"
+      },
       "wallet": "US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx"
     },
     {
@@ -386,6 +479,87 @@
       "ruleAccountData": "62ecd56b7d270ed3a178562277cf11d033804ac47e6bb7be1b7cec75c7f7f9871c6492becbe4cdefc8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8faffffffffffffff000000000102fffe11270000c4000000ffffffffffffffff0100000000000000feffffffffffff7f",
       "ruleStatus": 2,
       "traderAccount": "BsK4oQKasxaRVBjpeCt79XzxwnSVmr2pQUn11G8fnmYr",
+      "trip": {
+        "atb": [
+          "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok"
+        ],
+        "gti": [
+          "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK"
+        ],
+        "instruction": {
+          "accounts": [
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "3hm7bPrsRZqAUfsUcLp7xyRKDAbcu74UcB1cuCr19D5E"
+            },
+            {
+              "isSigner": false,
+              "isWritable": false,
+              "pubkey": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+            },
+            {
+              "isSigner": false,
+              "isWritable": false,
+              "pubkey": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj"
+            },
+            {
+              "isSigner": false,
+              "isWritable": false,
+              "pubkey": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+            },
+            {
+              "isSigner": false,
+              "isWritable": false,
+              "pubkey": "2ErBc5wQGuBZPABHtbNNa99LBU5ydGKn9kZ1Qyc49Gru"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "9wsFz9H6hPVXypudGCKPWEyRwbxPXD5TqXWBQVf6GDYM"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "BsK4oQKasxaRVBjpeCt79XzxwnSVmr2pQUn11G8fnmYr"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "2yLiFHyZiTj6339LJfn8PJfZPNpxdtDsq6iXi8A7Xt67"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "CByKdU5zCv8Z6Wf99nv7AbfXiLk1fCptyhAkq7cTJgAD"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "4NQqRHeBdLx9rcyNUoAfHkFmpk28JDNcAEmdMiTviYsn"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK"
+            },
+            {
+              "isSigner": false,
+              "isWritable": true,
+              "pubkey": "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok"
+            }
+          ],
+          "data": "a30e44f65e4b2d38",
+          "programId": "FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro"
+        },
+        "orderbook": "CByKdU5zCv8Z6Wf99nv7AbfXiLk1fCptyhAkq7cTJgAD",
+        "spline": "4NQqRHeBdLx9rcyNUoAfHkFmpk28JDNcAEmdMiTviYsn"
+      },
       "wallet": "EWn7dE93GeQJu72WEkEmC5MZpm5FhiJzkcJEf1xpRdWP"
     }
   ],
@@ -398,6 +572,8 @@
     "user": "Dc9rUYCFBNJb3FkdXfBDhukhdGLhdXgbCjZmxnR9tqcW"
   },
   "perpAssetMap": "2yLiFHyZiTj6339LJfn8PJfZPNpxdtDsq6iXi8A7Xt67",
+  "phoenixGlobalConfiguration": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+  "phoenixLogAuthority": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS",
   "phoenixProgramId": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
   "programId": "FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro"
 }
