@@ -1,6 +1,7 @@
 // Wallet Standard discovery and signing, without a wallet adapter library.
 // The wallet signs and sends; the app only builds the unsigned transaction.
-// Not exercised in this repo's tests: signing is tested by the owner.
+// Unit-tested with a fake wallet (app/test/wallet.test.ts); signing with a
+// real wallet is tested by the owner.
 
 import { getBase58Decoder } from "@solana/kit";
 
@@ -11,7 +12,7 @@ export interface WalletAccount {
   features: readonly string[];
 }
 
-interface StandardWallet {
+export interface StandardWallet {
   name: string;
   icon: string;
   chains: readonly string[];
@@ -32,11 +33,11 @@ function register(...wallets: StandardWallet[]): () => void {
   return () => undefined;
 }
 
-export function initWallets(): void {
-  window.addEventListener("wallet-standard:register-wallet", (event) => {
+export function initWallets(target: EventTarget = window): void {
+  target.addEventListener("wallet-standard:register-wallet", (event) => {
     (event as CustomEvent<(api: { register: typeof register }) => void>).detail({ register });
   });
-  window.dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: { register } }));
+  target.dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: { register } }));
 }
 
 export function solanaWallets(): StandardWallet[] {
@@ -51,9 +52,11 @@ export interface Connected {
   account: WalletAccount;
 }
 
-export async function connectWallet(wallet: StandardWallet): Promise<Connected> {
+/** Connects and picks the account that owns the loaded Phoenix account, if the wallet has it. */
+export async function connectWallet(wallet: StandardWallet, preferAddress?: string): Promise<Connected> {
   const result = await (wallet.features["standard:connect"] as Connect).connect();
-  const account = result.accounts[0] ?? wallet.accounts[0];
+  const accounts = result.accounts.length ? result.accounts : wallet.accounts;
+  const account = accounts.find((a) => a.address === preferAddress) ?? accounts[0];
   if (!account) throw new Error(`${wallet.name} returned no account.`);
   return { name: wallet.name, wallet, account };
 }

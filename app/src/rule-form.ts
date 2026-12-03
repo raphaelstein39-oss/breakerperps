@@ -1,0 +1,108 @@
+// Rule form validation and arming gate (SPEC.md sections 5, 8.2, 9, 11b).
+// Pure functions: the screens only render what these return.
+
+import { highestAcceptedBps, slippageWithinCap } from "../../packages/core/src/cap";
+import type { DeploymentRecord } from "../../packages/core/src/deployment";
+import { lotsFromUnits, unitsFromLots } from "../../packages/core/src/units";
+import type { Leg } from "./account";
+import type { Deployment, MarketRisk } from "./chain";
+
+export interface Draft {
+  threshold: string;
+  symbol: string;
+  max: string;
+  min: string;
+  limit: string;
+  days: number;
+}
+
+export interface Parsed {
+  leg: Leg;
+  risk: MarketRisk | null;
+  thresholdBps: number;
+  maxLots: bigint;
+  minLots: bigint;
+  maxUnits: number;
+  minUnits: number;
+  limitBps: number;
+}
+
+export const lotUnits = (l: Pick<Leg, "baseLotsDecimals">) => ({ tickSize: 0, baseLotsDecimals: l.baseLotsDecimals });
+
+export function parseDraft(draft: Draft, leg: Leg | undefined, risk: MarketRisk | null): { ok: Parsed | null; error: string } {
+  if (!leg) return { ok: null, error: "Choose the position to reduce." };
+  const t = draft.threshold.trim() === "" ? NaN : Number(draft.threshold);
+  const thresholdBps = Math.round(t * 10_000);
+  // The program requires threshold_bps > 10,000 (SPEC.md section 5).
+  if (!Number.isFinite(t) || thresholdBps <= 10_000) return { ok: null, error: "The buffer threshold must be above 1.00×." };
+  const units = lotUnits(leg);
+  let maxLots: bigint, minLots: bigint;
+  try {
+    maxLots = lotsFromUnits(draft.max, units);
+    minLots = lotsFromUnits(draft.min, units);
+  } catch {
+    return { ok: null, error: "Enter the maximum sale and minimum fill as positive numbers." };
+  }
+  const posLots = leg.lots < 0n ? -leg.lots : leg.lots;
+  if (minLots <= 0n) return { ok: null, error: `The minimum fill must be at least one lot (${1 / 10 ** units.baseLotsDecimals} ${leg.symbol}).` };
+  if (minLots > maxLots) return { ok: null, error: "Minimum fill must be at most the maximum sale." };
+  if (maxLots > posLots) return { ok: null, error: `The maximum sale is larger than the ${leg.symbol} position.` };
+  const limitText = draft.limit.trim();
+  const limit = /^\d+(\.\d+)?$/.test(limitText) ? Number(limitText) : NaN;
+  const limitBps = Math.round(limit * 100);
+  if (!Number.isFinite(limit) || limitBps > 65_535) return { ok: null, error: "Enter the price limit in percent." };
+  if (risk && !slippageWithinCap(limitBps, risk.maxLeverage, risk.maintenanceFactorBps)) {
+    const h = highestAcceptedBps(risk.maxLeverage, risk.maintenanceFactorBps);
+    return { ok: null, error: `For ${leg.symbol} the price limit must be below the cap: at most ${h === null ? "none" : (h / 100).toFixed(2) + "%"}.` };
+  }
+  return {
+    ok: {
+      leg,
+      risk,
+      thresholdBps,
+      maxLots,
+      minLots,
+      maxUnits: unitsFromLots(maxLots, units),
+      minUnits: unitsFromLots(minLots, units),
+      limitBps,
+    },
+    error: "",
+  };
+}
+
+/** SPEC.md section 11b: without deployments/mainnet.json the app says not deployed, whatever the chain shows. */
+export function deploymentStatus(record: DeploymentRecord | null, chain: Deployment | "error" | undefined): { deployed: boolean; label: string } {
+  if (!record) return { deployed: false, label: "Not deployed on mainnet" };
+  if (chain === undefined) return { deployed: false, label: "Reading from chain…" };
+  if (chain === "error") return { deployed: false, label: "Could not read from chain" };
+  return chain.deployed ? { deployed: true, label: "Deployed on mainnet" } : { deployed: false, label: "Not deployed on mainnet" };
+}
+
+export interface GateInput {
+  kind: "demo" | "account";
+  stale: boolean;
+  parsed: Parsed | null;
+  record: DeploymentRecord | null;
+  chain: Deployment | "error" | undefined;
+  ruleStatus: "armed" | "tripped" | null | undefined;
+  walletAddress: string | null;
+  authority?: string;
+}
+
+/** The reason arming is not possible, or "" when it is. */
+export function armBlocker(g: GateInput): string {
+  if (g.kind === "demo") return "This is the sample account. Load your own account to arm a rule.";
+  if (g.stale) return "The snapshot is out of date. Refresh it first.";
+  const p = g.parsed;
+  if (!p) return "";
+  if (!p.leg.reducible) return `${p.leg.symbol} cannot be reduced in v1.`;
+  if (!p.risk) return "The price cap could not be read from chain.";
+  const d = deploymentStatus(g.record, g.chain);
+  if (g.record && g.chain === "error") return "Breaker’s deployment could not be read from chain.";
+  if (!d.deployed) return g.record && g.chain === undefined ? "Reading Breaker’s deployment from chain…" : "Breaker is not deployed on mainnet yet. Arming is disabled.";
+  if (p.risk.assetId !== p.leg.assetId) return "The market ID on chain does not match the Phoenix API.";
+  if (g.ruleStatus === "armed") return "A rule is already armed for this account. Disarm it first.";
+  if (!g.walletAddress) return "Connect the wallet that owns this account.";
+  if (g.walletAddress !== g.authority) return `The connected wallet (${g.walletAddress.slice(0, 4)}…${g.walletAddress.slice(-4)}) does not own this account.`;
+  return "";
+}

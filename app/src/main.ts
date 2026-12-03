@@ -7,7 +7,6 @@ import { isAddress } from "@solana/kit";
 import { permissionState, type PermissionState } from "../../packages/core/src/permission-state";
 import { defaultPriceLimitBps, highestAcceptedBps, slippageWithinCap } from "../../packages/core/src/cap";
 import { DEMO_ACCOUNT, DEMO_RULE, DEMO_SCENARIOS, DEMO_STOP_FALL, WALKTHROUGH } from "../../packages/core/src/demo";
-import { buildArmInstructions, buildRevokeInstructions } from "../../packages/core/src/instructions";
 import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
 import { crossing, evaluate, tripPoint, withRule, worstAccepted, type Scenario, type StressAccount } from "../../packages/core/src/stress";
 import { lotsFromUnits, quoteLotsToUsd, unitsFromLots } from "../../packages/core/src/units";
@@ -28,7 +27,9 @@ import {
 } from "./chain";
 import { appRpcUrl } from "./env";
 import { confirmSignature, getLatestBlockhash } from "./rpc";
-import { wireTransaction } from "./tx";
+import { buildArmTransaction, buildRevokeTransaction } from "./actions";
+import { deploymentRecord } from "./deployment-record";
+import { armBlocker as gate, deploymentStatus, lotUnits, parseDraft, type Draft, type Parsed } from "./rule-form";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
 
 // ---------------------------------------------------------------------------
@@ -49,14 +50,6 @@ interface View {
   skipped?: string[];
 }
 
-interface Draft {
-  threshold: string;
-  symbol: string;
-  max: string;
-  min: string;
-  limit: string;
-  days: number;
-}
 
 interface Chain {
   deployment?: Deployment | "error";
@@ -102,7 +95,6 @@ const money = (n: number) => (n < 0 ? "−$" : "$") + Math.round(Math.abs(n)).to
 const ratio = (n: number) => (!Number.isFinite(n) || n > 999 ? ">999×" : n.toFixed(2) + "×");
 const pct = (n: number) => (n === 0 ? "0.0%" : "−" + n.toFixed(1) + "%");
 const short = (a: string) => a.slice(0, 4) + "…" + a.slice(-4);
-const lotUnits = (l: Leg) => ({ tickSize: 0, baseLotsDecimals: l.baseLotsDecimals });
 const explorer = (sig: string) => `https://explorer.solana.com/tx/${sig}`;
 const utc = (unix: number) => new Date(unix * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";
 const fmtUnits = (units: number, decimals: number) =>
@@ -508,54 +500,9 @@ function refreshRisk(): void {
 // ---------------------------------------------------------------------------
 // Rule
 
-interface Parsed {
-  leg: Leg;
-  risk: MarketRisk | null;
-  thresholdBps: number;
-  maxLots: bigint;
-  minLots: bigint;
-  maxUnits: number;
-  minUnits: number;
-  limitBps: number;
-}
-
-function parseDraft(): { ok: Parsed | null; error: string } {
+function parseForm(): { ok: Parsed | null; error: string } {
   const l = leg(draft.symbol);
-  if (!l) return { ok: null, error: "Choose the position to reduce." };
-  const t = Number(draft.threshold);
-  if (!Number.isFinite(t) || t <= 1) return { ok: null, error: "The buffer threshold must be above 1.00×." };
-  const units = lotUnits(l);
-  let maxLots: bigint, minLots: bigint;
-  try {
-    maxLots = lotsFromUnits(draft.max, units);
-    minLots = lotsFromUnits(draft.min, units);
-  } catch {
-    return { ok: null, error: "Enter the maximum sale and minimum fill as positive numbers." };
-  }
-  const posLots = l.lots < 0n ? -l.lots : l.lots;
-  if (minLots <= 0n) return { ok: null, error: `The minimum fill must be at least one lot (${1 / 10 ** units.baseLotsDecimals} ${l.symbol}).` };
-  if (minLots > maxLots) return { ok: null, error: "Minimum fill must be at most the maximum sale." };
-  if (maxLots > posLots) return { ok: null, error: `The maximum sale is larger than the ${l.symbol} position.` };
-  const limitBps = Math.round(Number(draft.limit) * 100);
-  if (!Number.isFinite(limitBps) || limitBps < 0 || limitBps > 65_535) return { ok: null, error: "Enter the price limit in percent." };
-  const risk = riskFor(l.symbol);
-  if (risk && !slippageWithinCap(limitBps, risk.maxLeverage, risk.maintenanceFactorBps)) {
-    const h = highestAcceptedBps(risk.maxLeverage, risk.maintenanceFactorBps);
-    return { ok: null, error: `For ${l.symbol} the price limit must be below the cap: at most ${h === null ? "none" : (h / 100).toFixed(2) + "%"}.` };
-  }
-  return {
-    ok: {
-      leg: l,
-      risk,
-      thresholdBps: Math.round(t * 10_000),
-      maxLots,
-      minLots,
-      maxUnits: unitsFromLots(maxLots, units),
-      minUnits: unitsFromLots(minLots, units),
-      limitBps,
-    },
-    error: "",
-  };
+  return parseDraft(draft, l, l ? riskFor(l.symbol) : null);
 }
 
 const expiryUnix = (days: number) => Math.floor(Date.now() / 1000) + days * 86_400;
@@ -609,22 +556,16 @@ function capNote(): string {
 
 function deploymentRows(): string {
   const d = chain.deployment;
-  const status =
-    view.kind === "demo"
-      ? "Load an account to read from chain"
-      : d === undefined
-        ? "Reading from chain…"
-        : d === "error"
-          ? "Could not read from chain"
-          : d.deployed
-            ? "Deployed on mainnet"
-            : "Not deployed on mainnet";
-  const authority = d && d !== "error" && d.deployed ? (d.upgradeAuthority ? `<span class="addr">${d.upgradeAuthority}</span>` : "None (frozen)") : status;
+  const st = view.kind === "demo" && deploymentRecord ? { deployed: false, label: "Load an account to read from chain" } : deploymentStatus(deploymentRecord, d);
+  const authority = st.deployed && d && d !== "error" ? (d.upgradeAuthority ? `<span class="addr">${d.upgradeAuthority}</span>` : "None (frozen)") : st.label;
+  const commit = deploymentRecord
+    ? `<span class="addr">${esc(deploymentRecord.commit)}</span> (recorded in the repo, deployments/mainnet.json)`
+    : "None recorded";
   return (
     pair("Program ID", `<span class="addr">${BREAKER_PROGRAM_ID}</span>`) +
-    pair("On chain", status) +
+    pair("On chain", st.label) +
     pair("Upgrade authority", authority) +
-    pair("Build commit", "Not recorded on chain")
+    pair("Build commit", commit)
   );
 }
 
@@ -641,27 +582,24 @@ const STATEMENTS = (symbol: string) => [
 ];
 
 function armBlocker(p: Parsed | null): string {
-  if (view.kind === "demo") return "This is the sample account. Load your own account to arm a rule.";
-  if (snapshotStale()) return "The snapshot is out of date. Refresh it first.";
-  if (!p) return "";
-  if (!p.leg.reducible) return `${p.leg.symbol} cannot be reduced in v1.`;
-  if (!p.risk) return "The price cap could not be read from chain.";
-  const d = chain.deployment;
-  if (!d || d === "error") return "Breaker’s deployment could not be read from chain.";
-  if (!d.deployed) return "Breaker is not deployed on mainnet yet. Arming is disabled.";
-  if (p.risk.assetId !== p.leg.assetId) return "The market ID on chain does not match the Phoenix API.";
   const r = chain.rule;
-  if (r && r !== "error" && r.rule?.status === "armed") return "A rule is already armed for this account. Disarm it first.";
-  if (!wallet) return "Connect the wallet that owns this account.";
-  if (wallet.account.address !== view.authority) return `The connected wallet (${short(wallet.account.address)}) does not own this account.`;
-  return "";
+  return gate({
+    kind: view.kind,
+    stale: snapshotStale(),
+    parsed: p,
+    record: deploymentRecord,
+    chain: chain.deployment,
+    ruleStatus: r === undefined || r === "error" ? undefined : (r.rule?.status ?? null),
+    walletAddress: wallet?.account.address ?? null,
+    authority: view.authority,
+  });
 }
 
 function rule(): string {
   const reducible = view.legs.filter((l) => l.reducible);
   if (view.kind === "account" && reducible.length === 0)
     return `${heading("Configure rule")}${snapshotBar()}<section class="panel"><h2>No position to reduce</h2><p class="subtext">v1 reduces SOL, BTC and ETH positions in the cross-margin account. This account has none; its other positions still count toward the buffer on the stress test.</p></section>${footer()}`;
-  const { ok, error } = parseDraft();
+  const { ok, error } = parseForm();
   const blocker = error ? "" : armBlocker(ok);
   const field = (label: string, key: keyof Draft, unit: string, step: string, min: string) =>
     `<label>${label}${unit ? " · " + unit : ""}<input id="${key}" name="${key}" type="number" inputmode="decimal" step="${step}" min="${min}" required value="${esc(String(draft[key]))}"></label>`;
@@ -700,7 +638,7 @@ function readForm(): void {
   if (!f) return;
   const get = (k: string) => (f.elements.namedItem(k) as HTMLInputElement | HTMLSelectElement).value;
   draft = { threshold: get("threshold"), symbol: get("symbol"), max: get("max"), min: get("min"), limit: get("limit"), days: Number(get("days")) };
-  const { ok, error } = parseDraft();
+  const { ok, error } = parseForm();
   $("phrase")!.innerHTML = statement(ok);
   $("terms")!.innerHTML = terms(ok);
   $("worst")!.innerHTML = worstText(ok);
@@ -731,9 +669,11 @@ function changeSymbol(): void {
 }
 
 function reviewSignature(): void {
-  const { ok } = parseDraft();
+  const { ok } = parseForm();
   if (!ok || armBlocker(ok)) return;
   const p = ok;
+  // The expiry shown here is the one signed: computed once.
+  const expiresAt = BigInt(expiryUnix(draft.days));
   showDialog(
     `<h2 id="dialogtitle">Confirm rule</h2><p class="bodycopy">Your wallet will ask you to sign one transaction: create the Phoenix permission for a new delegate address, set it for one order until the rule expires, and arm the rule.</p>` +
       pair("Account", `<span class="addr">${esc(view.authority!)}</span>`) +
@@ -741,28 +681,29 @@ function reviewSignature(): void {
       pair("Fill range", `${fmtUnits(p.minUnits, p.leg.baseLotsDecimals)}–${fmtUnits(p.maxUnits, p.leg.baseLotsDecimals)} ${esc(p.leg.symbol)}`) +
       pair("Trigger", `Below ${ratio(p.thresholdBps / 10_000)}`) +
       pair("Price limit", `${(p.limitBps / 100).toFixed(2)}% ${p.leg.side === "long" ? "below" : "above"} mark`) +
-      pair("Expires", utc(expiryUnix(draft.days))) +
+      pair("Expires", utc(Number(expiresAt))) +
       `<ul class="statements">${STATEMENTS(p.leg.symbol).map((s) => `<li>${s}</li>`).join("")}</ul><div class="dialogrow"><button id="cancelDialog" class="lightbtn">Back</button><button id="confirmSign" class="darkbtn">Sign in ${esc(wallet!.name)}</button></div>`,
     "cancelDialog",
   );
   bind("confirmSign", "click", () => {
     ($("dialog") as HTMLDialogElement).close();
-    void armRule(p);
+    void armRule(p, expiresAt);
   });
 }
 
-async function armRule(p: Parsed): Promise<void> {
+async function armRule(p: Parsed, expiresAt: bigint): Promise<void> {
   const authority = view.authority!;
   try {
     busy = "Preparing the transaction…";
     render();
     const nonce = BigInt(Date.now());
-    const expiresAt = BigInt(expiryUnix(draft.days));
     const rule = await ruleOnChain(rpcUrl, authority);
     const createPermission = !(await permissionExists(rpcUrl, authority, rule.traderAccount, nonce));
-    const ixs = await buildArmInstructions({
-      wallet: authority,
+    const lifetime = await getLatestBlockhash(rpcUrl);
+    const tx = await buildArmTransaction({
+      authority,
       createPermission,
+      blockhash: lifetime,
       params: {
         nonce,
         assetId: p.risk!.assetId,
@@ -774,13 +715,12 @@ async function armRule(p: Parsed): Promise<void> {
         expiresAt,
       },
     });
-    const tx = wireTransaction(authority, ixs, await getLatestBlockhash(rpcUrl));
     busy = "Waiting for the wallet…";
     render();
     const signature = await signAndSend(wallet!, tx);
     busy = "Waiting for confirmation…";
     render();
-    await confirmSignature(rpcUrl, signature);
+    await confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight);
     busy = "";
     chain.events = undefined;
     navigate("activity");
@@ -876,11 +816,12 @@ async function revokeRule(): Promise<void> {
   try {
     busy = "Waiting for the wallet…";
     render();
-    const ixs = await buildRevokeInstructions({ wallet: view.authority!, nonce: r.nonce });
-    const signature = await signAndSend(wallet, wireTransaction(view.authority!, ixs, await getLatestBlockhash(rpcUrl)));
+    const lifetime = await getLatestBlockhash(rpcUrl);
+    const tx = await buildRevokeTransaction({ authority: view.authority!, nonce: r.nonce, blockhash: lifetime });
+    const signature = await signAndSend(wallet, tx);
     busy = "Waiting for confirmation…";
     render();
-    await confirmSignature(rpcUrl, signature);
+    await confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight);
     busy = "";
     chain.events = undefined;
     render();
@@ -949,7 +890,7 @@ async function connect(): Promise<void> {
   }
   const pick = async (i: number) => {
     try {
-      wallet = await connectWallet(list[i]!);
+      wallet = await connectWallet(list[i]!, view.authority);
       render();
     } catch (e) {
       const el = $("error");

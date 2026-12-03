@@ -1,4 +1,9 @@
 // Minimal Solana JSON-RPC over VITE_RPC_URL (key-less Helius secure URL).
+// A 429 is retried with backoff (packages/core/src/retry.ts); error messages
+// never contain the URL.
+
+import { waitForConfirmation, type SignatureStatus } from "../../packages/core/src/confirm";
+import { sleepMs, withRetry } from "../../packages/core/src/retry";
 
 export class RequestError extends Error {
   constructor(
@@ -9,19 +14,33 @@ export class RequestError extends Error {
   }
 }
 
+export interface Transport {
+  fetch: (input: string, init?: RequestInit) => Promise<Response>;
+  sleep: (ms: number) => Promise<void>;
+}
+
+export const defaultTransport: Transport = { fetch: (input, init) => globalThis.fetch(input, init), sleep: sleepMs };
+
+export const isRateLimited = (e: unknown) => e instanceof RequestError && e.status === 429;
+
 let nextId = 1;
 
-export async function rpcCall<T>(url: string, method: string, params: unknown[]): Promise<T> {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params }),
-  });
-  if (res.status === 429) throw new RequestError("The Solana RPC is rate limiting requests. Wait a few seconds and try again.", 429);
-  if (!res.ok) throw new RequestError(`Solana RPC ${method} failed with HTTP ${res.status}.`, res.status);
-  const body = (await res.json()) as { result?: T; error?: { message: string } };
-  if (body.error) throw new RequestError(`Solana RPC ${method}: ${body.error.message}`);
-  return body.result as T;
+export async function rpcCall<T>(url: string, method: string, params: unknown[], t: Transport = defaultTransport): Promise<T> {
+  return withRetry(
+    async () => {
+      const res = await t.fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params }),
+      });
+      if (res.status === 429) throw new RequestError("The Solana RPC is rate limiting requests. Wait a few seconds and try again.", 429);
+      if (!res.ok) throw new RequestError(`Solana RPC ${method} failed with HTTP ${res.status}.`, res.status);
+      const body = (await res.json()) as { result?: T; error?: { message: string } };
+      if (body.error) throw new RequestError(`Solana RPC ${method}: ${body.error.message}`);
+      return body.result as T;
+    },
+    { retryable: isRateLimited, sleep: t.sleep },
+  );
 }
 
 function base64ToBytes(b64: string): Uint8Array {
@@ -37,11 +56,13 @@ export interface AccountData {
   executable: boolean;
 }
 
-export async function getAccount(url: string, address: string): Promise<AccountData | null> {
-  const r = await rpcCall<{ value: null | { data: [string, string]; owner: string; executable: boolean } }>(url, "getAccountInfo", [
-    address,
-    { encoding: "base64", commitment: "confirmed" },
-  ]);
+export async function getAccount(url: string, address: string, t: Transport = defaultTransport): Promise<AccountData | null> {
+  const r = await rpcCall<{ value: null | { data: [string, string]; owner: string; executable: boolean } }>(
+    url,
+    "getAccountInfo",
+    [address, { encoding: "base64", commitment: "confirmed" }],
+    t,
+  );
   if (!r.value) return null;
   return { data: base64ToBytes(r.value.data[0]), owner: r.value.owner, executable: r.value.executable };
 }
@@ -54,8 +75,8 @@ export interface SignatureInfo {
   confirmationStatus: "processed" | "confirmed" | "finalized" | null;
 }
 
-export function getSignatures(url: string, address: string, limit: number): Promise<SignatureInfo[]> {
-  return rpcCall(url, "getSignaturesForAddress", [address, { limit, commitment: "confirmed" }]);
+export function getSignatures(url: string, address: string, limit: number, t: Transport = defaultTransport): Promise<SignatureInfo[]> {
+  return rpcCall(url, "getSignaturesForAddress", [address, { limit, commitment: "confirmed" }], t);
 }
 
 export interface TransactionInfo {
@@ -64,24 +85,26 @@ export interface TransactionInfo {
   meta: { err: unknown; logMessages: string[] | null } | null;
 }
 
-export function getTransaction(url: string, signature: string): Promise<TransactionInfo | null> {
-  return rpcCall(url, "getTransaction", [signature, { encoding: "json", commitment: "confirmed", maxSupportedTransactionVersion: 0 }]);
+export function getTransaction(url: string, signature: string, t: Transport = defaultTransport): Promise<TransactionInfo | null> {
+  return rpcCall(url, "getTransaction", [signature, { encoding: "json", commitment: "confirmed", maxSupportedTransactionVersion: 0 }], t);
 }
 
-export async function getLatestBlockhash(url: string): Promise<{ blockhash: string; lastValidBlockHeight: bigint }> {
-  const r = await rpcCall<{ value: { blockhash: string; lastValidBlockHeight: number } }>(url, "getLatestBlockhash", [{ commitment: "confirmed" }]);
+export async function getLatestBlockhash(url: string, t: Transport = defaultTransport): Promise<{ blockhash: string; lastValidBlockHeight: bigint }> {
+  const r = await rpcCall<{ value: { blockhash: string; lastValidBlockHeight: number } }>(url, "getLatestBlockhash", [{ commitment: "confirmed" }], t);
   return { blockhash: r.value.blockhash, lastValidBlockHeight: BigInt(r.value.lastValidBlockHeight) };
 }
 
-/** Waits until the signature is confirmed; throws if it failed or did not land in time. */
-export async function confirmSignature(url: string, signature: string, timeoutMs = 90_000): Promise<void> {
-  const until = Date.now() + timeoutMs;
-  while (Date.now() < until) {
-    const r = await rpcCall<{ value: ({ err: unknown; confirmationStatus: string | null } | null)[] }>(url, "getSignatureStatuses", [[signature]]);
-    const status = r.value[0];
-    if (status?.err) throw new RequestError(`The transaction failed on chain: ${JSON.stringify(status.err)}`);
-    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return;
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-  }
-  throw new RequestError("The transaction was not confirmed in time. Check it in the explorer before trying again.");
+/** Waits until the signature is confirmed; throws if it failed on chain or its blockhash expired before it landed. */
+export async function confirmSignature(url: string, signature: string, lastValidBlockHeight: bigint, t: Transport = defaultTransport): Promise<void> {
+  const outcome = await waitForConfirmation({
+    signature,
+    lastValidBlockHeight,
+    getStatus: async (sig) =>
+      (await rpcCall<{ value: (SignatureStatus | null)[] }>(url, "getSignatureStatuses", [[sig], { searchTransactionHistory: false }], t)).value[0] ?? null,
+    getBlockHeight: async () => BigInt(await rpcCall<number>(url, "getBlockHeight", [{ commitment: "confirmed" }], t)),
+    sleep: t.sleep,
+  });
+  if (outcome.status === "failed") throw new RequestError(`The transaction failed on chain: ${JSON.stringify(outcome.err)}`);
+  if (outcome.status === "expired")
+    throw new RequestError("The transaction expired before it was confirmed: its blockhash is no longer valid, so it will not land. Nothing changed; you can try again.");
 }
