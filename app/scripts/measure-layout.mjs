@@ -167,7 +167,9 @@ async function stressLayout(page, w) {
   return page.evaluate((w) => {
     const out = [];
     const parts = [["the finding", "#finding"], ["the chart", "#chart"], ["the events", "#events"], ["Buffer now", ".buffernow"], ["Scenario", ".scenariocard"], ["Positions and stops", ".stopscard"], ["the actions", ".sideactions"]];
-    const rects = parts.map(([name, sel]) => {
+    // An account whose path has no event in range has an empty, hidden list; the content check covers that case.
+    const noEvents = !document.querySelector("#events li");
+    const rects = parts.filter(([, sel]) => !(sel === "#events" && noEvents)).map(([name, sel]) => {
       const e = document.querySelector(sel);
       return [name, e && e.offsetParent !== null ? e.getBoundingClientRect() : null];
     });
@@ -176,8 +178,9 @@ async function stressLayout(page, w) {
     const below = ([an, a], [bn, b]) => (b.top >= a.bottom - 1 ? null : `${bn} is not below ${an}`);
     const chain = (list) => list.slice(1).map((x, k) => below(list[k], x)).filter(Boolean);
     if (w >= 1200) {
-      out.push(...chain(rects.slice(0, 3)), ...chain(rects.slice(3)));
-      const leftRight = Math.max(...rects.slice(0, 3).map(([, r]) => r.right));
+      const nLeft = noEvents ? 2 : 3;
+      out.push(...chain(rects.slice(0, nLeft)), ...chain(rects.slice(nLeft)));
+      const leftRight = Math.max(...rects.slice(0, nLeft).map(([, r]) => r.right));
       if (rects[3][1].left < leftRight - 1) out.push("the right column (Buffer now) is not to the right of the chart");
       if (rects[3][1].top > rects[1][1].top) out.push("the right column does not start beside the finding");
     } else out.push(...chain(rects));
@@ -274,7 +277,8 @@ async function plainChecks(page) {
     const strings = [document.querySelector("main")?.innerText ?? "", document.querySelector("header")?.innerText ?? "", ...[...document.querySelectorAll("[aria-label],[title],option")].map((e) => e.getAttribute("aria-label") ?? e.getAttribute("title") ?? e.textContent)];
     for (const str of strings) for (const m of str.matchAll(/[^\n·]{0,30}·[^\n·]{0,30}/g)) out.push(`middle dot: "${m[0].trim()}"`);
     for (const b of document.querySelectorAll("main button, header button, dialog button")) {
-      if (b.closest(".tabs")) continue;
+      // The tabs carry icons on phones; the brand button carries the Breaker mark, not an arrow.
+      if (b.closest(".tabs") || b.matches(".brand")) continue;
       if (/[→←➜]/.test(b.textContent) || b.querySelector("svg")) out.push(`arrow or icon in the button "${b.textContent.trim().slice(0, 40)}"`);
     }
     for (const e of document.querySelectorAll("main .status, main .chip, main .tag")) {
@@ -342,8 +346,8 @@ async function open(page, hash) {
 }
 
 // Text contrast against the colour directly behind it (SPEC 8: at least
-// 4.5:1, 3:1 for large text). Behind a gradient (the dark result area) the
-// lightest stop, --dark-2, is used. SVG text uses its fill.
+// 4.5:1, 3:1 for large text). SVG text uses its fill, measured against what
+// is drawn behind it: a marker's circle, the band below 1.00x, else the panel.
 async function lowContrast(page) {
   return page.evaluate(() => {
     const rgb = (s) => (s.match(/[\d.]+/g) || []).map(Number);
@@ -355,11 +359,10 @@ async function lowContrast(page) {
       const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
       return (x + 0.05) / (y + 0.05);
     };
-    const dark2 = rgb(getComputedStyle(document.documentElement).getPropertyValue("--dark-2").trim().replace(/^#(..)(..)(..)$/, (_, r, g, b) => `${parseInt(r, 16)},${parseInt(g, 16)},${parseInt(b, 16)}`));
     const behind = (el) => {
       for (let e = el; e; e = e.parentElement) {
         const cs = getComputedStyle(e);
-        if (cs.backgroundImage.includes("gradient")) return dark2;
+        if (cs.backgroundImage.includes("gradient")) return [255, 0, 255]; // flagged by plainChecks too
         const c = rgb(cs.backgroundColor);
         if (c.length >= 3 && (c.length === 3 || c[3] > 0.95)) return c.slice(0, 3);
       }
@@ -376,7 +379,8 @@ async function lowContrast(page) {
       const fg = rgb(svg ? cs.fill : cs.color).slice(0, 3);
       const size = parseFloat(cs.fontSize), bold = Number(cs.fontWeight) >= 700;
       const need = size >= 24 || (size >= 18.66 && bold) ? 3 : 4.5;
-      const k = ratio(fg, behind(svg ? e.closest("svg") : e));
+      const shape = svg && (e.closest(".marker")?.querySelector("circle") ?? (e.classList.contains("t-zone") ? e.closest("svg").querySelector(".zone") : null));
+      const k = ratio(fg, shape ? rgb(getComputedStyle(shape).fill).slice(0, 3) : behind(svg ? e.closest("svg") : e));
       if (k < need) out.push({ text: e.textContent.trim().slice(0, 40), ratio: k, need });
     }
     return out;
@@ -432,7 +436,8 @@ for (const vp of VIEWPORTS) {
       const small = await page.evaluate(() =>
         [...document.querySelectorAll("main button, main input, main select, main summary, header button")]
           .filter((e) => e.offsetParent !== null && !e.closest("dialog"))
-          .map((e) => ({ e: (e.id || e.className || e.tagName) + " " + (e.textContent || "").trim().slice(0, 30), h: e.getBoundingClientRect().height }))
+          // A checkbox inside its label: the label is the target (it toggles the box).
+          .map((e) => ({ e: (e.id || e.className || e.tagName) + " " + (e.textContent || "").trim().slice(0, 30), h: (e.matches("input[type=checkbox]") && e.closest("label") ? e.closest("label") : e).getBoundingClientRect().height }))
           .filter((x) => x.h < 44),
       );
       for (const t of small) fail(where, `touch target ${t.h.toFixed(0)}px: ${t.e}`);
@@ -461,7 +466,7 @@ for (const vp of VIEWPORTS) {
       const small = await page.evaluate(() =>
         [...document.querySelectorAll("main button, main input, main select, main summary, header button")]
           .filter((e) => e.offsetParent !== null && !e.closest("dialog"))
-          .map((e) => ({ e: (e.id || e.className || e.tagName) + " " + (e.textContent || "").trim().slice(0, 30), h: e.getBoundingClientRect().height }))
+          .map((e) => ({ e: (e.id || e.className || e.tagName) + " " + (e.textContent || "").trim().slice(0, 30), h: (e.matches("input[type=checkbox]") && e.closest("label") ? e.closest("label") : e).getBoundingClientRect().height }))
           .filter((x) => x.h < 44),
       );
       for (const s of small) fail(where, `touch target ${s.h.toFixed(0)}px: ${s.e}`);

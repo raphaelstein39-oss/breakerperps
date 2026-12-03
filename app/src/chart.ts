@@ -34,7 +34,7 @@ export interface ChartSpec {
 
 export function drawChart(el: HTMLElement | null, c: ChartSpec): void {
   if (!el) return;
-  const W = Math.max(260, Math.round(el.clientWidth || 600));
+  const W = Math.max(200, Math.round(el.clientWidth || 600));
   const H = c.tall ? (W < 520 ? 300 : Math.round(Math.min(420, Math.max(320, W * 0.36)))) : W < 520 ? 220 : 250;
   const L = 40, R = W - 8, T = c.tall ? 44 : 30, B = H - (c.xLabel ? 44 : 30);
   const x = (v: number) => L + ((R - L) * v) / c.max;

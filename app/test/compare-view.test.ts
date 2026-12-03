@@ -59,7 +59,7 @@ test("Test NVDA at its stop: NVDA −5.0%, SOL unchanged, exactly one stop level
 
 test("the NVDA stop test is its own state: its own context, heading and readings, no two-line chart", () => {
   const t = nvdaAtStop();
-  expect(t.context).toBe("NVDA −5.0% / SOL 0.0% · simulated");
+  expect(t.context).toBe("NVDA −5.0% / SOL 0.0%, simulated");
   expect(t.heading).toBe("NVDA reaches its stop level; SOL does not");
   // NVDA alone also takes the buffer below 2.20×: the rule sells 200 SOL at NVDA −3.5%.
   expect([t.without.value, t.without.text]).toEqual(["1.78×", "Below the trigger, nothing sold"]);

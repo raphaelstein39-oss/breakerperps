@@ -276,7 +276,7 @@ function footer(): string {
     view.kind === "demo"
       ? "Fixed sample, the reference scenario of SPEC.md section 10: 350 NVDA and 400 SOL long, 5,900 USDC collateral, stops at SOL −8.0% and NVDA −5.0%. The model holds positions fixed and moves effective collateral and maintenance margin linearly with price, even beyond liquidation. The rule line checks the trigger in SOL steps of 0.1 percentage points and assumes one sale at 99.8% of the mark plus the 0.035% taker fee. A stop reaching its level does not establish a fill. No network requests."
       : `Positions and stops from the Phoenix API (slot ${esc(view.apiSlot ?? "")}). Effective collateral and maintenance margin at 0% from a Hawkeye simulation over RPC at load time. Everything to the right of 0% is simulated: positions are held fixed, collateral and margin move linearly with price, the discount on positive unrealized PnL and funding are not modelled. The rule line assumes one sale where the rule executes, at mark plus the 0.035% taker fee. A stop reaching its level does not establish a fill.`;
-  return `<div class="foot"><details><summary>Model &amp; data</summary><p>${text}</p></details><span>${view.kind === "demo" ? "Sample data · simulated" : "Live snapshot · scenarios simulated"}</span></div>`;
+  return `<div class="foot"><details><summary>Model &amp; data</summary><p>${text}</p></details><span>${view.kind === "demo" ? "Sample data, simulated" : "Live snapshot, scenarios simulated"}</span></div>`;
 }
 
 function snapshotBar(): string {
@@ -287,7 +287,7 @@ function snapshotBar(): string {
   if (snapshotStale())
     return `${err}<div class="snapshot warn"><div><strong>Snapshot out of date</strong><small class="note">Loaded ${loaded} UTC. Rule arming is paused until refreshed.</small></div><button class="lightbtn" id="refresh">Refresh</button></div>`;
   const skipped = view.skipped?.length ? ` Not modelled (unknown market): ${esc(view.skipped.join(", "))}.` : "";
-  return `${err}<div class="snapshot"><div><strong>Live snapshot</strong><small class="note">Loaded ${loaded} UTC · Phoenix API slot ${esc(view.apiSlot ?? "")} · ${view.marginRead === false ? "Hawkeye margin not read" : "margin from Hawkeye"}${view.riskTier ? " · risk tier " + esc(view.riskTier) : ""}.${skipped}</small></div><button class="lightbtn" id="refresh">Refresh</button></div>`;
+  return `${err}<div class="snapshot"><div><strong>Live snapshot</strong><small class="note">Loaded ${loaded} UTC from Phoenix API slot ${esc(view.apiSlot ?? "")}. ${view.marginRead === false ? "Hawkeye margin not read" : "Margin from Hawkeye"}.${view.riskTier ? " Risk tier " + esc(view.riskTier) + "." : ""}${skipped}</small></div><button class="lightbtn" id="refresh">Refresh</button></div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -350,7 +350,7 @@ let nvdaTest = false;
 
 function stopCards(rows: StopRow[]): string {
   return rows
-    .map((r) => `<div class="stopcard"><b>${esc(r.symbol)}</b> <span>Move <b>${r.move}</b> · Stop <b>${r.stopMove}</b></span> <span class="status ${r.reached ? "hit" : ""}">${r.status}</span></div>`)
+    .map((r) => `<div class="stopcard"><b>${esc(r.symbol)}</b> <span>Move <b>${r.move}</b></span> <span>Stop <b>${r.stopMove}</b></span> <span class="status ${r.reached ? "hit" : ""}">${r.status}</span></div>`)
     .join("");
 }
 
@@ -364,12 +364,12 @@ function compare(): string {
     heading("With and without Breaker", "", "The same price path, with and without a one-time sale of 200 SOL.") +
     `<div class="steps" role="group" aria-label="Comparison step">${steps.map((s) => `<button data-step="${s.id}" aria-pressed="${s.id === compareStep}">${s.label}</button>`).join("")}</div>` +
     `<div class="cmp">` +
-    `<div class="cmp-ctx"><p class="context">${esc(test ? test.context : st.context + " · simulated")}</p><h2>${esc(test ? test.heading : st.heading)}</h2></div>` +
+    `<div class="cmp-ctx"><p class="context">${esc(test ? test.context : st.context + ", simulated")}</p><h2>${esc(test ? test.heading : st.heading)}</h2></div>` +
     `<section class="hero compare" aria-label="Account buffer with and without Breaker"><div class="heroleft"><div class="caption">Account buffer</div><div class="readings">${reading("Without Breaker", test ? test.without : st.without, "")}${reading("With Breaker", test ? test.with : st.with, "with")}</div><p class="effect">Higher is safer. Liquidation threshold 1.00×.</p></div>${test ? `<div class="plotblock"><p class="effect">This test moves NVDA alone. The chart shows the comparison path; pick a step to see it again.</p></div>` : `<div class="plotblock"><div class="legend"><span><i></i>With Breaker</span><span><i class="without"></i>Without Breaker</span></div><div id="cchart"></div></div>`}</section>` +
     `<div class="cmp-stops"><h3 class="sr">Which stop is reached?</h3><div class="stopcards">${stopCards(test ? test.stops : st.stops)}</div></div>` +
     (test ? "" : `<details class="chartbox"><summary>See how the buffer changes</summary><div class="hero chartpanel"><div class="legend"><span><i></i>With Breaker</span><span><i class="without"></i>Without Breaker</span></div><div id="cchart2"></div></div></details>`) +
     `<div class="cmp-text outcome"><p>${esc(test ? test.sentence : st.sentence)}</p>${st.calc && !test ? `<p class="calc">${esc(st.calc)}</p>` : ""}</div>` +
-    `<div class="cmp-more"><div class="actions"><button class="lightbtn" id="nvdatest" aria-pressed="${nvdaTest}">${nvdaTest ? "Back to the comparison path" : "Test NVDA at its stop"}</button><div class="btnrow"><button class="lightbtn" data-nav="stress">Back to stress test</button><button class="darkbtn" data-nav="rule">Preview a rule ${icon("arrow")}</button></div></div>` +
+    `<div class="cmp-more"><div class="actions"><button class="lightbtn" id="nvdatest" aria-pressed="${nvdaTest}">${nvdaTest ? "Back to the comparison path" : "Test NVDA at its stop"}</button><div class="btnrow"><button class="lightbtn" data-nav="stress">Back to stress test</button><button class="darkbtn" data-nav="rule">Preview a rule</button></div></div>` +
     `<details class="foot-details"><summary>Simulation assumptions</summary><p class="note">Fixed sample (SPEC.md section 10): 350 NVDA at $150.84 and 400 SOL at $72.07 long, 5,900 USDC collateral, maintenance rates 2.5% and 2%. Both markets fall, NVDA by 5/7 of SOL's move. The trigger is checked in SOL steps of 0.1 percentage points; the one sale fills at 99.8% of the mark plus the 0.035% taker fee. Positions are otherwise held fixed. Stop levels are shown as reached or not; the model does not simulate stop fills. No network requests.</p></details></div>` +
     `</div>`
   );
@@ -394,7 +394,7 @@ function refreshCompare(): void {
     vline: st.sol >= series.saleAt ? { s: series.saleAt, label: "Sold 200 of 400 SOL" } : undefined,
     dots: st.sol > 0 ? [{ ...series.without.at(-1)!, cls: "without" }, { ...series.withRule.at(-1)!, cls: "with" }] : [{ s: 0, b: series.withRule[0]!.b, cls: "" }],
     xTick: (v) => moveLabel(v),
-    xLabel: "SOL price move · NVDA moves 5/7 as far",
+    xLabel: "SOL price move; NVDA moves 5/7 as far",
     aria: `Buffer with and without Breaker up to ${st.context}: without ${st.without.value}, with ${st.with.value}`,
   };
   drawChart($("cchart"), spec);
@@ -627,17 +627,17 @@ function demoActivity(): string {
   const f = sc.factors[sc.primary] ?? 1;
   let main = "";
   if (!st)
-    main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">Arm the demo rule on the Rule page to try an execution here. Nothing is signed or sent.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Configure rule ${icon("arrow")}</button></div></section>`;
+    main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">Arm the demo rule on the Rule page to try an execution here. Nothing is signed or sent.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Configure rule</button></div></section>`;
   else if (st.receipt) {
     const r = st.receipt;
-    main = `<section class="panel receipt"><div class="caption">Execution receipt · ${esc(r.label)}</div><h2 style="margin-top:8px">One sale at ${esc(r.move)}</h2><div class="receiptvals"><div><small>Before · ${esc(r.recorded.toLowerCase())}</small><b>${r.before}</b></div><div><small>Buffer immediately after execution</small><b>${r.after}</b></div></div>${r.rows.map(([k, v]) => pair(esc(k), esc(v))).join("")}${pair("Transaction", "None: a local example is not sent")}</section>`;
+    main = `<section class="panel receipt"><div class="caption">Execution receipt, ${esc(r.label)}</div><h2 style="margin-top:8px">One sale at ${esc(r.move)}</h2><div class="receiptvals"><div><small>Before, ${esc(r.recorded.toLowerCase())}</small><b>${r.before}</b></div><div><small>Buffer immediately after execution</small><b>${r.after}</b></div></div>${r.rows.map(([k, v]) => pair(esc(k), esc(v))).join("")}${pair("Transaction", "None: a local example is not sent")}</section>`;
   } else if (st.phase === "armed")
-    main = `<section class="panel"><div class="phead">${icon("check")}<h2>Demo rule armed</h2></div><p class="bodycopy">Simulate the price path of the stress test’s scenario “${esc(sc.label)}” up to ${esc(sc.primary)} ${moveLabel(f * shock)}. The rule acts where the buffer first falls below its trigger, checked in steps of 0.1 percentage points.</p><div class="actionlist btnrow"><button class="darkbtn" id="demofill">Simulate fill ${icon("arrow")}</button><button class="lightbtn" id="demothin">Try thin liquidity</button></div><p class="note">Change the scenario or the point on the Stress test page.</p></section>`;
-  else main = `<section class="panel"><div class="phead">${icon("doc")}<h2>Demo rule disarmed</h2></div><p class="bodycopy">The local example ends here. Arm it again on the Rule page.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Configure rule ${icon("arrow")}</button></div></section>`;
+    main = `<section class="panel"><div class="phead">${icon("check")}<h2>Demo rule armed</h2></div><p class="bodycopy">Simulate the price path of the stress test’s scenario “${esc(sc.label)}” up to ${esc(sc.primary)} ${moveLabel(f * shock)}. The rule acts where the buffer first falls below its trigger, checked in steps of 0.1 percentage points.</p><div class="actionlist btnrow"><button class="darkbtn" id="demofill">Simulate fill</button><button class="lightbtn" id="demothin">Try thin liquidity</button></div><p class="note">Change the scenario or the point on the Stress test page.</p></section>`;
+  else main = `<section class="panel"><div class="phead">${icon("doc")}<h2>Demo rule disarmed</h2></div><p class="bodycopy">The local example ends here. Arm it again on the Rule page.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Configure rule</button></div></section>`;
   const log = (st?.events ?? []).length
     ? st!.events.map((e) => `<div class="event"><i></i><div><b>${esc(e.title)}</b><small class="tag">${esc(e.tag)}</small><small>${esc(e.detail)}</small></div></div>`).join("")
     : '<p class="bodycopy">No events yet.</p>';
-  return `${heading("Rule activity", "", "A local example with the sample account. Nothing here is on chain.")}${statusLines(lines)}<div class="split"><div>${main}<p class="bodycopy">Load your own account to see its rule, its Phoenix permission and confirmed receipts from chain.</p><div class="actionlist"><button class="lightbtn" id="openaccount">Open account ${icon("arrow")}</button></div></div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}</section></div>${footer()}`;
+  return `${heading("Rule activity", "", "A local example with the sample account. Nothing here is on chain.")}${statusLines(lines)}<div class="split"><div>${main}<p class="bodycopy">Load your own account to see its rule, its Phoenix permission and confirmed receipts from chain.</p><div class="actionlist"><button class="lightbtn" id="openaccount">Open account</button></div></div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}</section></div>${footer()}`;
 }
 
 function activityPage(): string {
@@ -835,7 +835,7 @@ function navigate(p: Page): void {
 function envLabel(): string {
   if (showsLoading(loadingFor, view)) return "Loading account";
   if (wallet) return `Wallet ${short(wallet.account.address)}`;
-  return view.kind === "demo" ? "Sample account · simulated" : "Mainnet · read-only";
+  return view.kind === "demo" ? "Sample account, simulated" : "Mainnet, read-only";
 }
 
 function render(): void {

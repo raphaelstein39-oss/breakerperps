@@ -61,17 +61,17 @@ test("a trip of an earlier arming is not shown as the current rule's receipt", (
   ]);
 });
 
-test("failed transactions (SPEC 8.3, draft 12): a refused execution reads 'Execution refused · nothing changed', others 'Failed transaction', five most recent at most", () => {
+test("failed transactions (SPEC 8.3, draft 12): a refused execution reads 'Execution refused. Nothing changed.', others 'Failed transaction', five most recent at most", () => {
   const failed = [1, 2, 3, 4, 5, 6].map((i) => trip(`f${i}`, 8n, true));
   const events = [arm("armBad", 9n, true), ...failed, arm("arm8", 8n)];
   const rows = logEntries(events, rule(8n));
   const failedRows = rows.filter((r) => r.event.failed);
   expect(failedRows.map((r) => [r.event.signature, r.label])).toEqual([
     ["armBad", "Failed transaction"],
-    ["f1", "Execution refused · nothing changed"],
-    ["f2", "Execution refused · nothing changed"],
-    ["f3", "Execution refused · nothing changed"],
-    ["f4", "Execution refused · nothing changed"],
+    ["f1", "Execution refused. Nothing changed."],
+    ["f2", "Execution refused. Nothing changed."],
+    ["f3", "Execution refused. Nothing changed."],
+    ["f4", "Execution refused. Nothing changed."],
   ]);
   expect(rows.at(-1)!.event.signature).toBe("arm8");
 });

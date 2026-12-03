@@ -89,24 +89,24 @@ function eventDetail(e: BoundEvent, marketOf: (assetId: number) => MarketRef, m:
   return e.failed ? "" : UNREADABLE_LOG;
 }
 
-const link = (e: BoundEvent) => `<a class="txlink" href="${explorer(e.signature)}" target="_blank" rel="noopener">${short(e.signature)}</a>${e.blockTime ? " · " + utc(e.blockTime) : ""}`;
+const link = (e: BoundEvent) => `<a class="txlink" href="${explorer(e.signature)}" target="_blank" rel="noopener">${short(e.signature)}</a>${e.blockTime ? ` <span class="txtime">${utc(e.blockTime)}</span>` : ""}`;
 
 function eventRow(row: LogRow, marketOf: (assetId: number) => MarketRef, m: MarketRef): string {
   const e = row.event;
-  const earlier = row.earlier ? `<small class="tag">Earlier arming${e.arming !== null ? ` · nonce ${e.arming}` : ""}</small>` : "";
+  const earlier = row.earlier ? `<small class="tag">Earlier arming${e.arming !== null ? ` (nonce ${e.arming})` : ""}</small>` : "";
   return `<div class="event${e.failed ? " failed" : ""}"><i></i><div><b>${esc(eventTitle(row))}</b>${earlier}<small>${esc(eventDetail(e, marketOf, m))}</small><small class="mono">${link(e)}</small></div></div>`;
 }
 
 function receipt(e: BoundEvent, m: MarketRef, rule: RuleAccount | null): string {
   const l = e.log;
   if (l.kind !== "trip")
-    return `<section class="panel receipt"><div class="caption muted">Execution receipt · Rule used</div><h2 style="margin-top:8px">Executed once</h2><p class="bodycopy">${esc(UNREADABLE_LOG)} The rule's state comes from the rule account.</p>${pair("Transaction", link(e))}</section>`;
+    return `<section class="panel receipt"><div class="caption muted">Execution receipt, rule used</div><h2 style="margin-top:8px">Executed once</h2><p class="bodycopy">${esc(UNREADABLE_LOG)} The rule's state comes from the rule account.</p>${pair("Transaction", link(e))}</section>`;
   const usd = (q: bigint) => quoteLotsToUsd(q);
   const before = { ec: usd(l.before.ecQuoteLots), mm: usd(l.before.mmQuoteLots) };
   const after = { ec: usd(l.after.ecQuoteLots), mm: usd(l.after.mmQuoteLots) };
   const fill = abs(l.before.baseLots) - abs(l.after.baseLots);
   const verb = l.before.baseLots < 0n ? "Bought back" : "Sold";
-  return `<section class="panel receipt"><div class="caption muted">Execution receipt · Rule used</div><h2 style="margin-top:8px">${verb} ${esc(qty(fill, m))}${m.decimals === null ? ` ${esc(m.symbol)}` : ""}</h2><div class="receiptvals"><div><small>Before · recorded at execution</small><b>${ratio(before.ec / before.mm)}</b></div><div><small>Buffer immediately after execution</small><b>${ratio(after.ec / after.mm)}</b></div></div>${pair("Actual fill / signed range", `${esc(qty(fill, m))} / ${rule ? esc(range(rule.minBaseLots, rule.maxBaseLots, m)) : "—"}`)}${pair("Position", esc(`${position(l.before.baseLots, m)} → ${position(l.after.baseLots, m)}`))}${pair("Effective collateral (recorded)", `${money(before.ec)} → ${money(after.ec)}`)}${pair("Maintenance margin (recorded)", `${money(before.mm)} → ${money(after.mm)}`)}${pair("Dollar buffer (recorded)", `${money(before.ec - before.mm)} → ${money(after.ec - after.mm)}`)}${pair("Transaction", link(e))}</section>`;
+  return `<section class="panel receipt"><div class="caption muted">Execution receipt, rule used</div><h2 style="margin-top:8px">${verb} ${esc(qty(fill, m))}${m.decimals === null ? ` ${esc(m.symbol)}` : ""}</h2><div class="receiptvals"><div><small>Before, recorded at execution</small><b>${ratio(before.ec / before.mm)}</b></div><div><small>Buffer immediately after execution</small><b>${ratio(after.ec / after.mm)}</b></div></div>${pair("Actual fill / signed range", `${esc(qty(fill, m))} / ${rule ? esc(range(rule.minBaseLots, rule.maxBaseLots, m)) : "—"}`)}${pair("Position", esc(`${position(l.before.baseLots, m)} → ${position(l.after.baseLots, m)}`))}${pair("Effective collateral (recorded)", `${money(before.ec)} → ${money(after.ec)}`)}${pair("Maintenance margin (recorded)", `${money(before.mm)} → ${money(after.mm)}`)}${pair("Dollar buffer (recorded)", `${money(before.ec - before.mm)} → ${money(after.ec - after.mm)}`)}${pair("Transaction", link(e))}</section>`;
 }
 
 export interface LiveInput {
@@ -151,13 +151,13 @@ export function liveActivityHtml(i: LiveInput): string {
     const head = i.state === "armed" ? "Rule armed" : i.state === "expired" ? "Rule expired" : ruleLine("tripped");
     const expiredNote =
       i.state === "expired"
-        ? `<p class="bodycopy">This rule is past its expiry: it can no longer execute, and arming a new rule replaces it.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Arm a new rule ${icon("arrow")}</button></div>`
+        ? `<p class="bodycopy">This rule is past its expiry: it can no longer execute, and arming a new rule replaces it.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Arm a new rule</button></div>`
         : "";
     const [k, v] = priceLimit(rr.side, rr.maxSlippageBps);
     const max = rr.side === "long" ? "sell" : "buy back";
     main = `<section class="summary"><div class="state">${esc(head)}</div><p class="phrase">If the buffer falls below <b>${ratio(rr.thresholdBps / 10_000)}</b>, ${max} up to <b>${esc(qty(rr.maxBaseLots, m))}${m.decimals === null ? ` ${esc(m.symbol)}` : ""}</b>. Once.</p>${pair("Account buffer now", nowText)}${pair("Minimum fill", esc(qty(rr.minBaseLots, m)))}${pair(esc(k), esc(v))}${pair("Expires", utc(Number(rr.expiresAt)))}${expiredNote}</section>`;
   } else
-    main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">There is no Breaker rule for this account on chain.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Configure rule ${icon("arrow")}</button></div></section>`;
+    main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">There is no Breaker rule for this account on chain.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Configure rule</button></div></section>`;
   const walletGate = i.owner === "none" ? `<button class="lightbtn" id="connect">Connect wallet</button>` : i.owner === "other" ? `<span class="reason">The connected wallet does not own this account.</span>` : "";
   const revokeBlock = rr
     ? i.owner === "owner"
@@ -168,10 +168,10 @@ export function liveActivityHtml(i: LiveInput): string {
         ? `<button class="lightbtn" id="revokeleft" ${i.busy ? "disabled" : ""}>Revoke permission</button>`
         : walletGate
       : "";
-  const permText = !rr && i.leftover != null ? `Granted · rule disarmed (arming nonce ${i.leftover})` : permissionLine(i.permission);
+  const permText = !rr && i.leftover != null ? `Granted, rule disarmed (arming nonce ${i.leftover})` : permissionLine(i.permission);
   const last = lastExecution(i.events, rr);
   const lastExec = last
-    ? `<a class="txlink" href="${explorer(last.event.signature)}" target="_blank" rel="noopener">${last.event.blockTime ? utc(last.event.blockTime) : short(last.event.signature)}</a>${last.earlier ? " · earlier arming" : ""}`
+    ? `<a class="txlink" href="${explorer(last.event.signature)}" target="_blank" rel="noopener">${last.event.blockTime ? utc(last.event.blockTime) : short(last.event.signature)}</a>${last.earlier ? " (earlier arming)" : ""}`
     : i.eventsStatus === "loading"
       ? "Reading…"
       : "None";

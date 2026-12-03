@@ -32,39 +32,51 @@ const contrast = (a: string, b: string) => {
   return (x! + 0.05) / (y! + 0.05);
 };
 
-test("the handoff's colours are tokens in styles.css", () => {
-  expect(Object.fromEntries(["workspace", "surface", "nav", "text", "text-2", "line", "primary", "on-primary", "dark-0", "dark-1", "dark-2", "with", "trigger", "liq", "without", "critical", "critical-bg"].map((k) => [k, tok(k)]))).toEqual({
-    workspace: "#F0F2E9",
-    surface: "#F9FAF5",
-    nav: "#EDF0E6",
-    text: "#17231B",
-    "text-2": "#4B5C4C",
-    line: "#C7CFC0",
-    primary: "#223225",
-    "on-primary": "#F0F3E7",
-    "dark-0": "#17291E",
-    "dark-1": "#2C4433",
-    "dark-2": "#415D44",
-    with: "#DDF3AE",
-    trigger: "#EFCFAF",
-    liq: "#FFB6A1",
-    without: "#F3B29B",
-    "critical": "#863D25",
-    "critical-bg": "#F7E8D8",
+test("the design/wide colours are tokens in styles.css (REPORT-H5 H21)", () => {
+  // design/wide/README.md wins over the handoff where they differ. Kept from the handoff: nav (phone tab bar),
+  // without (the comparison's dashed line). The input border stays #7D8A7A: the README's #B9C1B3 gives
+  // about 1.75:1 on the card surface, below SPEC 8's 3:1 (checked below).
+  expect(Object.fromEntries(["workspace", "surface", "line", "text", "text-2", "header", "logo", "dark-0", "dark-line", "on-dark", "on-dark-2", "with", "trigger", "trigger-light", "liq", "liq-text", "critical", "primary", "on-primary", "input-line"].map((k) => [k, tok(k)]))).toEqual({
+    workspace: "#EEF0E9",
+    surface: "#F8F9F5",
+    line: "#D5DACF",
+    text: "#18241C",
+    "text-2": "#55625A",
+    header: "#17271D",
+    logo: "#8FD3A8",
+    "dark-0": "#17271D",
+    "dark-line": "#2C4033",
+    "on-dark": "#EEF2EA",
+    "on-dark-2": "#B4C2B6",
+    with: "#8FD3A8",
+    trigger: "#E7C67A",
+    "trigger-light": "#7A5200",
+    liq: "#F2A58E",
+    "liq-text": "#F2A58E",
+    critical: "#A8341C",
+    primary: "#17271D",
+    "on-primary": "#EEF2EA",
+    "input-line": "#7D8A7A",
   });
+  expect(contrast("#B9C1B3", tok("surface"))).toBeLessThan(3);
 });
 
-test("text on the dark area: at least 4.5:1 against its lightest stop (#415D44)", () => {
-  // Measured 3 December: the handoff's salmon tones fail as text there, so text uses its own tints.
-  expect(contrast(tok("liq"), tok("dark-2"))).toBeLessThan(4.5);
-  expect(contrast(tok("without"), tok("dark-2"))).toBeLessThan(4.5);
-  for (const t of ["on-dark", "on-dark-2", "with", "trigger", "liq-text", "without-text"]) expect([t, contrast(tok(t), tok("dark-2")) >= 4.5]).toEqual([t, true]);
+test("the dark areas are one flat colour: no gradient or hatching anywhere in styles.css", () => {
+  expect(css).not.toMatch(/gradient\(/);
+  expect(tokens.has("dark-1")).toBe(false);
+  expect(tokens.has("dark-2")).toBe(false);
+});
+
+test("text on the dark area at least 4.5:1, also on the band below 1.00x behind its label", () => {
+  for (const bg of ["dark-0", "zone"]) for (const t of ["on-dark", "on-dark-2", "with", "trigger", "liq-text", "without-text"]) expect([t, bg, contrast(tok(t), tok(bg)) >= 4.5]).toEqual([t, bg, true]);
   // Lines and markers are graphics: 3:1.
-  for (const t of ["liq", "without", "trigger", "with"]) expect([t, contrast(tok(t), tok("dark-2")) >= 3]).toEqual([t, true]);
+  for (const t of ["liq", "without", "trigger", "with"]) expect([t, contrast(tok(t), tok("dark-0")) >= 3]).toEqual([t, true]);
+  // The Breaker mark on the header bar.
+  expect(contrast(tok("logo"), tok("header"))).toBeGreaterThanOrEqual(4.5);
 });
 
 test("text on light surfaces at least 4.5:1", () => {
-  for (const bg of ["workspace", "surface", "nav"]) for (const fg of ["text", "text-2"]) expect([fg, bg, contrast(tok(fg), tok(bg)) >= 4.5]).toEqual([fg, bg, true]);
+  for (const bg of ["workspace", "surface", "nav"]) for (const fg of ["text", "text-2", "trigger-light", "critical"]) expect([fg, bg, contrast(tok(fg), tok(bg)) >= 4.5]).toEqual([fg, bg, true]);
   expect(contrast(tok("critical"), tok("critical-bg"))).toBeGreaterThanOrEqual(4.5);
   expect(contrast(tok("on-primary"), tok("primary"))).toBeGreaterThanOrEqual(4.5);
 });
@@ -95,7 +107,11 @@ test("no orange: the old theme's colours are gone and no token is a saturated or
     expect([h, css.toLowerCase().includes(h)]).toEqual([h, false]);
     for (const src of sources) expect([h, src.toLowerCase().includes(h)]).toEqual([h, false]);
   }
+  // One named exception: design/wide/README.md (3 December) sets the trigger on dark to #E7C67A, a
+  // light amber (hue 42) that this check counts as orange. The README is the later source (REPORT-H5).
+  const allowed = new Map([["trigger", "#E7C67A"]]);
   for (const [name, hex] of tokens) {
+    if (allowed.get(name) === hex) continue;
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
     const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
     const s = max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1));

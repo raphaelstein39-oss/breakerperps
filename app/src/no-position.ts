@@ -12,5 +12,5 @@ export function noPositionHtml(page: "stress" | "rule", skipped: string[] = []):
   const why = skipped.length
     ? `This account has no open position in a market Breaker can model (not modelled: ${esc(skipped.join(", "))}), so there is ${what}.`
     : `This account has no open position in its cross-margin subaccount, so there is ${what}.`;
-  return `<section class="panel"><div class="phead">${icon("doc")}<h2>${head}</h2></div><p class="bodycopy">${why} Its rule, permission and receipts are on the Activity page.</p><div class="actionlist"><button class="darkbtn" data-nav="activity">Rule activity ${icon("arrow")}</button></div></section>`;
+  return `<section class="panel"><div class="phead">${icon("doc")}<h2>${head}</h2></div><p class="bodycopy">${why} Its rule, permission and receipts are on the Activity page.</p><div class="actionlist"><button class="darkbtn" data-nav="activity">Rule activity</button></div></section>`;
 }

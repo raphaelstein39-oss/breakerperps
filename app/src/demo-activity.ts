@@ -27,7 +27,7 @@ export function ruleLine(state: "armed" | "tripped" | "expired" | "none"): strin
 /** SPEC 8.3: granted (1 order), used up, revoked or expired. */
 export function permissionLine(s: PermissionState | undefined): string {
   if (s === undefined) return "Reading…";
-  return { granted: "Granted · 1 order", "used-up": "Used up", revoked: "Revoked", expired: "Expired", none: "None" }[s];
+  return { granted: "Granted (1 order)", "used-up": "Used up", revoked: "Revoked", expired: "Expired", none: "None" }[s];
 }
 
 /** The values a demo arming holds: the same the confirm step showed. */
@@ -115,7 +115,7 @@ export function localExecution(armed: DemoArmed, scenario: Scenario, at: number,
   if (!pos) return { kind: "declined", reason: `No ${armed.symbol} position in the sample account.` };
   const total = Math.abs(pos.units);
   const available = thin ? armed.minUnits - 1 : total;
-  if (available < armed.minUnits) return { kind: "declined", reason: `Available ${available} ${armed.symbol} · minimum ${armed.minUnits} ${armed.symbol}.` };
+  if (available < armed.minUnits) return { kind: "declined", reason: `Available ${available} ${armed.symbol}, minimum ${armed.minUnits} ${armed.symbol}.` };
   const rule = { symbol: armed.symbol, maxUnits: Math.min(armed.maxUnits, available), threshold: armed.threshold };
   const r = withRule(DEMO_ACCOUNT, scenario, at, rule, at, DEMO_RULE_OPTIONS)!;
   const mark = r.tripPrice;
@@ -134,7 +134,7 @@ export function demoAttempt(state: DemoState, scenario: Scenario, upTo: number, 
   const f = scenario.factors[scenario.primary] ?? 1;
   const where = (s: number) => `${scenario.primary} ${moveLabel(f * s)}`;
   const trip = tripPoint(DEMO_ACCOUNT, scenario, { symbol: a.symbol, maxUnits: a.maxUnits, threshold: a.threshold }, DEMO_RULE_OPTIONS.step);
-  const declined = (reason: string): DemoState => ({ ...state, events: [...state.events, event("Execution refused · nothing changed", `${reason} Rule stays armed.`)] });
+  const declined = (reason: string): DemoState => ({ ...state, events: [...state.events, event("Execution refused. Nothing changed.", `${reason} Rule stays armed.`)] });
   if (trip === null || trip > upTo + 1e-9)
     return declined(`Up to ${where(upTo)} the buffer stays above ${ratio(a.threshold)} (${ratio(evaluate(DEMO_ACCOUNT, scenario, upTo).buffer)} there).`);
   const x = localExecution(a, scenario, trip, thin);
@@ -152,7 +152,7 @@ export function demoAttempt(state: DemoState, scenario: Scenario, upTo: number, 
       ["Position left", `${x.left} ${a.symbol} ${a.side}`],
     ],
     recorded: "Recorded at execution",
-    label: `${LOCAL} · simulated, nothing on chain`,
+    label: `${LOCAL}, simulated, nothing on chain`,
   };
   return {
     ...state,

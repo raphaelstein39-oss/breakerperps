@@ -129,11 +129,11 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
   // Text, not type="number": a number field shows the browser's own decimal separator (review H11).
   const num = (key: Field & keyof Draft) =>
     `<input id="${key}" name="${key}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" required value="${esc(String(draft[key]))}" aria-describedby="${described(key)}">`;
-  const limitText = l?.side === "short" ? "Price limit · % above the mark" : "Price limit · % below the mark";
+  const limitText = l?.side === "short" ? "Price limit (% above the mark)" : "Price limit (% below the mark)";
   const demo = kind === "demo";
   const action = demo
-    ? `<button class="darkbtn" id="arm" ${error ? "disabled" : ""}>Arm demo rule ${icon("arrow")}</button>`
-    : `<button class="darkbtn" id="arm" ${blocker || error || i.busy ? "disabled" : ""}>Review rule ${icon("arrow")}</button>`;
+    ? `<button class="darkbtn" id="arm" ${error ? "disabled" : ""}>Arm demo rule</button>`
+    : `<button class="darkbtn" id="arm" ${blocker || error || i.busy ? "disabled" : ""}>Review rule</button>`;
   const hint = ruleHint(kind);
   return (
     i.heading("Configure rule", "", demo ? "A preview with the sample account. Load your own account to arm a rule on chain." : "") +
@@ -141,17 +141,17 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
     // Review H12: limits with the signed values below; beside them the consequence and the worst
     // case; then permission and deployment side by side; last the reason and the button.
     `<div class="rulegrid"><div class="rulecol"><section class="panel"><div class="phead">${icon("sliders")}<h2>Execution limits</h2></div><form id="ruleform" novalidate><div class="fields">` +
-    label("threshold", "Trigger · buffer below × maintenance", num("threshold")) +
+    label("threshold", "Trigger (buffer below, × maintenance)", num("threshold")) +
     label(
       "symbol",
       "Position to reduce",
       `<select name="symbol" id="symbol" aria-describedby="${described("symbol")}">${i.legs
-        .map((x) => `<option value="${esc(x.symbol)}" ${x.symbol === draft.symbol ? "selected" : ""} ${x.reducible ? "" : "disabled"}>${esc(x.symbol)} ${x.side}${x.reducible ? "" : " · not crypto, not reducible in v1"}</option>`)
+        .map((x) => `<option value="${esc(x.symbol)}" ${x.symbol === draft.symbol ? "selected" : ""} ${x.reducible ? "" : "disabled"}>${esc(x.symbol)} ${x.side}${x.reducible ? "" : " (not crypto, not reducible in v1)"}</option>`)
         .join("")}</select>`,
     ) +
     wide("symbol", `<div class="choices" id="choices">${choicesHtml(i.legs, draft.threshold, i.account, i.opening, i.opts)}</div>`) +
-    label("max", `Maximum sale${symbolUnit ? " · " + symbolUnit : ""}`, num("max")) +
-    label("min", `Minimum fill${symbolUnit ? " · " + symbolUnit : ""}`, num("min")) +
+    label("max", `Maximum sale${symbolUnit ? ` (${symbolUnit})` : ""}`, num("max")) +
+    label("min", `Minimum fill${symbolUnit ? ` (${symbolUnit})` : ""}`, num("min")) +
     label("limit", limitText, num("limit")) +
     wide("limit") +
     label("days", "Expires after", `<select name="days" id="days">${[1, 3, 7].map((n) => `<option value="${n}" ${n === draft.days ? "selected" : ""}>${n}${n === 1 ? " day" : " days"}</option>`).join("")}</select>`) +

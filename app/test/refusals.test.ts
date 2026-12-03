@@ -67,7 +67,7 @@ const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "
 
 test("H19: the activity page shows the app's sentence for a known code, not the log text", () => {
   const t = text(liveActivityHtml(input([refused(7042, "account is not below the threshold")])));
-  expect(t).toContain("Execution refused · nothing changed");
+  expect(t).toContain("Execution refused. Nothing changed.");
   expect(t).toContain(refusalText(7042, ""));
   expect(t).not.toContain("account is not below the threshold");
   const shrank = text(liveActivityHtml(input([refused(7046, "position shrank less than the minimum")])));

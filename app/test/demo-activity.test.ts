@@ -24,7 +24,7 @@ const armed = (over: Partial<typeof draft> = {}): DemoArmed => demoArm(parseDraf
 
 test("rule state and permission state are two separate lines, with the four permission states", () => {
   expect(["armed", "tripped", "expired", "none"].map((s) => ruleLine(s as never))).toEqual(["Armed", "Executed once", "Expired", "None"]);
-  expect(["granted", "used-up", "revoked", "expired", "none"].map((s) => permissionLine(s as never))).toEqual(["Granted · 1 order", "Used up", "Revoked", "Expired", "None"]);
+  expect(["granted", "used-up", "revoked", "expired", "none"].map((s) => permissionLine(s as never))).toEqual(["Granted (1 order)", "Used up", "Revoked", "Expired", "None"]);
   expect(permissionLine(undefined)).toBe("Reading…");
 });
 
@@ -35,7 +35,7 @@ test("before Arm demo rule nothing is armed; after it the rule is armed and the 
   ]);
   const st = demoArmedState(armed());
   expect(st.phase).toBe("armed");
-  expect(demoStatusLines(st).map((l) => l.value)).toEqual(["Armed", "Granted · 1 order"]);
+  expect(demoStatusLines(st).map((l) => l.value)).toEqual(["Armed", "Granted (1 order)"]);
   expect(st.events).toEqual([{ title: "Rule armed", detail: "SOL long, below 2.20×, 160–200 SOL, minimum sale price 98.5% of the mark, until 2027-01-22 08:00 UTC.", tag: "Local example" }]);
 });
 
@@ -54,7 +54,7 @@ test("Simulate fill executes where the rule trips: the comparison's sale, SOL �
     ["Position left", "200 SOL long"],
   ]);
   expect(r.recorded).toBe("Recorded at execution");
-  expect(r.label).toBe("Local example · simulated, nothing on chain");
+  expect(r.label).toBe("Local example, simulated, nothing on chain");
   expect(demoStatusLines(st).map((l) => l.value)).toEqual(["Executed once", "Used up"]);
   expect(st.events.at(-1)).toEqual({ title: "Position reduced", detail: "At SOL −2.8%: 200 SOL sold at $69.91, buffer 2.18× → 2.54×, recorded at execution.", tag: "Local example" });
 });
@@ -63,10 +63,10 @@ test("declined attempts leave the rule armed: above the trigger, too little avai
   const st = demoArmedState(armed());
   const early = demoAttempt(st, paired, 2.0, false);
   expect(early.phase).toBe("armed");
-  expect(early.events.at(-1)).toEqual({ title: "Execution refused · nothing changed", detail: "Up to SOL −2.0% the buffer stays above 2.20× (2.45× there). Rule stays armed.", tag: "Local example" });
+  expect(early.events.at(-1)).toEqual({ title: "Execution refused. Nothing changed.", detail: "Up to SOL −2.0% the buffer stays above 2.20× (2.45× there). Rule stays armed.", tag: "Local example" });
   const thin = demoAttempt(st, paired, 4.2, true);
   expect(thin.phase).toBe("armed");
-  expect(thin.events.at(-1)!.detail).toBe("Available 159 SOL · minimum 160 SOL. Rule stays armed.");
+  expect(thin.events.at(-1)!.detail).toBe("Available 159 SOL, minimum 160 SOL. Rule stays armed.");
   const tight = demoAttempt(demoArmedState(armed({ limit: "0.10" })), paired, 4.2, false);
   expect(tight.phase).toBe("armed");
   expect(tight.events.at(-1)!.detail).toBe("The fill price $69.91 is below the signed minimum sale price $69.98. Rule stays armed.");

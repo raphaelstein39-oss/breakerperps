@@ -126,7 +126,7 @@ export function nvdaAtStop(): { stops: StopRow[]; buffer: number; sentence: stri
     stops: stopRows(demoLegs(), sc, s, false),
     buffer: without,
     sentence: `NVDA reaches its stop level at ${moveLabel(s)}; SOL's stop is not reached. A reached level is not a fill: the model does not simulate stop fills.`,
-    context: `NVDA ${moveLabel(s)} / SOL 0.0% · simulated`,
+    context: `NVDA ${moveLabel(s)} / SOL 0.0%, simulated`,
     heading: "NVDA reaches its stop level; SOL does not",
     without: { value: ratio(without), text: below(without), buffer: without },
     with: w

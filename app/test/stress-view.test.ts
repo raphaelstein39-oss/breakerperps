@@ -50,9 +50,9 @@ test("moves are signed: a rise shows plus, a fall minus", () => {
 });
 
 test("the trigger chip follows the phase and the buffer", () => {
-  expect(triggerChip(1.69, 2.2, "proposed")).toEqual({ text: "Below proposed trigger · 2.20×", tone: "trigger" });
-  expect(triggerChip(2.5, 2.2, "armed")).toEqual({ text: "Above armed trigger · 2.20×", tone: "with" });
-  expect(triggerChip(0.95, 2.2, "proposed")).toEqual({ text: "Liquidation threshold crossed · 1.00×", tone: "liq" });
+  expect(triggerChip(1.69, 2.2, "proposed")).toEqual({ text: "Below the proposed trigger of 2.20×", tone: "trigger" });
+  expect(triggerChip(2.5, 2.2, "armed")).toEqual({ text: "Above the armed trigger of 2.20×", tone: "with" });
+  expect(triggerChip(0.95, 2.2, "proposed")).toEqual({ text: "Liquidation level crossed at 1.00×", tone: "liq" });
 });
 
 test("the slider maximum belongs to the selected scenario; switching clamps the move", () => {

@@ -128,7 +128,7 @@ test("H3: after its execution the rule is 'Executed once' everywhere; refused at
   const html = liveActivityHtml(input({ rule: r, state: "tripped", permission: "used-up", events: [event("T1", "trip", tripLog), refused, event("A1", "arm", armLog(r))] }));
   const t = text(html);
   expect(t).toContain("Executed once");
-  expect(t).toContain("Execution refused · nothing changed");
+  expect(t).toContain("Execution refused. Nothing changed.");
   expect(t).toContain("Used up");
   expect(t).not.toMatch(/\btrip\w*/i);
   // The receipt in units too.
@@ -175,7 +175,7 @@ test("H7: an execution of an earlier arming is no receipt for the rule on chain,
   const old = event("Old1", "trip", { kind: "other" }, 7n);
   const html = liveActivityHtml(input({ rule: r, state: "expired", events: [old] }));
   expect(html).not.toContain("Execution receipt");
-  expect(text(html)).toContain("Earlier arming · nonce 7");
+  expect(text(html)).toContain("Earlier arming (nonce 7)");
 });
 
 test("H1: each execution entry is worded in its own arming's market; with that unknown, in raw lots without a symbol", () => {
