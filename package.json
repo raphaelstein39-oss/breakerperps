@@ -1,5 +1,5 @@
 {
   "name": "breaker",
   "private": true,
-  "workspaces": ["app", "keeper", "packages/core"]
+  "workspaces": ["app", "packages/core", "packages/keeper"]
 }

@@ -56,7 +56,7 @@ PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextes
 # mainnet facts, read-only, needs HELIUS_RPC_URL from .env in the environment
 cargo run --manifest-path programs/breaker/Cargo.toml --example mainnet_facts -- docs/MAINNET-FACTS.md
 
-# app, keeper and packages/core (in each folder)
+# app, packages/core and packages/keeper (in each folder)
 bun install
 bun test
 ```

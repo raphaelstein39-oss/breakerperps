@@ -1,7 +1,7 @@
 // One getSlot call per RPC variable. Prints only whether it worked: never the
 // URL, the response body or an error message, because those can contain the key.
 //
-//   bun run check-rpc        (from keeper/, reads ../.env)
+//   bun run check-rpc        (from packages/keeper/, reads ../../.env)
 
 import { requireEnv } from "./env";
 

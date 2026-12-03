@@ -49,7 +49,7 @@ PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextes
 # mainnet facts, read-only, needs HELIUS_RPC_URL from .env in the environment
 cargo run --manifest-path programs/breaker/Cargo.toml --example mainnet_facts -- docs/MAINNET-FACTS.md
 
-# app, keeper and packages/core: one bun workspace, one install at the root
+# app, packages/core and packages/keeper: one bun workspace, one install at the root
 bun install
 bun test --cwd packages/core      # 49 tests on 2 December
 bun run --cwd packages/core typecheck
@@ -113,13 +113,13 @@ bun run start
 
 The owner keeps `.env` in the repo root (git-ignored); `.env.example` lists the names with empty values.
 
-- `HELIUS_RPC_URL`: keeper only, contains the API key. Read in `keeper/src/env.ts`; the keeper stops with "HELIUS_RPC_URL is not set" if it is missing.
+- `HELIUS_RPC_URL`: keeper only, contains the API key. Read in `packages/keeper/src/env.ts`; the keeper stops with "HELIUS_RPC_URL is not set" if it is missing.
 - `VITE_RPC_URL`: web app only, the key-less secure URL (5 req/s per IP). Read in `app/src/env.ts`; Vite bundles it into the client. The Vite config must set `envDir: ".."`.
 
 Neither falls back to the other or to a default URL. Connection check, one `getSlot` per variable, prints only ok or failed:
 
 ```sh
-cd keeper
+cd packages/keeper
 bun install
 bun run check-rpc
 ```

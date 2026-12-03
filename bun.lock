@@ -17,13 +17,6 @@
         "vite": "^7.2.4",
       },
     },
-    "keeper": {
-      "name": "breaker-keeper",
-      "devDependencies": {
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-    },
     "packages/core": {
       "name": "breaker-core",
       "dependencies": {
@@ -32,6 +25,17 @@
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "typescript": "^5.9.3",
+      },
+    },
+    "packages/keeper": {
+      "name": "breaker-keeper",
+      "dependencies": {
+        "@ellipsis-labs/rise": "0.11.1",
+        "@solana/kit": "^8.4.0",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
       },
     },
   },
@@ -282,7 +286,7 @@
 
     "breaker-core": ["breaker-core@workspace:packages/core"],
 
-    "breaker-keeper": ["breaker-keeper@workspace:keeper"],
+    "breaker-keeper": ["breaker-keeper@workspace:packages/keeper"],
 
     "bun-types": ["bun-types@1.4.5", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
 

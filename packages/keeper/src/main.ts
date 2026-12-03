@@ -1,0 +1,30 @@
+// bun run src/main.ts [--once] [--send]
+//   HELIUS_RPC_URL       required, never printed
+//   KEEPER_KEYPAIR_PATH  required with --send, never opened without it
+//
+// Default is a dry run: find armed rules, simulate trip, log. No Telegram.
+
+import { sleepMs } from "../../core/src/retry";
+import { logCluster, start } from "./start";
+
+const PASS_INTERVAL_MS = 5_000;
+
+const s = await start(process.argv.slice(2), process.env, {
+  readFile: (p) => Bun.file(p).text(),
+  write: (line) => console.log(line),
+}).catch((e: Error) => {
+  // start() errors carry no URL (env.ts, mode.ts); keypair parse errors carry no key bytes.
+  console.error(e.message);
+  process.exit(2);
+});
+
+await logCluster(s);
+for (;;) {
+  try {
+    await s.keeper.tick();
+  } catch (e) {
+    s.log.info("pass failed", { error: (e as Error).message });
+  }
+  if (s.mode.once) break;
+  await sleepMs(PASS_INTERVAL_MS);
+}
