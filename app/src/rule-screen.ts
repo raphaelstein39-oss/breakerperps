@@ -37,9 +37,9 @@ export function worstHtml(p: Parsed | null, account: StressAccount, scenario: Sc
  * risks are still being read.
  */
 export function helpNotes(l: Leg | undefined, r: MarketRisk | null, kind: "demo" | "account", risksLoading: boolean): { markets: string; cap: string; rest: string } {
-  // Review H14a, then the markets note.
+  // Review H14a, then the markets note (H17: without its second half, which repeated H14a).
   const markets =
-    "One rule reduces one position, once. Your other positions are not touched and still count toward the buffer. Only crypto positions (SOL, BTC, ETH) can be reduced in v1; other positions still count toward the buffer.";
+    "One rule reduces one position, once. Your other positions are not touched and still count toward the buffer. Only crypto positions (SOL, BTC, ETH) can be reduced in v1.";
   if (!l) return { markets, cap: "", rest: "" };
   const rest = `The rule applies to whatever ${esc(l.symbol)} ${l.side} position is open when it executes, until it expires, including one you close and open again.`;
   if (!r) return { markets, cap: kind === "account" && risksLoading ? "Reading the price cap from chain…" : "The price cap could not be read from chain; arming is disabled.", rest };

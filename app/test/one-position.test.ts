@@ -119,3 +119,10 @@ test("H14b: a position with nothing open is not named; the screen leaves out the
   expect(summary).toContain("Your 2.26 SOL long stays as it is.");
   expect(summary).not.toContain("ETH long stays as it is");
 });
+
+test("H17: at Position to reduce, still count toward the buffer appears once; the markets note keeps its first part", () => {
+  const { html } = screen([SOL, ETH], "2.2");
+  const t = text(html);
+  expect(t.split("still count toward the buffer").length - 1).toBe(1);
+  expect(t).toContain("Only crypto positions (SOL, BTC, ETH) can be reduced in v1.");
+});
