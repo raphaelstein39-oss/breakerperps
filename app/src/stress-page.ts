@@ -7,7 +7,7 @@
 // buffer now, the scenario controls, positions and stops, the actions.
 
 import { axisTop } from "../../packages/core/src/scenarios";
-import { evaluate, tripPoint, withRule, type RuleOptions, type RuleSketch, type Scenario, type StressAccount } from "../../packages/core/src/stress";
+import { crossing, evaluate, tripPoint, withRule, type RuleOptions, type RuleSketch, type Scenario, type StressAccount } from "../../packages/core/src/stress";
 import type { Leg } from "./account";
 import { drawChart, sample, type ChartSpec } from "./chart";
 import { stressFinding, type Finding, type StressEvent } from "./findings";
@@ -68,7 +68,10 @@ export function stressPageHtml(i: StressPageInput): string {
     `<div class="stressmain"><div class="heading stresshead"><div><div class="trail">${i.trail}</div><h1 id="finding" class="finding">${esc(f.sentence)}</h1></div>${i.action}</div>` +
     `<section class="stresspanel" aria-labelledby="charttitle"><div class="charthead"><h2 id="charttitle">${esc(chartTitle(i.scenario))}</h2><label class="effecttoggle"><input type="checkbox" id="ruleeffect" ${i.ruleOn ? "checked" : ""}> Show the effect of the proposed rule</label></div>` +
     `<p class="bufferline">The buffer is the collateral value divided by the maintenance margin.</p><div id="chart"></div>` +
-    `<ol class="events" id="events" aria-label="Along this scenario">${eventsHtml(f.events)}</ol></section></div>`;
+    `<ol class="events" id="events" aria-label="Along this scenario">${eventsHtml(f.events)}</ol>` +
+    // REPORT-H6 H28: the line on the dashed part stands below the chart, as on the comparison.
+    (f.liq !== null ? `<p class="contline note">The dashed part below 1.00× is a calculated continuation with unchanged positions.</p>` : "") +
+    `</section></div>`;
   const now = `<section class="card buffernow" aria-labelledby="nowtitle"><h2 id="nowtitle">Buffer now</h2><div class="nowrow"><b class="valuefit" id="b0">${ratio(start)}</b><p class="nowtext">The collateral value is ${ratio(start).replace("×", "")} times the maintenance margin.</p></div><p class="note">${esc(i.nowSource)}</p></section>`;
   const scenario =
     `<section class="card scenariocard" aria-labelledby="sctitle"><h2 id="sctitle">Scenario</h2><label class="fieldlabel" for="mode">Direction</label><select id="mode">${i.scenarios.map((s) => `<option value="${esc(s.id)}" ${s.id === i.scenario.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</select>` +
@@ -137,13 +140,16 @@ export function stressChart(i: StressPageInput, fd: Finding, start: number, nowB
   const base = (s: number) => evaluate(acct, sc, s).buffer;
   const effect = i.ruleOn && i.rule !== null && tp !== null && tp <= max;
   const end = fd.liq ?? max;
+  // REPORT-H6 H28: a line ends where the buffer reaches zero.
+  const zero = crossing(acct, sc, 0, max) ?? max;
   const lines: ChartSpec["lines"] = [
     { pts: sample(max, base, 0, end, 90), cls: effect ? "l-without" : "l-base", label: effect ? { text: "Without a rule", cls: "t-without" } : undefined },
-    { pts: sample(max, base, end, max, 30), cls: "l-past" },
+    { pts: sample(max, base, end, zero, 30), cls: "l-past" },
   ];
   if (effect) {
     const after = (s: number) => withRule(acct, sc, s, i.rule!, tp, i.opts)!.buffer;
-    lines.push({ pts: [{ s: tp, b: base(tp) }, ...sample(max, after, tp, max, 80)], cls: "l-with", label: { text: "With the rule", cls: "t-with" } });
+    const zeroWith = crossing(acct, sc, 0, max, i.rule!, i.opts) ?? max;
+    lines.push({ pts: [{ s: tp, b: base(tp) }, ...sample(max, after, tp, zeroWith, 80)], cls: "l-with", label: { text: "With the rule", cls: "t-with" } });
   }
   const stopEvents = fd.events.filter((e) => e.kind === "stop");
   return {
