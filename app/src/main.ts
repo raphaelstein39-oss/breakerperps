@@ -36,8 +36,8 @@ import { currentReceipt, gateRuleStatus, lastExecution, logEntries, readActivity
 import { buildPermissionRevokeTransaction } from "./revoke";
 import { demoEvents, demoReceipt, demoStatusLines, permissionLine, ruleLine as ruleStateLabel } from "./demo-activity";
 import { deploymentRecord } from "./deployment-record";
-import { deploymentStatus, lotUnits, parseDraft, reviewBlocker, traderAccountCheck, walletBlocker, type Draft, type Field, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
-import { breakerLimits, consequence, demoArm, gateInputFor, PHOENIX_GRANTS, priceLimitLine, worstOutcome, type DemoArmed } from "./rule-view";
+import { deploymentStatus, lotUnits, traderAccountCheck, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
+import { breakerLimits, consequence, demoArm, gateInputFor, parseWithField, PHOENIX_GRANTS, priceLimitLine, reviewBlocker, walletBlocker, worstOutcome, type DemoArmed, type Field } from "./rule-view";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
 
 // ---------------------------------------------------------------------------
@@ -530,7 +530,7 @@ function refreshCompare(): void {
 
 function parseForm(): { ok: Parsed | null; error: string; field?: Field } {
   const l = leg(draft.symbol);
-  return parseDraft(draft, l, l ? riskFor(l.symbol) : null);
+  return parseWithField(draft, l, l ? riskFor(l.symbol) : null);
 }
 
 const expiryUnix = (days: number) => Math.floor(Date.now() / 1000) + days * 86_400;
@@ -733,7 +733,8 @@ function reviewSignature(): void {
       const i = Number(b.dataset.sign);
       try {
         if (i >= 0) wallet = await connectWallet(wallets[i]!, view.authority);
-        const w = walletBlocker(wallet?.account.address ?? null, view.authority);
+        // The full gate again, now with the connected wallet.
+        const w = walletBlocker(gateState(p), wallet?.account.address ?? null);
         if (w) {
           $("dlgerror")!.textContent = w;
           return;

@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { DEMO_ACCOUNT, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
 import type { Leg } from "../src/account";
 import type { MarketRisk } from "../src/chain";
-import { armBlocker, parseDraft, reviewBlocker, walletBlocker, type Draft, type GateInput } from "../src/rule-form";
-import { breakerLimits, consequence, demoArm, gateInputFor, PHOENIX_GRANTS, priceLimitLine, worstOutcome } from "../src/rule-view";
+import { armBlocker, parseDraft, type Draft, type GateInput } from "../src/rule-form";
+import { breakerLimits, consequence, demoArm, gateInputFor, parseWithField, PHOENIX_GRANTS, priceLimitLine, reviewBlocker, walletBlocker, worstOutcome } from "../src/rule-view";
 import { demoLegs } from "../src/stress-view";
 
 // SPEC 6 and 8.2, design handoff screen 2.
@@ -40,13 +40,13 @@ test("the price limit is a minimum sale price for a long and a maximum buy price
 });
 
 test("form errors name their field; a limit at or above the cap is refused", () => {
-  expect(parseDraft({ ...draft, limit: "1.97" }, sol, solRisk)).toMatchObject({ ok: null, field: "limit" });
-  expect(parseDraft({ ...draft, min: "300", max: "200" }, sol, solRisk).field).toBe("min");
-  expect(parseDraft({ ...draft, max: "401" }, sol, solRisk).field).toBe("max");
-  expect(parseDraft({ ...draft, max: "-5" }, sol, solRisk).field).toBe("max");
-  expect(parseDraft({ ...draft, min: "x" }, sol, solRisk).field).toBe("min");
-  expect(parseDraft({ ...draft, threshold: "1" }, sol, solRisk).field).toBe("threshold");
-  expect(parseDraft(draft, sol, solRisk).field).toBeUndefined();
+  expect(parseWithField({ ...draft, limit: "1.97" }, sol, solRisk)).toMatchObject({ ok: null, field: "limit" });
+  expect(parseWithField({ ...draft, min: "300", max: "200" }, sol, solRisk).field).toBe("min");
+  expect(parseWithField({ ...draft, max: "401" }, sol, solRisk).field).toBe("max");
+  expect(parseWithField({ ...draft, max: "-5" }, sol, solRisk).field).toBe("max");
+  expect(parseWithField({ ...draft, min: "x" }, sol, solRisk).field).toBe("min");
+  expect(parseWithField({ ...draft, threshold: "1" }, sol, solRisk).field).toBe("threshold");
+  expect(parseWithField(draft, sol, solRisk).field).toBeUndefined();
 });
 
 test("Permission granted on Phoenix lists the five points of SPEC section 6", () => {
@@ -94,9 +94,11 @@ test("the wallet is asked only at the confirm step: review needs no wallet, sign
   };
   expect(reviewBlocker(ready)).toBe("");
   expect(armBlocker(ready)).toContain("Connect the wallet");
-  expect(walletBlocker(null, "Wallet1")).toContain("Connect the wallet");
-  expect(walletBlocker("Other111", "Wallet1")).toContain("does not own");
-  expect(walletBlocker("Wallet1", "Wallet1")).toBe("");
+  expect(walletBlocker(ready, null)).toContain("Connect the wallet");
+  expect(walletBlocker(ready, "Other111")).toContain("does not own");
+  expect(walletBlocker(ready, "Wallet1")).toBe("");
+  // At the confirm step the review conditions are checked again, with the wallet.
+  expect(walletBlocker({ ...ready, stale: true }, "Wallet1")).toContain("out of date");
   // Without a deployment the review is blocked and the reason shown.
   expect(reviewBlocker({ ...ready, record: null })).toBe("Breaker is not deployed on mainnet yet. Arming is disabled.");
 });

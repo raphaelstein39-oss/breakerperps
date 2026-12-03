@@ -9,7 +9,8 @@
 import type { RuleOptions, Scenario, StressAccount } from "../../packages/core/src/stress";
 import { tripPoint, worstAccepted } from "../../packages/core/src/stress";
 import type { DeploymentRecord } from "../../packages/core/src/deployment";
-import type { Parsed, TraderCheck, GateInput } from "./rule-form";
+import type { Leg } from "./account";
+import { armBlocker, parseDraft, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
 
 const ratio = (n: number) => n.toFixed(2) + "×";
 const dollar = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -17,6 +18,44 @@ const qty = (n: number, decimals: number) => Math.abs(n).toLocaleString("en-US",
 const trimPct = (n: number) => String(Number(n.toFixed(2)));
 const fall = (s: number) => (s === 0 ? "0.0%" : "−" + s.toFixed(1) + "%");
 export const utc = (unix: number) => new Date(unix * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+
+/** The form field an error belongs to, so the screen can show it there. */
+export type Field = "threshold" | "symbol" | "max" | "min" | "limit" | "days";
+
+/** parseDraft's result plus the field its error belongs to (rule-form.ts stays as it is). */
+export function parseWithField(draft: Draft, leg: Leg | undefined, risk: Parameters<typeof parseDraft>[2]): { ok: Parsed | null; error: string; field?: Field } {
+  const r = parseDraft(draft, leg, risk);
+  if (!r.error) return r;
+  const e = r.error;
+  const field: Field | undefined = e.startsWith("Choose the position")
+    ? "symbol"
+    : e.includes("threshold")
+      ? "threshold"
+      : e.includes("positive numbers")
+        ? /^\d+(\.\d*)?$/.test(draft.max.trim()) ? "min" : "max"
+        : e.startsWith("The minimum fill") || e.startsWith("Minimum fill")
+          ? "min"
+          : e.startsWith("The maximum sale")
+            ? "max"
+            : e.includes("price limit")
+              ? "limit"
+              : undefined;
+  return { ...r, field };
+}
+
+/**
+ * Everything the gate checks except the wallet, so the rule can be reviewed
+ * before any wallet is asked (handoff screen 2). Evaluated by the gate itself,
+ * with the account's own wallet assumed.
+ */
+export function reviewBlocker(g: GateInput): string {
+  return armBlocker({ ...g, walletAddress: g.authority ?? "" });
+}
+
+/** At the confirm step: the full gate with the wallet that is actually connected. */
+export function walletBlocker(g: GateInput, walletAddress: string | null): string {
+  return armBlocker({ ...g, walletAddress });
+}
 
 /** The consequence before signing, with the account's real sizes. */
 export function consequence(p: Parsed): string[] {
