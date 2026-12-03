@@ -92,4 +92,7 @@ test("H4: sentences for 7000 to 7029 cover every check that raises the code", ()
   has(7025, "not later than"); // arm.rs:81
   has(7028, "one action left"); // arm.rs:187
   has(7029, "perp asset map", "leverage tier"); // checks.rs:123, 128
+  // Read in REPORT-H4 after the advisor's review: the two codes H3 and H4 had left out.
+  has(7045, "margin", "position"); // trip.rs:485, 487, 490, 498, 523
+  has(7050, "overflow", "zero"); // disarm.rs:47; trip.rs:92, 124, 341, 347, 350, 354, 356, 385, 386
 });

@@ -35,12 +35,12 @@ const SENTENCES: Record<number, string> = {
   7042: "The account buffer was not below the trigger.",
   7043: "There was no position in the rule's direction.",
   7044: "The position was smaller than the minimum fill.",
-  7045: "The Hawkeye margin check did not return a usable result.",
+  7045: "Hawkeye returned no usable margin or position data.",
   7046: "The position got smaller by less than the minimum fill.",
   7047: "The position got smaller by more than the signed maximum.",
   7048: "The position ended up on the other side: a long became a short or the reverse.",
   7049: "After the order the account buffer was no better than before.",
-  7050: "A calculation in the program was out of range.",
+  7050: "A calculation in the program would overflow, or the order price bound came out as zero.",
 };
 
 export function refusalText(code: number, log: string): string {
