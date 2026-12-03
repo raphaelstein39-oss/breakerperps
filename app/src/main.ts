@@ -8,13 +8,15 @@ import { isAddress } from "@solana/kit";
 import { permissionState, type PermissionState } from "../../packages/core/src/permission-state";
 import { slippageWithinCap } from "../../packages/core/src/cap";
 import { DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
-import { axisTop, openingScenario, scenarioEffect } from "../../packages/core/src/scenarios";
+import { openingScenario } from "../../packages/core/src/scenarios";
 import { accountModel } from "./account-model";
 import { noPositionHtml } from "./no-position";
-import { evaluate, tripPoint, withRule, worstAccepted, type Scenario, type StressAccount } from "../../packages/core/src/stress";
+import { evaluate, worstAccepted, type Scenario, type StressAccount } from "../../packages/core/src/stress";
 import { lotsFromUnits, unitsFromLots } from "../../packages/core/src/units";
 import { legsFromTraderState, traderIdentity, type Leg, type MarketInfo } from "./account";
-import { badge, clampShock, fitReadings, stressHero, DEMO_OPENING_SHOCK, DEMO_SLIDER_MAX, demoLegs, moveLabel, movesLine, scenarioSlider, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
+import { clampShock, DEMO_OPENING_SHOCK, DEMO_SLIDER_MAX, demoLegs, moveLabel, scenarioSlider, type StopRow } from "./stress-view";
+import { drawChart, type ChartSpec } from "./chart";
+import { refreshStressPage, stressPageHtml, type StressPageInput } from "./stress-page";
 import { compareSeries, compareSteps, nvdaAtStop } from "./compare-view";
 import { fetchMarkets, fetchTraderState } from "./api";
 import {
@@ -289,66 +291,6 @@ function snapshotBar(): string {
 }
 
 // ---------------------------------------------------------------------------
-// Chart: one SVG renderer for the stress test and the comparison. The SVG is
-// drawn at its container's width, so 12 units are 12 px on every screen.
-
-interface Pt {
-  s: number;
-  b: number;
-}
-interface ChartSpec {
-  max: number;
-  top: number;
-  cut: string;
-  lines: { pts: Pt[]; cls: string }[];
-  area?: Pt[];
-  hlines: { v: number; cls: string; label: string; lcls: string; left?: boolean }[];
-  vline?: { s: number; label: string };
-  dots: { s: number; b: number; cls: string }[];
-  pill?: { s: number; text: string };
-  xTick: (v: number) => string;
-  xLabel: string;
-  aria: string;
-}
-
-function drawChart(el: HTMLElement | null, c: ChartSpec): void {
-  if (!el) return;
-  const W = Math.max(260, Math.round(el.clientWidth || 600));
-  const H = W < 520 ? 220 : 250;
-  const L = 34, R = W - 6, T = 30, B = H - 44;
-  const x = (v: number) => L + ((R - L) * v) / c.max;
-  const y = (v: number) => T + ((B - T) * (c.top - Math.max(0, Math.min(c.top, v)))) / c.top;
-  const d = (pts: Pt[]) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.s).toFixed(1)} ${y(p.b).toFixed(1)}`).join(" ");
-  const text = (xx: number, yy: number, str: string, cls: string, anchor = "start") => `<text x="${xx.toFixed(1)}" y="${yy.toFixed(1)}" text-anchor="${anchor}" class="${cls}">${str}</text>`;
-  const step = c.top <= 4 ? 1 : c.top <= 8 ? 2 : 3;
-  let svg = "";
-  for (let v = 0; v <= c.top - 0.3; v += step) svg += `<path d="M${L} ${y(v)}H${R}" class="grid"/>${text(L - 6, y(v) + 4, v + "×", "ax", "end")}`;
-  if (c.area && c.area.length > 1) svg += `<path d="${d(c.area)} L${x(c.area.at(-1)!.s)} ${B} L${x(0)} ${B}Z" class="wash"/>`;
-  for (const h of c.hlines) svg += `<path d="M${L} ${y(h.v)}H${R}" class="${h.cls}"/>${h.left ? text(L + 4, y(h.v) + 16, h.label, h.lcls) : text(R - 2, y(h.v) - 6, h.label, h.lcls, "end")}`;
-  if (c.vline) svg += `<path d="M${x(c.vline.s)} ${T - 6}V${B}" class="l-mark"/>${text(x(c.vline.s), T - 12, c.vline.label, "t-on", x(c.vline.s) > W * 0.6 ? "end" : "middle")}`;
-  for (const l of c.lines) if (l.pts.length > 1) svg += `<path d="${d(l.pts)}" class="${l.cls}"/>`;
-  for (const p of c.dots) svg += `<circle cx="${x(p.s).toFixed(1)}" cy="${y(p.b).toFixed(1)}" r="5.5" class="dot ${p.cls}"/>`;
-  if (c.pill) {
-    const px = Math.max(L + 28, Math.min(R - 28, x(c.pill.s)));
-    svg += `<rect x="${px - 28}" y="2" width="56" height="20" rx="4" class="t-bg"/>${text(px, 16, c.pill.text, "t-on", "middle")}`;
-  }
-  if (c.cut) svg += text(L + 4, T + 14, c.cut, "t-on");
-  const ticks = [0, c.max / 3, (2 * c.max) / 3, c.max];
-  svg += ticks.map((v, i) => text(x(v), B + 18, c.xTick(v), "ax", i === 0 ? "start" : i === 3 ? "end" : "middle")).join("");
-  svg += text(R, H - 4, c.xLabel, "ax", "end");
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(c.aria)}">${svg}</svg>`;
-}
-
-const sample = (max: number, f: (s: number) => number, from = 0, to = max, n = 120): Pt[] => {
-  const pts: Pt[] = [];
-  for (let i = 0; i <= n; i++) {
-    const s = from + ((to - from) * i) / n;
-    pts.push({ s, b: f(s) });
-  }
-  return pts;
-};
-
-// ---------------------------------------------------------------------------
 // Stress test
 
 const sliderEnd = () => scenarioSlider(view.account, scenario(), view.kind === "demo");
@@ -365,93 +307,38 @@ function triggerPhase(): { phase: "proposed" | "armed"; threshold: number } {
 /** Review H18: a loaded account without an open position. */
 const noPosition = () => view.kind === "account" && view.legs.length === 0;
 
+function stressInput(): StressPageInput {
+  const { phase, threshold: t } = triggerPhase();
+  return {
+    kind: view.kind,
+    trail: `Phoenix <span>/</span> <button class="accountlink" id="accountlink">${accountLabel()}</button>`,
+    action: `<button class="lightbtn" id="openyouraccount">Open your account</button>`,
+    snapshot: snapshotBar(),
+    footer: footer(),
+    account: view.account,
+    legs: view.legs,
+    scenarios: view.scenarios,
+    scenario: scenario(),
+    max: sliderEnd(),
+    shock,
+    ruleOn: ruleLine,
+    rule: ruleSketch(),
+    phase,
+    threshold: t,
+    opts: ruleOpts(),
+    nowSource: view.kind === "demo" ? "Sample account, simulated." : view.marginRead === false ? "Hawkeye margin not read." : "From a Hawkeye simulation at load.",
+  };
+}
+
 function stress(): string {
   if (showsLoading(loadingFor, view)) return loadingPageHtml("stress", loadingFor!);
   if (noPosition())
     return heading("Account stress test", `<button class="lightbtn" id="openyouraccount">Open your account</button>`) + snapshotBar() + noPositionHtml("stress", view.skipped) + footer();
-  const max = sliderEnd();
-  const demo = view.kind === "demo";
-  const start = evaluate(view.account, scenario(), 0).buffer;
-  return (
-    heading("Account stress test", `<button class="lightbtn" id="openyouraccount">Open your account</button>`, "Your positions share one pool of collateral. Together, their losses can put your account at risk before either stop is reached.") +
-    snapshotBar() +
-    stressHero(ratio(start), demo) +
-    `<section class="control"><div class="controlleft"><span class="controlicon">${icon("sliders")}</span><div><label class="sr" for="mode">Scenario</label><select id="mode">${view.scenarios.map((s) => `<option value="${esc(s.id)}" ${s.id === scenarioId ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</select><p class="moves" id="moves"></p></div></div><div><div class="rangehead"><label for="shock" id="rangelabel"></label><output id="out" for="shock"></output></div><input id="shock" class="range" type="range" min="0" max="${max}" step=".1" value="${shock}"><div class="rangeends"><span>0%</span><span>${moveLabel(primaryFactor() * max)}</span></div></div></section>` +
-    `<div class="actions"><div class="btnrow">${demo ? `<button class="darkbtn" data-nav="compare">Compare with and without Breaker ${icon("arrow")}</button>` : ""}<button class="lightbtn" id="ruletoggle" aria-pressed="${ruleLine}">${ruleLine ? "Hide the rule’s effect" : "Show the rule’s effect"}</button></div><button class="${demo ? "lightbtn" : "darkbtn"}" data-nav="rule">${demo ? "Preview a one-time reduction" : "Preview a rule"}</button></div>` +
-    `<section><div class="sectionhead"><h2>Position stops</h2><p class="stand" id="stopcount"></p></div><div class="tablewrap" role="table" aria-label="Position stops"><div class="row thead" role="row"><div role="columnheader">Position</div><div class="mark" role="columnheader">Starting mark</div><div role="columnheader">Scenario price</div><div role="columnheader">Stop level</div><div role="columnheader">Stop status</div></div><div id="rows" role="rowgroup"></div></div></section>` +
-    `<details class="metrics"><summary>Margin breakdown</summary><dl id="margins"></dl></details>` +
-    footer()
-  );
-}
-
-function stopRowHtml(r: StopRow): string {
-  return `<div class="row" role="row"><div class="asset" role="cell">${badge(r.symbol)}<span><strong>${esc(r.symbol)}</strong><small>${r.side === "long" ? "Long" : "Short"} · ${fmtUnits(r.units, r.decimals)}</small></span></div><div class="mark" role="cell">${dollar(r.mark)}</div><div class="cell-move" role="cell"><b>${dollar(r.price)}</b> <span class="note">${r.move}</span></div><div class="cell-stop" role="cell">${r.stopPrice === null ? "None" : `${dollar(r.stopPrice)} · ${r.stopMove}`}</div><div role="cell"><span class="status ${r.reached ? "hit" : ""}">${icon(r.reached ? "warn" : "pause")}${r.status}</span></div></div>`;
+  return stressPageHtml(stressInput());
 }
 
 function refreshStress(): void {
-  if (!$("b1")) return;
-  const sc = scenario(), acct = view.account, max = sliderEnd();
-  const now = evaluate(acct, sc, shock);
-  const start = evaluate(acct, sc, 0).buffer;
-  const { phase, threshold: t } = triggerPhase();
-  $("b1")!.textContent = ratio(now.buffer);
-  fitReadings($("b1")!.closest(".readings"));
-  const rows = stopRows(view.legs, sc, shock);
-  $("verdict")!.textContent = stopSentence(rows);
-  const chip = triggerChip(now.buffer, t, phase);
-  $("chip")!.className = `chip ${chip.tone}`;
-  $("chip")!.innerHTML = icon(chip.tone === "with" ? "check" : "warn") + esc(chip.text);
-  $("effect")!.textContent = scenarioEffect(acct, sc);
-  const sketch = ruleLine ? ruleSketch() : null;
-  const tp = sketch ? tripPoint(acct, sc, sketch, ruleOpts().step) : null;
-  const q = sketch && tp !== null ? withRule(acct, sc, shock, sketch, tp, ruleOpts()) : null;
-  $("ruleout")!.textContent = !ruleLine
-    ? ""
-    : !sketch
-      ? "With the rule: no position the rule can reduce."
-      : q
-        ? `With the rule: ${ratio(q.buffer)}, after selling ${fmtUnits(q.soldUnits, leg(sketch.symbol)?.baseLotsDecimals ?? 4)} ${sketch.symbol} at ${sc.primary} ${moveLabel(primaryFactor() * q.tripAt)} (simulated).`
-        : tp === null
-          ? "With the rule: the buffer does not fall below the trigger in this scenario."
-          : `With the rule: executes at ${sc.primary} ${moveLabel(primaryFactor() * tp)}; not reached at this point.`;
-  $("moves")!.textContent = movesLine(view.legs, sc, shock);
-  $("rangelabel")!.textContent = `${sc.primary} price move`;
-  $("out")!.textContent = moveLabel(primaryFactor() * shock);
-  ($("shock") as HTMLInputElement).setAttribute("aria-valuetext", `${sc.primary} ${moveLabel(primaryFactor() * shock)}, buffer ${ratio(now.buffer)}`);
-  const axis = axisTop(start, t);
-  const base = (s: number) => evaluate(acct, sc, s).buffer;
-  const lines = [{ pts: sample(max, base), cls: "l-future" }, { pts: sample(max, base, 0, shock, 60), cls: "l-base" }];
-  if (sketch && tp !== null && tp < max) {
-    const after = (s: number) => withRule(acct, sc, s, sketch, tp, ruleOpts())!.buffer;
-    lines.push({ pts: [{ s: tp, b: base(tp) }, ...sample(max, after, tp, max, 60)], cls: "l-with" });
-  }
-  drawChart($("chart"), {
-    max,
-    top: axis.top,
-    cut: axis.cut ? `Starting buffer ${ratio(start)} · cut off above 12×` : "",
-    lines,
-    area: sample(max, base, 0, shock, 60),
-    hlines: [
-      { v: t, cls: "l-trigger", label: `${phase === "armed" ? "Armed" : "Proposed"} trigger ${ratio(t)}`, lcls: "t-trigger" },
-      { v: 1, cls: "l-liq", label: "Liquidation 1.00×", lcls: "t-liq" },
-    ],
-    dots: [{ s: shock, b: now.buffer, cls: "" }, ...(q ? [{ s: shock, b: q.buffer, cls: "with" }] : [])],
-    pill: { s: shock, text: moveLabel(primaryFactor() * shock) },
-    xTick: (v) => moveLabel(primaryFactor() * v),
-    xLabel: view.kind === "demo" && sc.id === "paired" ? "SOL price move · NVDA moves 5/7 as far" : `${sc.primary} price move`,
-    aria: `Simulated account buffer as ${sc.label.toLowerCase()}; at ${moveLabel(primaryFactor() * shock)} the buffer is ${ratio(now.buffer)}`,
-  });
-  $("rows")!.innerHTML = rows.map(stopRowHtml).join("");
-  const withStops = rows.filter((r) => r.stopPrice !== null);
-  $("stopcount")!.textContent = withStops.length ? `${withStops.filter((r) => r.reached).length} of ${withStops.length} stop levels reached` : "No stops in the account data";
-  const sim = shock > 0 || view.kind === "demo" ? " (simulated)" : " (Hawkeye)";
-  $("margins")!.innerHTML = [
-    ["Effective collateral", money(now.ec)],
-    ["Maintenance margin", money(now.mm)],
-    ["Dollar buffer", money(now.ec - now.mm)],
-  ]
-    .map(([k, v]) => `<div class="pair"><dt>${k}${sim}</dt><dd>${v}</dd></div>`)
-    .join("");
+  refreshStressPage(stressInput(), $);
 }
 
 // ---------------------------------------------------------------------------
@@ -981,10 +868,10 @@ function render(): void {
       render();
       $("mode")?.focus();
     });
-    bind("ruletoggle", "click", () => {
-      ruleLine = !ruleLine;
+    bind("ruleeffect", "change", (e) => {
+      ruleLine = (e.target as HTMLInputElement).checked;
       render();
-      $("ruletoggle")?.focus();
+      $("ruleeffect")?.focus();
     });
   }
   if (page === "compare") {

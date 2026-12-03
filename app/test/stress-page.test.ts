@@ -1,0 +1,62 @@
+import { expect, test } from "bun:test";
+import { DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
+import { chartTitle, eventsHtml, stressPageHtml, type StressPageInput } from "../src/stress-page";
+import { stressFinding } from "../src/findings";
+import { demoLegs, scenarioSlider } from "../src/stress-view";
+
+// REPORT-H5 H20 (SPEC 8.1, design/wide/): the page's markup. The finding and
+// the events come from stressFinding; this checks they are what the page shows.
+
+const paired = DEMO_SCENARIOS[0]!;
+const input = (over: Partial<StressPageInput> = {}): StressPageInput => ({
+  kind: "demo", trail: "Phoenix", action: "", snapshot: "", footer: "",
+  account: DEMO_ACCOUNT, legs: demoLegs(), scenarios: DEMO_SCENARIOS, scenario: paired,
+  max: scenarioSlider(DEMO_ACCOUNT, paired, true), shock: 4.2, ruleOn: false,
+  rule: { symbol: "SOL", maxUnits: DEMO_RULE.maxUnits, threshold: DEMO_RULE.threshold },
+  phase: "proposed", threshold: DEMO_RULE.threshold, opts: DEMO_RULE_OPTIONS, nowSource: "Sample account, simulated.", ...over,
+});
+const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
+test("H20: the page leads with the finding, from the same calculation as the events", () => {
+  for (const ruleOn of [false, true]) {
+    const html = stressPageHtml(input({ ruleOn }));
+    const f = stressFinding({ account: DEMO_ACCOUNT, scenario: paired, legs: demoLegs(), max: 9, rule: input().rule, ruleOn, opts: DEMO_RULE_OPTIONS });
+    expect(html).toContain(`<h1 id="finding" class="finding">${f.sentence}</h1>`);
+    expect(html).toContain(`<ol class="events" id="events" aria-label="Along this scenario">${eventsHtml(f.events)}</ol>`);
+    expect(html.indexOf('id="finding"')).toBeLessThan(html.indexOf('id="chart"'));
+    expect(html.indexOf('id="chart"')).toBeLessThan(html.indexOf('id="events"'));
+  }
+});
+
+test("H20: the checkbox replaces the button, checked only with the effect on", () => {
+  const off = stressPageHtml(input());
+  expect(off).toContain('<input type="checkbox" id="ruleeffect" > Show the effect of the proposed rule</label>');
+  expect(stressPageHtml(input({ ruleOn: true }))).toContain('<input type="checkbox" id="ruleeffect" checked> Show the effect of the proposed rule</label>');
+  expect(off).not.toMatch(/rule's effect/);
+  expect(off).not.toContain("ruletoggle");
+});
+
+test("H20: one line says what the buffer is; the right column holds buffer now, scenario, positions and stops, actions in that order", () => {
+  const html = stressPageHtml(input());
+  expect(text(html)).toContain("The buffer is the collateral value divided by the maintenance margin.");
+  expect(text(html)).toContain("3.11× The collateral value is 3.11 times the maintenance margin.");
+  const side = html.slice(html.indexOf("<aside"));
+  const order = ["buffernow", "scenariocard", "stopscard", "sideactions"].map((c) => side.indexOf(c));
+  expect(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1]!))).toBe(true);
+  expect(html.indexOf("<aside")).toBeGreaterThan(html.indexOf('id="events"'));
+});
+
+test("H20: the events carry their numbers, the slider value and the text", () => {
+  const f = stressFinding({ account: DEMO_ACCOUNT, scenario: paired, legs: demoLegs(), max: 9, rule: input().rule, ruleOn: false, opts: DEMO_RULE_OPTIONS });
+  expect(text(eventsHtml(f.events))).toBe(
+    "1 SOL −6.2% Liquidation. The buffer reaches 1.00×. 2 SOL −7.0% NVDA stop at $143.30, 0.8 points after liquidation. 3 SOL −8.0% SOL stop at $66.30, 1.8 points after liquidation.",
+  );
+});
+
+test("H20: the chart title names the moving market, or all markets", () => {
+  expect(chartTitle(paired)).toBe("Account buffer as SOL falls");
+  expect(chartTitle({ ...paired, factors: { SOL: 1, ETH: 1 } })).toBe("Account buffer as markets fall");
+  // One market moving is that market, not "markets".
+  expect(chartTitle({ ...paired, factors: { SOL: 1, NVDA: 0 } })).toBe("Account buffer as SOL falls");
+  expect(chartTitle({ ...paired, factors: { SOL: -1, ETH: -1 } })).toBe("Account buffer as markets rise");
+});

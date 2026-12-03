@@ -69,6 +69,9 @@ const VIEWPORTS = [
   { name: "1024", width: 1024, height: 768, extra: true },
   { name: "1440", width: 1440, height: 900, extra: true },
   { name: "1920", width: 1920, height: 1080, extra: true },
+  // REPORT-H5: the two-column threshold and a wide screen (content stays at 1720 px).
+  { name: "1200", width: 1200, height: 900, extra: true },
+  { name: "2560", width: 2560, height: 1440, extra: true },
 ];
 const PAGES = [
   { name: "stress", hash: "" },
@@ -152,6 +155,135 @@ async function ruleScreenChecks(page, vp) {
     }
     return out;
   }, vp.width);
+}
+
+/**
+ * REPORT-H5 H20 (SPEC 8.1, design/wide): the stress test's parts and their
+ * order. From 1200 px two columns (left: finding, chart, events; right: buffer
+ * now, scenario, positions and stops, actions), below that one column in the
+ * same order. Returns failures.
+ */
+async function stressLayout(page, w) {
+  return page.evaluate((w) => {
+    const out = [];
+    const parts = [["the finding", "#finding"], ["the chart", "#chart"], ["the events", "#events"], ["Buffer now", ".buffernow"], ["Scenario", ".scenariocard"], ["Positions and stops", ".stopscard"], ["the actions", ".sideactions"]];
+    const rects = parts.map(([name, sel]) => {
+      const e = document.querySelector(sel);
+      return [name, e && e.offsetParent !== null ? e.getBoundingClientRect() : null];
+    });
+    for (const [name, r] of rects) if (!r) out.push(`no ${name}`);
+    if (rects.some(([, r]) => !r)) return out;
+    const below = ([an, a], [bn, b]) => (b.top >= a.bottom - 1 ? null : `${bn} is not below ${an}`);
+    const chain = (list) => list.slice(1).map((x, k) => below(list[k], x)).filter(Boolean);
+    if (w >= 1200) {
+      out.push(...chain(rects.slice(0, 3)), ...chain(rects.slice(3)));
+      const leftRight = Math.max(...rects.slice(0, 3).map(([, r]) => r.right));
+      if (rects[3][1].left < leftRight - 1) out.push("the right column (Buffer now) is not to the right of the chart");
+      if (rects[3][1].top > rects[1][1].top) out.push("the right column does not start beside the finding");
+    } else out.push(...chain(rects));
+    // Content up to 1720 px with 56 px side padding (design/wide/README.md): from 1832 px it is exactly 1720 wide.
+    const main = document.querySelector("main").getBoundingClientRect();
+    if (w >= 1832 && Math.abs(main.width - 1720) > 1) out.push(`the content is ${Math.round(main.width)} px wide, not 1720`);
+    return out;
+  }, w);
+}
+
+/** REPORT-H5 H20: the finding, the numbered events and the chart's numbers, with the rule's effect off or on. */
+async function stressContent(page, want) {
+  return page.evaluate((want) => {
+    const out = [];
+    const finding = document.querySelector("#finding")?.textContent.trim();
+    if (want.finding && finding !== want.finding) out.push(`finding "${finding}", want "${want.finding}"`);
+    const items = [...document.querySelectorAll("#events li")].map((li) => li.textContent.replace(/\s+/g, " ").trim());
+    if (want.events && JSON.stringify(items) !== JSON.stringify(want.events)) out.push(`events ${JSON.stringify(items)}, want ${JSON.stringify(want.events)}`);
+    const nums = [...document.querySelectorAll("#chart svg .evnum")].map((t) => t.textContent.trim()).sort();
+    const listNums = [...document.querySelectorAll("#events li .evnum")].map((t) => t.textContent.trim()).sort();
+    if (JSON.stringify(nums) !== JSON.stringify(listNums)) out.push(`the chart's numbers ${nums.join(",")} differ from the list's ${listNums.join(",")}`);
+    const svgText = [...document.querySelectorAll("#chart svg text")].map((t) => t.textContent).join(" | ");
+    if (!svgText.includes("Below 1.00× Phoenix can liquidate the account")) out.push('the area below 1.00× is not labelled "Below 1.00× Phoenix can liquidate the account"');
+    const line = document.querySelector(".bufferline")?.textContent.trim();
+    if (line !== "The buffer is the collateral value divided by the maintenance margin.") out.push(`no line that says what the buffer is (found "${line}")`);
+    const box = document.querySelector("#ruleeffect");
+    const label = box ? (box.closest("label")?.textContent ?? "").trim() : "";
+    if (!box || box.type !== "checkbox" || label !== "Show the effect of the proposed rule") out.push('no checkbox "Show the effect of the proposed rule" at the chart');
+    if ([...document.querySelectorAll("main button")].some((b) => /rule.s effect/i.test(b.textContent))) out.push('a button "Show the rule’s effect" is still there');
+    return out;
+  }, want);
+}
+
+/** REPORT-H5: buffer values stand inside their card (the fixture's six- and seven-character values). */
+async function valueFit(page) {
+  return page.evaluate(() => {
+    const out = [];
+    for (const b of document.querySelectorAll(".valuefit")) {
+      const card = b.closest("section")?.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(b);
+      const ink = range.getBoundingClientRect();
+      if (b.scrollWidth > b.clientWidth + 1) out.push(`"${b.textContent}" is wider than its box`);
+      if (card && (ink.left < card.left - 1 || ink.right > card.right + 1)) out.push(`"${b.textContent}" runs past its card`);
+    }
+    return out;
+  });
+}
+
+/**
+ * REPORT-H5 H21 (SPEC 8, "Plain surfaces and plain words", all pages): a dark
+ * green header bar with the mark in light green, flat dark areas, no capitals,
+ * no middle dot, no arrow in a button, status as plain text, text sizes, and
+ * content no wider than 1720 px.
+ */
+async function plainChecks(page) {
+  return page.evaluate(() => {
+    const out = [];
+    const head = document.querySelector("header.global");
+    if (head && getComputedStyle(head).backgroundColor !== "rgb(23, 39, 29)") out.push(`the header bar is ${getComputedStyle(head).backgroundColor}, not #17271D`);
+    const logo = document.querySelector(".logo");
+    if (logo && getComputedStyle(logo).color !== "rgb(143, 211, 168)") out.push(`the Breaker mark is ${getComputedStyle(logo).color}, not light green #8FD3A8`);
+    for (const sel of ["main", "header .shell"]) {
+      const e = document.querySelector(sel);
+      if (e && e.getBoundingClientRect().width > 1720.5) out.push(`${sel} is ${Math.round(e.getBoundingClientRect().width)} px wide, more than 1720`);
+    }
+    const visible = (e) => {
+      const r = e.getBoundingClientRect();
+      const cs = getComputedStyle(e);
+      return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && parseFloat(cs.opacity) > 0.1;
+    };
+    const all = [...document.querySelectorAll("header *, main *")].filter((e) => !e.closest("dialog") && !e.closest(".sr"));
+    for (const e of all) {
+      for (const pseudo of [null, "::before", "::after"]) {
+        const bg = getComputedStyle(e, pseudo).backgroundImage;
+        if (bg && bg !== "none" && /gradient/.test(bg)) {
+          out.push(`gradient or hatching on ${e.tagName.toLowerCase()}.${[...e.classList].join(".")}${pseudo ?? ""}`);
+          break;
+        }
+      }
+    }
+    const SECONDARY = ".note,.fieldhint,.reason,.stand,.moves,.bufferline,.second,small,.trail,.foot,.choices,.about,.permission,.statements,.calc,.context,.rangeends,.thead,.env,.tab,.event,.tag,.legend,label,summary,.pair span,.fielderror,.error,.addr,.txlink,.evtext";
+    const texts = all.filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && visible(e));
+    for (const e of texts) {
+      const cs = getComputedStyle(e);
+      const t = e.textContent.trim().slice(0, 40);
+      if (cs.textTransform === "uppercase") out.push(`label in capitals: "${t}"`);
+      const svg = e instanceof SVGElement;
+      const px = parseFloat(cs.fontSize) * (svg ? e.getScreenCTM()?.a ?? 1 : 1);
+      if (px < 12.95) out.push(`text ${px.toFixed(1)} px: "${t}"`);
+      else if (px < 13.95 && !e.closest(".second")) out.push(`text ${px.toFixed(1)} px outside a table cell's second line: "${t}"`);
+      else if (!svg && px < 15.95 && e.matches("p, li, dd, .bodycopy") && !e.closest(SECONDARY)) out.push(`body text ${px.toFixed(1)} px: "${t}"`);
+    }
+    const strings = [document.querySelector("main")?.innerText ?? "", document.querySelector("header")?.innerText ?? "", ...[...document.querySelectorAll("[aria-label],[title],option")].map((e) => e.getAttribute("aria-label") ?? e.getAttribute("title") ?? e.textContent)];
+    for (const str of strings) for (const m of str.matchAll(/[^\n·]{0,30}·[^\n·]{0,30}/g)) out.push(`middle dot: "${m[0].trim()}"`);
+    for (const b of document.querySelectorAll("main button, header button, dialog button")) {
+      if (b.closest(".tabs")) continue;
+      if (/[→←➜]/.test(b.textContent) || b.querySelector("svg")) out.push(`arrow or icon in the button "${b.textContent.trim().slice(0, 40)}"`);
+    }
+    for (const e of document.querySelectorAll("main .status, main .chip, main .tag")) {
+      if (!visible(e)) continue;
+      const cs = getComputedStyle(e);
+      if (!/rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor) || parseFloat(cs.borderTopWidth) > 0) out.push(`status as a pill: "${e.textContent.trim().slice(0, 30)}"`);
+    }
+    return [...new Set(out)];
+  });
 }
 
 /** Review H10: the buffer values of a hero (and the arrow between them) stand in one row, in order. */
@@ -255,6 +387,37 @@ async function sideways(page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
 
+/** The live activity page from the recorded trip (measure/live-activity.ts), five states. */
+async function liveActivity(page, vp, stateChecks) {
+  if (existsSync(join(dist, "measure/live-activity.html"))) {
+    const SIG = "3eqmajdh5dD6PdszJYypEgYzSYxVCdmVimRQmevsKp6wxpfXuG7AgMGF7DfvHkLM3wrveyFmmboP2byCEwGfnqLr";
+    const LIVE = {
+      armed: { want: ["Rule armed", "Armed", "Granted (1 order)", "buy back up to 0.5405 BTC", "Minimum fill0.0001 BTC", "Maximum buy price101% of the mark at execution", "Shown in the keeper's own log", "Fixture, not a live account"], links: 0 },
+      executed: { want: ["Executed once", "Used up", "Bought back 0.5405 BTC", "0.5405 BTC short → flat", "0.0001–0.5405 BTC", "Buffer immediately after execution", "Position reduced"], links: 3 },
+      expired: { want: ["Rule expired", "Expired", "can no longer execute", "Arm a new rule"], links: 0 },
+      leftover: { want: ["No rule armed", "Granted, rule disarmed (arming nonce 7)", "Connect wallet"], links: 0 },
+      unreadable: { want: ["Executed once", "Details could not be read from the transaction log.", "Account buffer now"], links: 3 },
+    };
+    for (const [state, c] of Object.entries(LIVE)) {
+      const where = `${vp.name} live ${state}`;
+      await page.goto("about:blank");
+      await page.goto(`${base}/measure/live-activity.html#${state}`);
+      await page.waitForFunction((s) => document.body.dataset.ready === s, state, { timeout: 5000 }).catch(() => fail(where, "the fixture page did not render"));
+      const t = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
+      for (const w of c.want) if (!t.includes(w)) fail(where, `lacks "${w}"`);
+      if (/\blots\b/.test(t)) fail(where, "shows raw lots although the market's decimals are known");
+      if (/Asset \d/.test(t)) fail(where, "names the market by its asset id");
+      if (/not running|is running/.test(t)) fail(where, "states whether the keeper runs");
+      const links = await page.evaluate((sig) => document.querySelectorAll(`main a[href="https://explorer.solana.com/tx/${sig}"]`).length, SIG);
+      if (links !== c.links) fail(where, `${links} links to the recorded transaction, expected ${c.links}`);
+      await stateChecks(where);
+      for (const f of await plainChecks(page)) fail(where, f);
+      if (vp.name !== "320") await page.screenshot({ path: join(screens, `${vp.name}-live-${state}.png`), fullPage: true });
+    }
+  }
+
+}
+
 for (const vp of VIEWPORTS) {
   const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
@@ -337,6 +500,16 @@ for (const vp of VIEWPORTS) {
       }
       if (!(await page.locator("#accountlink").isVisible())) fail(where, "the account name link is gone");
     }
+    for (const f of await plainChecks(page)) fail(where, f);
+    if (pg.name === "stress") {
+      for (const f of await stressLayout(page, vp.width)) fail(where, f);
+      for (const f of await valueFit(page)) fail(where, f);
+      for (const f of await stressContent(page, {
+        finding: "This account is liquidated before either stop triggers.",
+        events: ["1 SOL −6.2% Liquidation. The buffer reaches 1.00×.", "2 SOL −7.0% NVDA stop at $143.30, 0.8 points after liquidation.", "3 SOL −8.0% SOL stop at $66.30, 1.8 points after liquidation."],
+      }))
+        fail(where, f);
+    }
     if (pg.name === "rule") for (const f of await ruleScreenChecks(page, vp)) fail(where, f);
     if (pg.name === "rule") {
       const t = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
@@ -344,19 +517,48 @@ for (const vp of VIEWPORTS) {
       if (!t.includes("Permission you grant on Phoenix")) fail(where, 'no heading "Permission you grant on Phoenix"');
     }
     await page.screenshot({ path: join(screens, `${vp.name}-${pg.name}.png`), fullPage: true });
+    if (pg.name === "stress") {
+      // The rule's effect switched on (REPORT-H5 H20).
+      const where2 = `${vp.name} stress rule effect`;
+      const box = page.locator("#ruleeffect");
+      if (!(await box.count())) fail(where2, 'no checkbox "Show the effect of the proposed rule"');
+      else {
+        await box.check();
+        await page.waitForTimeout(100);
+        for (const f of await stressContent(page, {
+          finding: "With the rule, liquidation moves from SOL −6.2% to −7.6%.",
+          events: [
+            "1 SOL −2.8% Breaker sells 200 SOL: buffer 2.18× to 2.54×.",
+            "2 SOL −6.2% Liquidation without the rule. The buffer reaches 1.00×.",
+            "3 SOL −7.0% NVDA stop at $143.30 is reached.",
+            "4 SOL −7.6% Liquidation with the rule, instead of −6.2%.",
+            "5 SOL −8.0% SOL stop at $66.30, 0.4 points after liquidation with the rule.",
+          ],
+        }))
+          fail(where2, f);
+        for (const f of await stressLayout(page, vp.width)) fail(where2, f);
+        for (const f of await plainChecks(page)) fail(where2, f);
+        await stateChecks(where2);
+        await page.screenshot({ path: join(screens, `${vp.name}-stress-rule.png`), fullPage: true });
+      }
+    }
   }
 
   // A real account's stress test (review H10): measure/stress-account.html,
   // values of the owner's demo account (REVIEW-app-keeper.md), and long values.
   if (existsSync(join(dist, "measure/stress-account.html"))) {
-    for (const state of ["owner", "long", "wide"]) {
+    for (const state of ["owner", "owner-rule", "long", "wide"]) {
       const where = `${vp.name} account ${state}`;
       await page.goto("about:blank");
       await page.goto(`${base}/measure/stress-account.html#${state}`);
       await page.waitForFunction((s) => document.body.dataset.ready === s, state, { timeout: 5000 }).catch(() => fail(where, "the fixture page did not render"));
-      for (const h of await heroRow(page)) fail(where, h);
+      for (const h of await valueFit(page)) fail(where, h);
       await stateChecks(where);
-      if (state === "owner") await page.screenshot({ path: join(screens, `${vp.name}-account-stress.png`), fullPage: false });
+      for (const f of await plainChecks(page)) fail(where, f);
+      for (const f of await stressLayout(page, vp.width)) fail(where, f);
+      for (const f of await stressContent(page, {})) fail(where, f);
+      if (state === "owner") await page.screenshot({ path: join(screens, `${vp.name}-account-stress.png`), fullPage: true });
+      if (state === "owner-rule") await page.screenshot({ path: join(screens, `${vp.name}-account-stress-rule.png`), fullPage: true });
     }
   }
   // A real account's rule screen (review H11 to H14): measure/rule-account.html,
@@ -367,9 +569,12 @@ for (const vp of VIEWPORTS) {
     await page.goto(`${base}/measure/rule-account.html`);
     await page.waitForFunction(() => document.body.dataset.ready === "owner", null, { timeout: 5000 }).catch(() => fail(where, "the fixture page did not render"));
     await stateChecks(where);
+    for (const f of await plainChecks(page)) fail(where, f);
     for (const f of await ruleScreenChecks(page, vp)) fail(where, f);
     await page.screenshot({ path: join(screens, `${vp.name}-account-rule.png`), fullPage: true });
   }
+  // The live activity page from the recorded trip (measure/live-activity.ts), at every width.
+  await liveActivity(page, vp, stateChecks);
   if (vp.extra) {
     await ctx.close();
     continue;
@@ -420,12 +625,12 @@ for (const vp of VIEWPORTS) {
     await page.waitForTimeout(100);
     const at = await page.evaluate(() => ({ hash: location.hash, text: document.querySelector("main")?.textContent ?? "" }));
     if (at.hash !== "#activity") fail(`${vp.name} flow`, `after "Arm demo rule" the page is ${at.hash || "stress"}, not activity`);
-    for (const want of ["Armed", "Granted · 1 order", "Local example"]) if (!at.text.includes(want)) fail(`${vp.name} flow`, `armed activity lacks "${want}"`);
+    for (const want of ["Armed", "Granted (1 order)", "Local example"]) if (!at.text.includes(want)) fail(`${vp.name} flow`, `armed activity lacks "${want}"`);
     if (at.text.includes("Executed once")) fail(`${vp.name} flow`, "shows an execution right after arming");
     for (const id of ["#demofill", "#demothin", "#demorevoke"]) if (!(await page.$(id))) fail(`${vp.name} flow`, `armed activity has no ${id}`);
     await page.click("#demothin");
     const thin = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
-    if (!thin.includes("Available 159 SOL · minimum 160 SOL. Rule stays armed.")) fail(`${vp.name} flow`, "thin liquidity is not declined with the amounts");
+    if (!thin.includes("Available 159 SOL, minimum 160 SOL. Rule stays armed.")) fail(`${vp.name} flow`, "thin liquidity is not declined with the amounts");
     await stateChecks(`${vp.name} flow armed`);
     await page.screenshot({ path: join(screens, `${vp.name}-flow-armed.png`), fullPage: true });
     await page.click("#demofill");
@@ -446,33 +651,6 @@ for (const vp of VIEWPORTS) {
     if (await page.$("#demofill")) fail(`${vp.name} flow revoke`, "Simulate fill still offered after revoke");
     await stateChecks(`${vp.name} flow revoked`);
     await page.screenshot({ path: join(screens, `${vp.name}-flow-revoked.png`), fullPage: true });
-  }
-
-  // The live activity page from the recorded trip (measure/live-activity.ts).
-  if (existsSync(join(dist, "measure/live-activity.html"))) {
-    const SIG = "3eqmajdh5dD6PdszJYypEgYzSYxVCdmVimRQmevsKp6wxpfXuG7AgMGF7DfvHkLM3wrveyFmmboP2byCEwGfnqLr";
-    const LIVE = {
-      armed: { want: ["Rule armed", "Armed", "Granted · 1 order", "buy back up to 0.5405 BTC", "Minimum fill0.0001 BTC", "Maximum buy price101% of the mark at execution", "Shown in the keeper's own log", "Fixture, not a live account"], links: 0 },
-      executed: { want: ["Executed once", "Used up", "Bought back 0.5405 BTC", "0.5405 BTC short → flat", "0.0001–0.5405 BTC", "Buffer immediately after execution", "Position reduced"], links: 3 },
-      expired: { want: ["Rule expired", "Expired", "can no longer execute", "Arm a new rule"], links: 0 },
-      leftover: { want: ["No rule armed", "Granted · rule disarmed (arming nonce 7)", "Connect wallet"], links: 0 },
-      unreadable: { want: ["Executed once", "Details could not be read from the transaction log.", "Account buffer now"], links: 3 },
-    };
-    for (const [state, c] of Object.entries(LIVE)) {
-      const where = `${vp.name} live ${state}`;
-      await page.goto("about:blank");
-      await page.goto(`${base}/measure/live-activity.html#${state}`);
-      await page.waitForFunction((s) => document.body.dataset.ready === s, state, { timeout: 5000 }).catch(() => fail(where, "the fixture page did not render"));
-      const t = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
-      for (const w of c.want) if (!t.includes(w)) fail(where, `lacks "${w}"`);
-      if (/\blots\b/.test(t)) fail(where, "shows raw lots although the market's decimals are known");
-      if (/Asset \d/.test(t)) fail(where, "names the market by its asset id");
-      if (/not running|is running/.test(t)) fail(where, "states whether the keeper runs");
-      const links = await page.evaluate((sig) => document.querySelectorAll(`main a[href="https://explorer.solana.com/tx/${sig}"]`).length, SIG);
-      if (links !== c.links) fail(where, `${links} links to the recorded transaction, expected ${c.links}`);
-      await stateChecks(where);
-      if (vp.name !== "320") await page.screenshot({ path: join(screens, `${vp.name}-live-${state}.png`), fullPage: true });
-    }
   }
 
   // One long error text on the rule screen.
