@@ -35,7 +35,8 @@ import { buildArmTransaction, buildRevokeTransaction } from "./actions";
 import { currentReceipt, gateRuleStatus, lastExecution, logEntries, readActivity, revokeDecision, ruleView, type LogRow } from "./activity";
 import { buildPermissionRevokeTransaction } from "./revoke";
 import { deploymentRecord } from "./deployment-record";
-import { armBlocker as gate, deploymentStatus, lotUnits, parseDraft, traderAccountCheck, type Draft, type Parsed, type TraderCheck } from "./rule-form";
+import { deploymentStatus, lotUnits, parseDraft, reviewBlocker, traderAccountCheck, walletBlocker, type Draft, type Field, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
+import { breakerLimits, consequence, demoArm, gateInputFor, PHOENIX_GRANTS, priceLimitLine, worstOutcome, type DemoArmed } from "./rule-view";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
 
 // ---------------------------------------------------------------------------
@@ -85,6 +86,8 @@ let wallet: Connected | null = null;
 let busy = "";
 let pageError = "";
 let loadingAccount = false;
+/** "Arm demo rule": a local example, never signed or sent. */
+let demoArmed: DemoArmed | null = null;
 
 let rpcUrl = "";
 try {
@@ -524,47 +527,25 @@ function refreshCompare(): void {
 // ---------------------------------------------------------------------------
 // Rule
 
-function parseForm(): { ok: Parsed | null; error: string } {
+function parseForm(): { ok: Parsed | null; error: string; field?: Field } {
   const l = leg(draft.symbol);
   return parseDraft(draft, l, l ? riskFor(l.symbol) : null);
 }
 
 const expiryUnix = (days: number) => Math.floor(Date.now() / 1000) + days * 86_400;
 
-function statement(p: Parsed | null): string {
-  if (!p) return "Complete the form to see the rule.";
-  const u = fmtUnits(p.maxUnits, p.leg.baseLotsDecimals);
-  return p.leg.side === "long"
-    ? `If the buffer falls below <b>${ratio(p.thresholdBps / 10_000)}</b>, sell up to <b>${u} ${esc(p.leg.symbol)}</b> from the long position. Once.`
-    : `If the buffer falls below <b>${ratio(p.thresholdBps / 10_000)}</b>, buy back up to <b>${u} ${esc(p.leg.symbol)}</b> of the short position. Once.`;
+function summaryHtml(p: Parsed | null): string {
+  if (!p) return `<p class="phrase">Complete the form to see the rule.</p>`;
+  const [first, ...rest] = consequence(p);
+  return `<p class="phrase">${esc(first!)}</p><p class="consequence">${rest.map((s) => (s.startsWith("This rule can close") ? `<b>${esc(s)}</b>` : esc(s))).join(" ")}</p><p class="consequence"><b>${esc(priceLimitLine(p.leg.side, p.limitBps))}</b> Until ${esc(utc(expiryUnix(draft.days)))}.</p>`;
 }
 
-function terms(p: Parsed | null): string {
-  if (!p) return "";
-  const limit = (p.limitBps / 100).toFixed(2);
-  const account = view.kind === "demo" ? "Sample account (simulated)" : `<span class="addr">${esc(view.authority!)}</span>`;
-  return (
-    pair("Account", account) +
-    pair("Market and direction", `${esc(p.leg.symbol)} ${p.leg.side}`) +
-    pair("At most", `${fmtUnits(p.maxUnits, p.leg.baseLotsDecimals)} ${esc(p.leg.symbol)}`) +
-    pair("Minimum fill", `${fmtUnits(p.minUnits, p.leg.baseLotsDecimals)} ${esc(p.leg.symbol)}`) +
-    pair(p.leg.side === "long" ? "Sell price floor" : "Buy price ceiling", `${p.leg.side === "long" ? (100 - p.limitBps / 100).toFixed(2) : (100 + p.limitBps / 100).toFixed(2)}% of mark at execution (${limit}%)`) +
-    pair("Until", utc(expiryUnix(draft.days)))
-  );
-}
+const ruleScenario = () => (view.kind === "demo" ? DEMO_SCENARIOS[0]! : scenario());
 
-function worstText(p: Parsed | null): string {
+function worstHtml(p: Parsed | null): string {
   if (!p) return "";
-  const sc = view.scenarios[0]!;
-  const sketch = { symbol: p.leg.symbol, maxUnits: p.maxUnits, threshold: p.thresholdBps / 10_000 };
-  const t = tripPoint(view.account, sc, sketch);
-  const s = t ?? 0;
-  const w = worstAccepted(view.account, sc, s, { symbol: p.leg.symbol, minUnits: p.minUnits, limitBps: p.limitBps });
-  const where =
-    t === null
-      ? ` At the current snapshot the buffer would go from ${ratio(w.before)} to ${ratio(w.buffer)}.`
-      : ` In the scenario “${esc(sc.label)}” the buffer reaches ${ratio(sketch.threshold)} at ${esc(sc.primary)} ${pct(t)}; such a fill takes it from ${ratio(w.before)} to ${ratio(w.buffer)} (simulated).`;
-  return `${fmtUnits(p.minUnits, p.leg.baseLotsDecimals)} ${esc(p.leg.symbol)} ${p.leg.side === "long" ? "sold" : "bought back"} at exactly the price limit, ${dollar(w.fillPrice)}.${where} A smaller or worse fill is refused and the rule stays armed. The account can still be liquidated afterwards.`;
+  const w = worstOutcome(view.account, ruleScenario(), p, ruleOpts());
+  return `<p class="big">${w.value}</p><p>${esc(w.text)}${view.kind === "demo" ? "" : ` Scenario: “${esc(ruleScenario().label)}”.`}</p>`;
 }
 
 function capNote(): string {
@@ -572,10 +553,10 @@ function capNote(): string {
   if (!l) return "";
   const r = riskFor(l.symbol);
   const reopen = `The rule applies to whatever ${esc(l.symbol)} ${l.side} position is open when it trips, until it expires, including one you close and open again.`;
-  if (!r) return `v1 reduces SOL, BTC and ETH positions only; other positions still count toward the buffer. ${view.kind === "account" && chain.risks === undefined ? "Reading the price cap from chain…" : "The price cap could not be read from chain; arming is disabled."} ${reopen}`;
+  if (!r) return `Only crypto positions (SOL, BTC, ETH) can be reduced in v1; other positions still count toward the buffer. ${view.kind === "account" && chain.risks === undefined ? "Reading the price cap from chain…" : "The price cap could not be read from chain; arming is disabled."} ${reopen}`;
   const h = highestAcceptedBps(r.maxLeverage, r.maintenanceFactorBps);
   const src = view.kind === "demo" ? "mainnet values, docs/MAINNET-FACTS.md" : "read from the perp asset map on chain";
-  return `v1 reduces SOL, BTC and ETH positions only; other positions still count toward the buffer. For ${esc(l.symbol)} the price limit can be at most ${h === null ? "—" : (h / 100).toFixed(2) + "%"} (${r.maxLeverage}× leverage, maintenance factor ${(r.maintenanceFactorBps / 100).toFixed(0)}%, ${src}), so every accepted fill raises the dollar buffer. ${reopen}`;
+  return `Only crypto positions (SOL, BTC, ETH) can be reduced in v1; other positions still count toward the buffer. For ${esc(l.symbol)} the price limit must stay below the cap: at most ${h === null ? "—" : (h / 100).toFixed(2) + "%"} (${r.maxLeverage}× leverage, maintenance factor ${(r.maintenanceFactorBps / 100).toFixed(0)}%, ${src}), so every accepted fill raises the dollar buffer. ${reopen}`;
 }
 
 function deploymentRows(): string {
@@ -593,67 +574,80 @@ function deploymentRows(): string {
   );
 }
 
-function permissions(): string {
-  return `<section class="panel permission"><div class="phead">${icon("key")}<h2>Trading permission</h2></div><h3>Granted on Phoenix</h3><p>General trading authority (position authority) for a one-time delegate address, across all of this wallet’s subaccounts. One order, expires with the rule. It cannot withdraw.</p><h3>Enforced by Breaker</h3><p>Only the Breaker program’s code limits the account, market, direction, size, price and number of successful executions. The upgrade authority can change that code.</p><h3>Side effect</h3><p>If one of your own orders in this market stands in the way of the sale, Phoenix cancels it.</p><h3>Deployment</h3>${deploymentRows()}</section>`;
+const accountName = () => (view.kind === "demo" ? "Sample account (simulated)" : view.authority!);
+
+function limitsHtml(p: Parsed | null): string {
+  if (!p) return `<p class="note">Complete the form to see the limits.</p>`;
+  return breakerLimits(p, accountName(), expiryUnix(draft.days))
+    .map(([k, v]) => pair(k, k === "Account" && view.kind === "account" ? `<span class="addr">${esc(v)}</span>` : esc(v)))
+    .join("");
 }
 
-const STATEMENTS = (symbol: string) => [
-  "The permission cannot withdraw.",
-  "The permission covers all subaccounts of this wallet.",
-  "It is general trading authority. Market, direction, quantity and reduce-only are enforced only by the Breaker program’s code.",
-  `The program’s upgrade authority can change that code. Its address is shown under Deployment.`,
-  `If one of your own orders in ${esc(symbol)} stands in the way of the sale, it is cancelled.`,
-];
+function permissions(p: Parsed | null): string {
+  const l = leg(draft.symbol);
+  return `<section class="panel permission"><div class="phead">${icon("key")}<h2>Permission granted on Phoenix</h2></div><ul>${PHOENIX_GRANTS(l?.symbol ?? "this market").map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p class="note">Position authority for a one-time delegate address, one order, until the rule expires.</p></section><section class="panel permission"><div class="phead">${icon("check")}<h2>Limits enforced by Breaker</h2></div><div id="limits">${limitsHtml(p)}</div><h3>Deployment</h3>${deploymentRows()}</section>`;
+}
 
-function armBlocker(p: Parsed | null): string {
+function gateState(p: Parsed | null): GateInput {
   const r = chain.rule;
-  return gate({
+  return gateInputFor({
     kind: view.kind,
     stale: snapshotStale(),
     parsed: p,
     record: deploymentRecord,
-    chain: chain.deployment,
-    ruleStatus: r === undefined || r === "error" ? undefined : gateRuleStatus(r.rule, nowSec()),
+    deployment: chain.deployment,
+    rule: r === undefined || r === "error" ? undefined : gateRuleStatus(r.rule, nowSec()),
+    now: nowSec(),
     walletAddress: wallet?.account.address ?? null,
     authority: view.authority,
-    traderCheck: view.traderCheck ?? null,
+    traderCheck: view.traderCheck,
   });
 }
+
+/** The demo needs no gate: its button arms a local example. */
+const ruleBlocker = (p: Parsed | null) => (view.kind === "demo" ? "" : reviewBlocker(gateState(p)));
+
+const FIELD_KEYS: Field[] = ["threshold", "symbol", "max", "min", "limit", "days"];
 
 function rule(): string {
   const reducible = view.legs.filter((l) => l.reducible);
   if (view.kind === "account" && reducible.length === 0)
-    return `${heading("Configure rule")}${snapshotBar()}<section class="panel"><h2>No position to reduce</h2><p class="subtext">v1 reduces SOL, BTC and ETH positions in the cross-margin account. This account has none; its other positions still count toward the buffer on the stress test.</p></section>${footer()}`;
-  const { ok, error } = parseForm();
-  const blocker = error ? "" : armBlocker(ok);
-  const field = (label: string, key: keyof Draft, unit: string, step: string, min: string) =>
-    `<label>${label}${unit ? " · " + unit : ""}<input id="${key}" name="${key}" type="number" inputmode="decimal" step="${step}" min="${min}" required value="${esc(String(draft[key]))}"></label>`;
+    return `${heading("Configure rule")}${snapshotBar()}<section class="panel"><h2>No position to reduce</h2><p class="bodycopy">v1 reduces crypto positions (SOL, BTC and ETH) in the cross-margin account. This account has none; its other positions still count toward the buffer on the stress test.</p></section>${footer()}`;
+  const { ok, error, field: bad } = parseForm();
+  const blocker = error ? "" : ruleBlocker(ok);
   const l = leg(draft.symbol);
   const symbolUnit = l ? esc(l.symbol) : "";
-  const limitLabel = l?.side === "short" ? "Price ceiling above mark" : "Price floor below mark";
-  const walletBtn =
-    view.kind === "account" && !wallet ? `<button class="lightbtn" id="connect">Connect wallet</button>` : "";
-  const action =
-    view.kind === "demo"
-      ? `<button class="darkbtn" id="openaccount">Load your account ${icon("arrow")}</button>`
-      : `${walletBtn}<button class="darkbtn" id="arm" ${blocker || error || busy ? "disabled" : ""}>Review and sign ${icon("arrow")}</button>`;
+  const label = (key: Field, text: string, control: string) =>
+    `<label class="${bad === key ? "bad" : ""}">${text}${control}<span class="fielderror" id="err-${key}" role="status">${bad === key ? esc(error) : ""}</span></label>`;
+  const num = (key: keyof Draft, step: string, min: string) =>
+    `<input id="${key}" name="${key}" type="number" inputmode="decimal" step="${step}" min="${min}" required value="${esc(String(draft[key]))}" aria-describedby="err-${key}">`;
+  const limitText = l?.side === "short" ? "Price limit · % above the mark" : "Price limit · % below the mark";
+  const demo = view.kind === "demo";
+  const action = demo
+    ? `<button class="darkbtn" id="arm" ${error ? "disabled" : ""}>Arm demo rule ${icon("arrow")}</button>`
+    : `<button class="darkbtn" id="arm" ${blocker || error || busy ? "disabled" : ""}>Review rule ${icon("arrow")}</button>`;
+  const hint = demo ? "A local example: nothing is signed or sent." : "Your wallet is asked only when you confirm.";
   return (
-    heading("Configure rule") +
+    heading("Configure rule", "", demo ? "A preview with the sample account. Load your own account to arm a rule on chain." : "") +
     snapshotBar() +
     `<div class="split"><div><section class="panel"><div class="phead">${icon("sliders")}<h2>Execution limits</h2></div><form id="ruleform" novalidate><div class="fields">` +
-    field("Buffer below", "threshold", "× maintenance", ".01", "1.01") +
-    `<label>Position to reduce<select name="symbol" id="symbol">${view.legs
-      .map((x) => `<option value="${esc(x.symbol)}" ${x.symbol === draft.symbol ? "selected" : ""} ${x.reducible ? "" : "disabled"}>${esc(x.symbol)} ${x.side}${x.reducible ? "" : " · not reducible in v1"}</option>`)
-      .join("")}</select></label>` +
-    field("Maximum sale", "max", symbolUnit, "any", "0") +
-    field("Minimum fill", "min", symbolUnit, "any", "0") +
-    field(limitLabel, "limit", "%", ".01", "0") +
-    `<label>Expires after<select name="days" id="days">${[1, 3, 7].map((n) => `<option value="${n}" ${n === draft.days ? "selected" : ""}>${n}${n === 1 ? " day" : " days"}</option>`).join("")}</select></label>` +
-    `<p class="fieldnote">${capNote()}</p></div></form></section>${permissions()}</div>` +
-    `<aside><section class="summary"><div class="caption">Rule preview</div><p class="phrase" id="phrase">${statement(ok)}</p><div id="terms">${terms(ok)}</div></section>` +
-    `<div class="warning"><b>Worst accepted outcome</b><p id="worst">${worstText(ok)}</p></div>` +
-    `<section class="panel" style="margin-top:14px"><h3>Before you sign</h3><ul class="statements">${STATEMENTS(l?.symbol ?? "this market").map((s) => `<li>${s}</li>`).join("")}</ul></section>` +
-    `<div class="signrow"><small class="reason">${esc(error || blocker || busy) || (view.kind === "account" ? "Your wallet shows the transaction before it is sent." : "")}</small><div class="btnrow">${action}</div></div><div id="error" class="error" role="status"></div></aside></div>` +
+    label("threshold", "Trigger · buffer below × maintenance", num("threshold", ".01", "1.01")) +
+    label(
+      "symbol",
+      "Position to reduce",
+      `<select name="symbol" id="symbol" aria-describedby="err-symbol">${view.legs
+        .map((x) => `<option value="${esc(x.symbol)}" ${x.symbol === draft.symbol ? "selected" : ""} ${x.reducible ? "" : "disabled"}>${esc(x.symbol)} ${x.side}${x.reducible ? "" : " · not crypto, not reducible in v1"}</option>`)
+        .join("")}</select>`,
+    ) +
+    label("max", `Maximum sale${symbolUnit ? " · " + symbolUnit : ""}`, num("max", "any", "0")) +
+    label("min", `Minimum fill${symbolUnit ? " · " + symbolUnit : ""}`, num("min", "any", "0")) +
+    label("limit", limitText, num("limit", ".01", "0")) +
+    label("days", "Expires after", `<select name="days" id="days">${[1, 3, 7].map((n) => `<option value="${n}" ${n === draft.days ? "selected" : ""}>${n}${n === 1 ? " day" : " days"}</option>`).join("")}</select>`) +
+    `</div><p class="fieldnote">${capNote()}</p></form></section></div>` +
+    `<aside><section class="summary"><div class="caption">Consequence</div><div id="summary">${summaryHtml(ok)}</div></section>` +
+    `<div class="warning"><b>Worst accepted outcome</b><div id="worst">${worstHtml(ok)}</div></div>` +
+    permissions(ok) +
+    `<div class="signrow"><small class="reason" id="reason">${esc(error || blocker || busy || hint)}</small><div class="btnrow">${action}</div></div><div id="error" class="error" role="status"></div></aside></div>` +
     footer()
   );
 }
@@ -663,15 +657,21 @@ function readForm(): void {
   if (!f) return;
   const get = (k: string) => (f.elements.namedItem(k) as HTMLInputElement | HTMLSelectElement).value;
   draft = { threshold: get("threshold"), symbol: get("symbol"), max: get("max"), min: get("min"), limit: get("limit"), days: Number(get("days")) };
-  const { ok, error } = parseForm();
-  $("phrase")!.innerHTML = statement(ok);
-  $("terms")!.innerHTML = terms(ok);
-  $("worst")!.innerHTML = worstText(ok);
-  const blocker = error ? "" : armBlocker(ok);
-  const reason = document.querySelector(".signrow .reason");
-  if (reason) reason.textContent = error || blocker || busy || (view.kind === "account" ? "Your wallet shows the transaction before it is sent." : "");
+  const { ok, error, field: bad } = parseForm();
+  $("summary")!.innerHTML = summaryHtml(ok);
+  $("limits")!.innerHTML = limitsHtml(ok);
+  $("worst")!.innerHTML = worstHtml(ok);
+  for (const k of FIELD_KEYS) {
+    const el = $("err-" + k);
+    if (!el) continue;
+    el.textContent = bad === k ? error : "";
+    el.closest("label")?.classList.toggle("bad", bad === k);
+  }
+  const blocker = error ? "" : ruleBlocker(ok);
+  const hint = view.kind === "demo" ? "A local example: nothing is signed or sent." : "Your wallet is asked only when you confirm.";
+  $("reason")!.textContent = error || blocker || busy || hint;
   const arm = $("arm") as HTMLButtonElement | null;
-  if (arm) arm.disabled = !!(error || blocker || busy);
+  if (arm) arm.disabled = !!(error || (view.kind === "account" && (blocker || busy)));
 }
 
 function changeSymbol(): void {
@@ -693,27 +693,57 @@ function changeSymbol(): void {
   $("symbol")?.focus();
 }
 
+/** The confirm step: the same values as the form and summary. The wallet is asked only from here. */
 function reviewSignature(): void {
   const { ok } = parseForm();
-  if (!ok || armBlocker(ok)) return;
+  if (!ok) return;
   const p = ok;
+  const demo = view.kind === "demo";
+  if (!demo && ruleBlocker(p)) return;
   // The expiry shown here is the one signed: computed once.
-  const expiresAt = BigInt(expiryUnix(draft.days));
+  const now = Math.floor(Date.now() / 1000);
+  const expiresAt = now + draft.days * 86_400;
+  const rows = breakerLimits(p, accountName(), expiresAt)
+    .map(([k, v]) => pair(k, k === "Account" && !demo ? `<span class="addr">${esc(v)}</span>` : esc(v)))
+    .join("");
+  const wallets = demo ? [] : solanaWallets();
+  const confirm = demo
+    ? `<button id="confirmDemo" class="darkbtn">Arm demo rule</button>`
+    : wallet
+      ? `<button class="darkbtn" data-sign="-1">Sign in ${esc(wallet.name)}</button>`
+      : wallets.length === 0
+        ? `<span class="note">No Solana wallet that supports the Wallet Standard was found in this browser.</span>`
+        : wallets.map((w, i) => `<button class="darkbtn" data-sign="${i}">Connect ${esc(w.name)} and sign</button>`).join("");
   showDialog(
-    `<h2 id="dialogtitle">Confirm rule</h2><p class="bodycopy">Your wallet will ask you to sign one transaction: create the Phoenix permission for a new delegate address, set it for one order until the rule expires, and arm the rule.</p>` +
-      pair("Account", `<span class="addr">${esc(view.authority!)}</span>`) +
-      pair("Position", `${esc(p.leg.symbol)} ${p.leg.side}`) +
-      pair("Fill range", `${fmtUnits(p.minUnits, p.leg.baseLotsDecimals)}–${fmtUnits(p.maxUnits, p.leg.baseLotsDecimals)} ${esc(p.leg.symbol)}`) +
-      pair("Trigger", `Below ${ratio(p.thresholdBps / 10_000)}`) +
-      pair("Price limit", `${(p.limitBps / 100).toFixed(2)}% ${p.leg.side === "long" ? "below" : "above"} mark`) +
-      pair("Expires", utc(Number(expiresAt))) +
-      `<ul class="statements">${STATEMENTS(p.leg.symbol).map((s) => `<li>${s}</li>`).join("")}</ul><div class="dialogrow"><button id="cancelDialog" class="lightbtn">Back</button><button id="confirmSign" class="darkbtn">Sign in ${esc(wallet!.name)}</button></div>`,
+    `<h2 id="dialogtitle">${demo ? "Arm demo rule" : "Confirm rule"}</h2><p class="bodycopy">${
+      demo
+        ? "A local example with the sample account. Nothing is signed or sent, and no wallet is asked."
+        : "Your wallet will ask you to sign one transaction: create the Phoenix permission for a new delegate address, set it for one order until the rule expires, and arm the rule."
+    }</p>${rows}<h3>Permission granted on Phoenix</h3><ul class="statements">${PHOENIX_GRANTS(p.leg.symbol).map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p id="dlgerror" class="error" role="alert"></p><div class="dialogrow"><button id="cancelDialog" class="lightbtn">Back</button><div class="btnrow">${confirm}</div></div>`,
     "cancelDialog",
   );
-  bind("confirmSign", "click", () => {
+  bind("confirmDemo", "click", () => {
     ($("dialog") as HTMLDialogElement).close();
-    void armRule(p, expiresAt);
+    demoArmed = demoArm(p, now, draft.days);
+    navigate("activity");
   });
+  document.querySelectorAll<HTMLButtonElement>("[data-sign]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const i = Number(b.dataset.sign);
+      try {
+        if (i >= 0) wallet = await connectWallet(wallets[i]!, view.authority);
+        const w = walletBlocker(wallet?.account.address ?? null, view.authority);
+        if (w) {
+          $("dlgerror")!.textContent = w;
+          return;
+        }
+        ($("dialog") as HTMLDialogElement).close();
+        void armRule(p, BigInt(expiresAt));
+      } catch (e) {
+        $("dlgerror")!.textContent = (e as Error).message;
+      }
+    }),
+  );
 }
 
 async function armRule(p: Parsed, expiresAt: bigint): Promise<void> {
@@ -972,6 +1002,7 @@ function useSample(): void {
   shock = DEMO_OPENING_SHOCK;
   ruleLine = false;
   draft = demoDraft();
+  demoArmed = null;
   chain = {};
   pageError = "";
   const url = new URL(location.href);
