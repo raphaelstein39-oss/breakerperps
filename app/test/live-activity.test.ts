@@ -196,3 +196,13 @@ test("H1: the rule on chain's own execution entry uses its market even when its 
   const t = text(liveActivityHtml(input({ rule: r, state: "tripped", permission: "used-up", events: [event("T1", "trip", tripLog, 7n)] })));
   expect(t).toContain("400 SOL long → 200 SOL long. Buffer");
 });
+
+// REPORT-H7 task 1, SPEC 8 (draft 19): the way to the rule page reads "Preview a rule" while the
+// account cannot be armed (program not deployed) and "Set up a rule" where it can; also for an expired rule.
+test("task 1: live activity without a rule and with an expired rule, in both states", () => {
+  const labels = (html: string) => [...html.matchAll(/<button[^>]*data-nav="rule"[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
+  for (const [canArm, want] of [[false, "Preview a rule"], [true, "Set up a rule"]] as const) {
+    expect(labels(liveActivityHtml(input({ rule: null, state: "none", permission: "none", canArm })))).toEqual([want]);
+    expect(labels(liveActivityHtml(input({ rule: solRule({ expiresAt: 1n }), state: "expired", permission: "expired", canArm })))).toEqual([want]);
+  }
+});

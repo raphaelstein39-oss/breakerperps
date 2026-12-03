@@ -724,7 +724,7 @@ async function liveActivity(page, vp, stateChecks) {
     const LIVE = {
       armed: { want: ["Rule armed", "Armed", "Granted (1 order)", "buy back up to 0.5405 BTC", "Minimum fill0.0001 BTC", "Maximum buy price101% of the mark at execution", "Shown in the keeper's own log", "Fixture, not a live account"], links: 0 },
       executed: { want: ["Executed once", "Used up", "Bought back 0.5405 BTC", "0.5405 BTC short → flat", "0.0001–0.5405 BTC", "Buffer immediately after execution", "Position reduced"], links: 3 },
-      expired: { want: ["Rule expired", "Expired", "can no longer execute", "arming a new rule replaces it", "Preview a one-time reduction"], links: 0 },
+      expired: { want: ["Rule expired", "Expired", "can no longer execute", "arming a new rule replaces it", "Preview a rule"], links: 0 },
       leftover: { want: ["No rule armed", "Granted, rule disarmed (arming nonce 7)", "Connect wallet"], links: 0 },
       unreadable: { want: ["Executed once", "Details could not be read from the transaction log.", "Account buffer now"], links: 3 },
     };
@@ -1159,6 +1159,13 @@ for (const [action, labels] of actionLabels) {
   console.log(`  ${action}: ${[...labels.keys()].map((l) => `"${l}"`).join(", ")}`);
   if (labels.size > 1) fail("labels", `"${action}" is labelled ${[...labels].map(([l, w]) => `"${l}" (${w})`).join(" and ")}`);
 }
+// REPORT-H7 task 1, SPEC 8 (draft 19): the way to the rule page reads "Preview a rule" while the
+// account on screen cannot be armed. This build has no deployed program (the chain is not
+// reachable), so every page must preview. "Set up a rule" is proved in test/labels.test.ts and
+// test/live-activity.test.ts: the browser shows it only after the deploy.
+const toRule = actionLabels.get("go to rule");
+if (!toRule) fail("labels", "no page offers the way to the rule page");
+else for (const [l, w] of toRule) if (l !== "Preview a rule") fail("labels", `the way to the rule page reads "${l}" (${w}) without a deployed program; want "Preview a rule"`);
 console.log("controls (hover / pressed / focus):");
 for (const [kind, s] of controlInventory) console.log(`  ${kind}: ${s.hover ? "hover" : "NO hover"}, ${s.pressed ? "pressed" : "NO pressed"}, ${s.focus ? "focus" : "NO focus"} (${s.pages.length} pages)`);
 

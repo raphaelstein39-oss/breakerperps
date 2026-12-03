@@ -11,11 +11,13 @@ import { crossing, evaluate, tripPoint, withRule, type RuleOptions, type RuleSke
 import type { Leg } from "./account";
 import { drawChart, sample, type ChartSpec } from "./chart";
 import { stressFinding, type Finding, type StressEvent } from "./findings";
-import { esc, fmtUnits, money, ratio, RULE_ACTION, usd } from "./html";
+import { esc, fmtUnits, money, ratio, ruleAction, usd } from "./html";
 import { moveLabel, moveSubject, movesLine, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
 
 export interface StressPageInput {
   kind: "demo" | "account";
+  /** An account that can be armed: loaded, and the program deployed (REPORT-H7 task 1). */
+  canArm?: boolean;
   /** The trail above the finding: "Phoenix / <account link>". */
   trail: string;
   /** The heading's action, e.g. the "Open your account" button. */
@@ -78,7 +80,7 @@ export function stressPageHtml(i: StressPageInput): string {
     `<div class="rangehead"><label for="shock" id="rangelabel"></label><output id="out" for="shock"></output></div><input id="shock" class="range" type="range" min="0" max="${max}" step=".1" value="${i.shock}"><div class="rangeends"><span>0%</span><span>${moveLabel(factor(i.scenario) * max)}</span></div><p class="moves" id="moves"></p>` +
     `<div class="inscenario"><span>Buffer in this scenario (simulated)</span><b class="valuefit" id="b1"></b></div><p class="chip" id="chip"></p><p class="verdict" id="verdict"></p><p class="ruleout" id="ruleout" role="status"></p></section>`;
   const stops = `<section class="card stopscard" aria-labelledby="stoptitle"><div class="cardhead"><h2 id="stoptitle">Positions and stops</h2><p class="stand" id="stopcount"></p></div><div class="tablewrap" role="table" aria-label="Positions and stops"><div class="row thead" role="row"><div role="columnheader">Position</div><div class="mark" role="columnheader">Mark</div><div role="columnheader">In scenario</div><div role="columnheader">Stop</div></div><div id="rows" role="rowgroup"></div></div></section>`;
-  const actions = `<div class="sideactions">${demo ? `<button class="darkbtn" data-nav="compare">Compare with and without Breaker</button>` : ""}<button class="${demo ? "lightbtn" : "darkbtn"}" data-nav="rule">${RULE_ACTION}</button></div><details class="metrics"><summary>Margin breakdown</summary><dl id="margins"></dl></details>`;
+  const actions = `<div class="sideactions">${demo ? `<button class="darkbtn" data-nav="compare">Compare with and without Breaker</button>` : ""}<button class="${demo ? "lightbtn" : "darkbtn"}" data-nav="rule">${ruleAction(i.kind === "account" && !!i.canArm)}</button></div><details class="metrics"><summary>Margin breakdown</summary><dl id="margins"></dl></details>`;
   return `${i.snapshot}<div class="stressgrid">${left}<aside class="stressside" aria-label="Buffer, scenario and positions">${now}${scenario}${stops}${actions}</aside></div>${i.footer}`;
 }
 

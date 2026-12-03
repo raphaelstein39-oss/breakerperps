@@ -16,7 +16,7 @@ import type { MarketInfo } from "./account";
 import type { BoundEvent } from "./chain";
 import { currentExecution, lastExecution, logEntries, type LogRow, type RuleView } from "./activity";
 import { permissionLine, ruleLine } from "./demo-activity";
-import { esc, explorer, fmtUnits, icon, money, pair, ratio, short, statusLines, RULE_ACTION } from "./html";
+import { esc, explorer, fmtUnits, icon, money, pair, ratio, short, statusLines, ruleAction } from "./html";
 import { refusalText } from "./refusals";
 import { priceLimitLine, utc } from "./wording";
 
@@ -110,6 +110,8 @@ function receipt(e: BoundEvent, m: MarketRef, rule: RuleAccount | null): string 
 }
 
 export interface LiveInput {
+  /** The program is deployed, so this account can be armed (REPORT-H7 task 1). */
+  canArm?: boolean;
   /** Already built by main.ts: heading with the account link, the snapshot bar, the footer. */
   heading: string;
   snapshotBar: string;
@@ -151,13 +153,13 @@ export function liveActivityHtml(i: LiveInput): string {
     const head = i.state === "armed" ? "Rule armed" : i.state === "expired" ? "Rule expired" : ruleLine("tripped");
     const expiredNote =
       i.state === "expired"
-        ? `<p class="bodycopy">This rule is past its expiry: it can no longer execute, and arming a new rule replaces it.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">${RULE_ACTION}</button></div>`
+        ? `<p class="bodycopy">This rule is past its expiry: it can no longer execute, and arming a new rule replaces it.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">${ruleAction(!!i.canArm)}</button></div>`
         : "";
     const [k, v] = priceLimit(rr.side, rr.maxSlippageBps);
     const max = rr.side === "long" ? "sell" : "buy back";
     main = `<section class="summary"><div class="state">${esc(head)}</div><p class="phrase">If the buffer falls below <b class="trig">${ratio(rr.thresholdBps / 10_000)}</b>, ${max} up to <b>${esc(qty(rr.maxBaseLots, m))}${m.decimals === null ? ` ${esc(m.symbol)}` : ""}</b>. Once.</p>${pair("Account buffer now", nowText)}${pair("Minimum fill", esc(qty(rr.minBaseLots, m)))}${pair(esc(k), esc(v))}${pair("Expires", utc(Number(rr.expiresAt)))}${expiredNote}</section>`;
   } else
-    main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">There is no Breaker rule for this account on chain.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">${RULE_ACTION}</button></div></section>`;
+    main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">There is no Breaker rule for this account on chain.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">${ruleAction(!!i.canArm)}</button></div></section>`;
   const walletGate = i.owner === "none" ? `<button class="lightbtn" id="connect">Connect wallet</button>` : i.owner === "other" ? `<span class="reason">The connected wallet does not own this account.</span>` : "";
   const revokeBlock = rr
     ? i.owner === "owner"

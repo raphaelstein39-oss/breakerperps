@@ -1,8 +1,5 @@
 // Small HTML helpers shared by main.ts and the page modules. No state.
 
-/** The way to the rule page, on every page (REPORT-H6 H38: the stress test's label). */
-export const RULE_ACTION = "Preview a one-time reduction";
-
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const money = (n: number) => (n < 0 ? "−$" : "$") + Math.round(Math.abs(n)).toLocaleString("en-US");
 export const ratio = (n: number) => (!Number.isFinite(n) || n > 999 ? ">999×" : n.toFixed(2) + "×");
@@ -31,3 +28,10 @@ export function statusLines(lines: { label: string; value: string; note?: string
 }
 /** Dollars with cents; from 1,000 with a thousands separator (REPORT-H6 H30). */
 export const usd = (n: number): string => (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * The way to the rule page, on every page (SPEC 8 draft 19, REPORT-H7 task 1): "Preview a rule"
+ * while the account on screen cannot be armed (the sample account, or the program is not
+ * deployed), "Set up a rule" where it can.
+ */
+export const ruleAction = (canArm: boolean): string => (canArm ? "Set up a rule" : "Preview a rule");
