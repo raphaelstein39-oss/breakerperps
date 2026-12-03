@@ -2,7 +2,7 @@
 // and its guided comparison. A fixed sample, not an account on chain: every
 // number derived from it is simulated.
 
-import { crossing, evaluate, tripPoint, withRule, type RuleOptions, type Scenario, type StressAccount } from "./stress";
+import { afterSale, crossing, evaluate, tripPoint, withRule, type RuleOptions, type Scenario, type StressAccount } from "./stress";
 
 const NVDA = { symbol: "NVDA", units: 350, mark: 150.84, maintenanceRate: 1 / (2 * 20) };
 const SOL = { symbol: "SOL", units: 400, mark: 72.07, maintenanceRate: 1 / (2 * 25) };
@@ -94,4 +94,34 @@ export function comparison(): ComparisonStep[] {
       withLiquidationAt: crossing(DEMO_ACCOUNT, sc, 1, 50, rule, DEMO_RULE_OPTIONS) ?? undefined,
     },
   ];
+}
+
+export interface SaleCost {
+  /** Taker fee of the sale, dollars. */
+  fee: number;
+  /** How much below the mark the sale filled, dollars: units x (mark - fill price). */
+  belowMark: number;
+  /** The fill price as a share of the mark (0.998). */
+  fillOfMark: number;
+  /** The lowest sale price the rule accepts, as a share of the mark (1 - price limit). */
+  minSaleOfMark: number;
+  soldUnits: number;
+  /** Collateral value if both markets returned to their starting prices after the sale. */
+  backAtStart: { without: number; with: number };
+}
+
+/** What the comparison's one sale cost (SPEC 8.1 and 10, draft 17), from the same model as the path. */
+export function saleCost(): SaleCost {
+  const sc = DEMO_SCENARIOS[0]!;
+  const rule = { symbol: DEMO_RULE.symbol, maxUnits: DEMO_RULE.maxUnits, threshold: DEMO_RULE.threshold };
+  const tripAt = tripPoint(DEMO_ACCOUNT, sc, rule, DEMO_TRIP_STEP)!;
+  const sale = withRule(DEMO_ACCOUNT, sc, tripAt, rule, tripAt, DEMO_RULE_OPTIONS)!;
+  return {
+    fee: sale.fee,
+    belowMark: sale.soldUnits * Math.abs(sale.tripPrice - sale.fillPrice),
+    fillOfMark: 1 - DEMO_FILL_DISCOUNT,
+    minSaleOfMark: 1 - DEMO_RULE.limitBps / 10_000,
+    soldUnits: sale.soldUnits,
+    backAtStart: { without: evaluate(DEMO_ACCOUNT, sc, 0).ec, with: afterSale(DEMO_ACCOUNT, sc, 0, rule, tripAt, DEMO_RULE_OPTIONS).ec },
+  };
 }

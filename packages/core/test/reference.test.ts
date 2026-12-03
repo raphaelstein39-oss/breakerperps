@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { comparison, DEMO_ACCOUNT, DEMO_FILL_DISCOUNT, DEMO_RULE, DEMO_SCENARIOS, DEMO_STOPS, DEMO_TRIP_STEP } from "../src/demo";
-import { crossing, evaluate, tripPoint, withRule, worstAccepted } from "../src/stress";
+import { comparison, saleCost, DEMO_ACCOUNT, DEMO_FILL_DISCOUNT, DEMO_RULE, DEMO_SCENARIOS, DEMO_STOPS, DEMO_TRIP_STEP } from "../src/demo";
+import { afterSale, crossing, evaluate, tripPoint, withRule, worstAccepted } from "../src/stress";
 
 // Every expected number is from SPEC.md section 10 (reference scenario).
 const r = (n: number, d: number) => Number(n.toFixed(d));
@@ -82,4 +82,42 @@ test("the demo receipt is the comparison's sale: SOL -2.8%, 2.18x to 2.54x, and 
   const deep = withRule(DEMO_ACCOUNT, paired, 9, { ...rule, threshold: 0.5 }, undefined, opts);
   expect(deep).not.toBeNull();
   expect(deep!.soldUnits).toBe(200);
+});
+
+// REPORT-H6 H33, SPEC 8.1 and 10 (draft 17): collateral value along the path, in dollars.
+// The owner's hand figures from section 10, unrounded: 4036.94 / 4004.02, 1641.57 / 2127.56,
+// 5900.00 / 5463.49. The model decides; a deviation of more than a dollar is reported, not fitted.
+test("H33: collateral value with and without the rule at start, sale and outcome", () => {
+  const [start, sale, outcome] = comparison();
+  expect([start!.withoutEc, start!.withEc]).toEqual([5900, 5900]);
+  expect(sale!.withoutEc).toBeCloseTo(4036.94, 2);
+  expect(sale!.withEc).toBeCloseTo(4004.02, 2);
+  expect(outcome!.withoutEc).toBeCloseTo(1641.57, 2);
+  expect(outcome!.withEc).toBeCloseTo(2127.56, 2);
+});
+
+test("H33: what the sale cost: fee, the amount below the mark, the minimum sale price, and both markets back at their start", () => {
+  const c = saleCost();
+  expect(c.fee).toBeCloseTo(4.894, 3);
+  // 200 SOL at 99.8% of the mark 70.05: 0.2% of 200 x 70.05.
+  expect(c.belowMark).toBeCloseTo(28.02, 2);
+  expect(c.fillOfMark).toBe(0.998);
+  expect(c.minSaleOfMark).toBe(0.985);
+  expect(c.soldUnits).toBe(200);
+  expect(c.backAtStart.without).toBeCloseTo(5900, 6);
+  expect(c.backAtStart.with).toBeCloseTo(5463.49, 2);
+  // The sale itself: the account with the rule holds fee plus the amount below the mark less at that moment.
+  const sale = comparison()[1]!;
+  expect(sale.withoutEc - sale.withEc).toBeCloseTo(c.fee + c.belowMark, 9);
+});
+
+test("H33: after the sale the account moves on with the reduced position, in either direction", () => {
+  const sc = DEMO_SCENARIOS[0]!;
+  const rule = { symbol: "SOL", maxUnits: DEMO_RULE.maxUnits, threshold: DEMO_RULE.threshold };
+  const opts = { step: DEMO_TRIP_STEP, fillDiscount: DEMO_FILL_DISCOUNT };
+  const tripAt = comparison()[1]!.sol;
+  for (const s of [2.8, 4, 6.4, 9]) expect(afterSale(DEMO_ACCOUNT, sc, s, rule, tripAt, opts).ec).toBeCloseTo(withRule(DEMO_ACCOUNT, sc, s, rule, tripAt, opts)!.ec, 9);
+  // Back at 0%: the SOL still held and NVDA regain their fall; the 200 SOL sold do not.
+  const back = afterSale(DEMO_ACCOUNT, sc, 0, rule, tripAt, opts);
+  expect(back.ec).toBeCloseTo(saleCost().backAtStart.with, 9);
 });

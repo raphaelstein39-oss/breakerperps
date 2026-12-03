@@ -124,6 +124,23 @@ export function withRule(
   const leg = account.positions.find((p) => p.symbol === rule.symbol);
   if (!leg || leg.units === 0) return null;
   if (tripAt === null || s < tripAt) return null;
+  return sold(account, scenario, s, rule, tripAt, opts, leg);
+}
+
+/**
+ * The account after the rule's one sale at `tripAt`, moved on to the price
+ * move `s` with the reduced position: the same calculation as withRule, but
+ * also for a move back below the trip point (REPORT-H6 H33: both markets
+ * return to their starting prices after the sale). Throws if the rule has no
+ * position to reduce.
+ */
+export function afterSale(account: StressAccount, scenario: Scenario, s: number, rule: RuleSketch, tripAt: number, opts: RuleOptions = {}): RuleReading {
+  const leg = account.positions.find((p) => p.symbol === rule.symbol);
+  if (!leg || leg.units === 0) throw new Error(`no ${rule.symbol} position to reduce`);
+  return sold(account, scenario, s, rule, tripAt, opts, leg);
+}
+
+function sold(account: StressAccount, scenario: Scenario, s: number, rule: RuleSketch, tripAt: number, opts: RuleOptions, leg: StressPosition): RuleReading {
   const at = evaluate(account, scenario, tripAt);
   const tripPrice = at.prices[leg.symbol]!;
   const soldUnits = Math.min(rule.maxUnits, Math.abs(leg.units));
