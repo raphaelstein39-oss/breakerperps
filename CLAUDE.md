@@ -42,16 +42,17 @@ These are the security properties. A change that breaks one of them is wrong eve
 
 ```sh
 # program: default build (the only one that may be deployed), then the
-# test-only build with the gate probe and the inherited example instructions
-cargo build-sbf --manifest-path programs/breaker/Cargo.toml
-cargo build-sbf --manifest-path programs/breaker/Cargo.toml --features test-only   --sbf-out-dir programs/breaker/target/test-only
+# test-only build with the gate probe and the inherited example instructions.
+# Both SBPF v3 (SPEC 11e); tests/sbpf_version.rs fails on any other format.
+cargo build-sbf --manifest-path programs/breaker/Cargo.toml --arch v3
+cargo build-sbf --manifest-path programs/breaker/Cargo.toml --arch v3 --features test-only --sbf-out-dir programs/breaker/target/test-only
 
 # program tests: run both. Without --features test-only the gate and inherited
 # tests are not compiled (required-features) and nextest does not list them,
 # not even as skipped.
 PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture
 PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture --features test-only
-# 2 December: 47 passed (default) and 62 passed (test-only), 0 skipped both times
+# 3 December, v3 builds: 48 passed (default) and 64 passed (test-only), 0 skipped both times
 
 # mainnet facts, read-only, needs HELIUS_RPC_URL from .env in the environment
 cargo run --manifest-path programs/breaker/Cargo.toml --example mainnet_facts -- docs/MAINNET-FACTS.md

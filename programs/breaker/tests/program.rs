@@ -961,6 +961,21 @@ fn trip_cost_with_three_open_positions() {
     assert!(units <= TRIP_COMPUTE_UNIT_LIMIT as u64);
 }
 
+/// The arm transaction as the web app sends it: CreatePermission,
+/// SetPermission, arm. The app sets no compute budget instruction, so the
+/// runtime's default applies: 200,000 CU per instruction. The tightest case is
+/// a re-arm with an existing permission (two instructions, 400,000).
+#[test]
+fn arm_cost_compute_units() {
+    let mut s = opened();
+    let params = default_arm_params(s.expires_at);
+    let ixs = s.arm_tx(&params, POSITION_AUTHORITY_PERMISSION, params.expires_at, 1);
+    let seed = s.actor.seed.clone();
+    let tx = s.send_tx(ixs, &seed, 1_400_000).expect("arm should succeed");
+    println!("COST arm (create permission, set permission, arm): compute_units={}", tx.compute_units_consumed);
+    assert!(tx.compute_units_consumed <= 400_000);
+}
+
 impl Scenario {
     /// Trips the default rule and prints compute units, account keys and
     /// transaction size.

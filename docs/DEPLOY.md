@@ -47,24 +47,34 @@ the owner's call.
 
 ## Program
 
-Only the default build is ever deployed (SPEC.md section 11c):
+The deployed build is the default (non-test) build in SBPF v3 (SPEC.md
+sections 11c and 11e):
 
 ```
-cargo build-sbf --manifest-path programs/breaker/Cargo.toml
+cargo build-sbf --manifest-path programs/breaker/Cargo.toml --arch v3
 ```
 
-Output: `programs/breaker/target/deploy/breaker.so`. Measured on 3 December
-at commit 8814d6d with solana-cli 4.1.2 (Agave), platform-tools v1.54:
+Output: `programs/breaker/target/deploy/breaker.so`. Before deploying, run
+both program suites on this build and on the v3 test-only build (commands in
+`CLAUDE.md`); `tests/sbpf_version.rs` fails if either file is not v3.
 
-| | |
-| --- | --- |
-| Default build | 175,784 bytes, SBPF v0 (`e_flags` 0) |
-| Rent, programdata account (175,784 + 45 bytes) | 1.22466072 SOL |
-| Rent, program account (36 bytes) | 0.00114144 SOL |
-| Paid by the deployer on a local validator, all in | 1.22669216 SOL |
+Measured on 3 December at commit 02984b5 with solana-cli 4.1.2 (Agave),
+platform-tools v1.54:
+
+| | v3 (deploy build) | v0 (fallback) |
+| --- | --- | --- |
+| File | 166,392 bytes, `e_machine` 247, `e_flags` 3 | 175,784 bytes, `e_machine` 263, `e_flags` 0 |
+| SHA-256 | `9b208cd7…e329c404` | `e6305de1…2437ee97` |
+| Rent, programdata account (file + 45 bytes) | 1.1592924 SOL | 1.22466072 SOL |
+| Rent, program account (36 bytes) | 0.00114144 SOL | 0.00114144 SOL |
+| Paid by the deployer on a local validator, all in | 1.16127884 SOL | 1.22669216 SOL |
+| Program suites | 48 and 64 passed, 0 skipped | 47 and 62 passed, 0 skipped (2 December, before the v3 and arm-cost tests) |
+| Compute units, arm transaction (create permission, set permission, arm) | 43,170 | 43,178 |
+| Compute units, trip with two / three positions | 176,836 / 193,065 | 176,865 / 193,094 |
+| Compute units, trip that cancels an own resting bid | 203,527 | 203,556 |
 
 The deploy first writes a buffer account of the same size and then moves
-its lamports into the programdata account, so about 1.23 SOL plus fees is
+its lamports into the programdata account, so about 1.16 SOL plus fees is
 needed once. A later upgrade needs a second buffer of the new size for the
 duration of the upgrade; its lamports come back when it is consumed.
 
@@ -72,22 +82,24 @@ duration of the upgrade; its lamports come back when it is consumed.
 length (checked on the local validator). A larger `--max-len` leaves room
 for bigger upgrades and costs rent for the extra bytes.
 
+Checked on a local validator: with SIMD-0500 active, the v0 file is refused
+and the v3 file deploys; with SIMD-0500 inactive (mainnet on 3 December) the
+v3 file deploys too. In both cases the dump matched the recorded SHA-256.
+
 ### SBPF version: check before deploying
 
-The default build is SBPF v0. On mainnet, feature
-`B8JJXCy5amZyWG9r7EnUYLwzXSXTxG7GZ1qZ1qggo83g` (SIMD-0500, "Disable
-deployment of SBPF v0, v1 and v2 programs") was **inactive** on 3 December,
-so a v0 deploy works today. If it activates first, the deploy is refused
-("Detected sbpf_version required by the executable which are not enabled";
-that is what a local validator with all features active returns). Check:
+Feature `B8JJXCy5amZyWG9r7EnUYLwzXSXTxG7GZ1qZ1qggo83g` (SIMD-0500, "Disable
+deployment of SBPF v0, v1 and v2 programs") was inactive on mainnet on
+3 December and can become active at any epoch boundary. Once active, every
+deploy, upgrade and finalisation of a non-v3 program is refused. Check:
 
 ```
 solana feature status B8JJXCy5amZyWG9r7EnUYLwzXSXTxG7GZ1qZ1qggo83g -u https://api.mainnet-beta.solana.com
 ```
 
-If it is active, the program has to be built with `--arch v3` (Phoenix's
-own mainnet programs are v3) and the full test suite rerun on that build
-before deploying. That has not been done.
+The v0 build (`cargo build-sbf` without `--arch`) is the fallback only if
+the v3 build fails a test and the feature is still inactive on the day of
+the deploy. A later upgrade of a v0 program would have to be v3 anyway.
 
 ### Record the deployment
 
