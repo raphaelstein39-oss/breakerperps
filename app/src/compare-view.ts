@@ -3,7 +3,7 @@
 // come from packages/core's model; nothing here is typed in by hand.
 
 import { comparison, DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS, DEMO_STOPS } from "../../packages/core/src/demo";
-import { crossing, evaluate, withRule } from "../../packages/core/src/stress";
+import { crossing, evaluate, tripPoint, withRule } from "../../packages/core/src/stress";
 import { demoLegs, moveLabel, stopRows, type StopRow } from "./stress-view";
 
 const ratio = (n: number) => n.toFixed(2) + "×";
@@ -114,13 +114,24 @@ export function compareSeries(upTo: number): { without: Point[]; withRule: Point
   return { without, withRule: withPts, saleAt };
 }
 
-/** The separate test: NVDA at its stop level, SOL unchanged (SPEC 8.1). */
-export function nvdaAtStop(): { stops: StopRow[]; buffer: number; sentence: string } {
+/** The separate test: NVDA at its stop level, SOL unchanged (SPEC 8.1). A state of its own, with this path's values. */
+export function nvdaAtStop(): { stops: StopRow[]; buffer: number; sentence: string; context: string; heading: string; without: Side; with: Side; chart: false } {
   const sc = DEMO_SCENARIOS.find((s) => s.id === "NVDA")!;
   const s = DEMO_STOPS.NVDA;
+  const without = evaluate(DEMO_ACCOUNT, sc, s).buffer;
+  const tripAt = tripPoint(DEMO_ACCOUNT, sc, rule, DEMO_RULE_OPTIONS.step);
+  const w = tripAt !== null && tripAt <= s ? withRule(DEMO_ACCOUNT, sc, s, rule, tripAt, DEMO_RULE_OPTIONS) : null;
+  const below = (b: number) => (b <= 1 ? "Liquidation threshold crossed" : b < DEMO_RULE.threshold ? "Below the trigger, nothing sold" : "Above the trigger");
   return {
     stops: stopRows(demoLegs(), sc, s, false),
-    buffer: evaluate(DEMO_ACCOUNT, sc, s).buffer,
+    buffer: without,
     sentence: `NVDA reaches its stop level at ${moveLabel(s)}; SOL's stop is not reached. A reached level is not a fill: the model does not simulate stop fills.`,
+    context: `NVDA ${moveLabel(s)} / SOL 0.0% · simulated`,
+    heading: "NVDA reaches its stop level; SOL does not",
+    without: { value: ratio(without), text: below(without), buffer: without },
+    with: w
+      ? { value: ratio(w.buffer), text: `After selling ${w.soldUnits} of ${SOL_UNITS} SOL at NVDA ${moveLabel(tripAt!)}`, buffer: w.buffer }
+      : { value: ratio(without), text: below(without), buffer: without },
+    chart: false,
   };
 }

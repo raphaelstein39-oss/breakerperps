@@ -187,6 +187,18 @@ for (const vp of VIEWPORTS) {
     await page.screenshot({ path: join(screens, "390-compare-chart-open.png"), fullPage: true });
   }
 
+  // "Test NVDA at its stop": one state, no values of the comparison path left on screen.
+  {
+    await open(page, "#compare");
+    await page.click("#nvdatest");
+    const t = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
+    for (const want of ["NVDA −5.0% / SOL 0.0%", "NVDA reaches its stop level; SOL does not", "1.78×", "2.09×", "Stop level reached"])
+      if (!t.includes(want)) fail(`${vp.name} nvda test`, `lacks "${want}"`);
+    for (const stale of ["SOL −6.4%", "0.91×", "1.39×", "before either stop"]) if (t.includes(stale)) fail(`${vp.name} nvda test`, `still shows "${stale}"`);
+    if (await sideways(page)) fail(`${vp.name} nvda test`, "scrolls sideways");
+    await page.screenshot({ path: join(screens, `${vp.name}-compare-nvda-test.png`), fullPage: true });
+  }
+
   // The full flow: sample -> rule -> "Arm demo rule" (local, no wallet) -> activity.
   {
     await open(page, "");
