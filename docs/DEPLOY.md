@@ -68,7 +68,7 @@ platform-tools v1.54:
 | Rent, programdata account (file + 45 bytes) | 1.1592924 SOL | 1.22466072 SOL |
 | Rent, program account (36 bytes) | 0.00114144 SOL | 0.00114144 SOL |
 | Paid by the deployer on a local validator, all in | 1.16127884 SOL | 1.22669216 SOL |
-| Program suites | 48 and 64 passed, 0 skipped | 47 and 62 passed, 0 skipped (2 December, before the v3 and arm-cost tests) |
+| Program suites | 49 and 65 passed, 0 skipped (with the v3 and arm-cost tests) | 47 and 62 passed, 0 skipped (2 December, before the v3 and arm-cost tests) |
 | Compute units, arm transaction (create permission, set permission, arm) | 43,170 | 43,178 |
 | Compute units, trip with two / three positions | 176,836 / 193,065 | 176,865 / 193,094 |
 | Compute units, trip that cancels an own resting bid | 203,527 | 203,556 |
