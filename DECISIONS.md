@@ -49,3 +49,14 @@ One line per decision: date, decision, reason. Newest at the bottom. See `CLAUDE
 | 2026-12-03 | Keeper retries: no permanent stop; only landed failures count; wait 30 s doubling to 10 min; success or a new nonce resets; state in memory only | Owner's decisions (questions 5 and 6), SPEC draft 9 section 7. Replaces the cap of 3 sends per rule |
 | 2026-12-03 | The program is built and deployed as SBPF v3 (`--arch v3`); the default-format build is the fallback only if v3 fails a test and SIMD-0500 is still inactive | SPEC draft 9 section 11e |
 | 2026-12-03 | The sample account's slider follows SPEC 8.1 like any account: liquidation plus a quarter, at least 9%, at most 50% ("Both markets fall" 9% as drawn, "SOL only" 18%, "NVDA only" 10%) | The code fixed the sample at 9% for every scenario; with the finding sentence of draft 15 that decided "SOL only" (liquidation at −14.2%). Owner decision when asked (REPORT-H5). |
+| 2026-12-04 | The way to the rule page reads "Preview a rule" while the account on screen cannot be armed (the sample account, or the program is not deployed) and "Set up a rule" where it can; on every page | Owner's answer to REPORT-H6 question 3; SPEC draft 19 section 8 ("Controls answer") |
+| 2026-12-04 | The rule page uses two columns from 901 px, the stress test from 1200 px | Owner's answer to REPORT-H6 question 4; SPEC draft 19 section 8 |
+| 2026-12-04 | At 390 px the comparison's check is: headline, step row and the chosen step's line visible without scrolling (it replaces "both stop rows visible") | Owner's answer to REPORT-H6 question 2: the stops stand below the chart in draft 17 |
+| 2026-12-04 | The comparison lists five events (the stress test's, with the rule's effect), not the drawing's four | Owner's answer to REPORT-H6 question 5 |
+| 2026-12-04 | The NVDA stop test is its own state, without the chart of the path | Owner's answer to REPORT-H6 question 6 |
+| 2026-12-04 | The sentence with the liquidation level and the first stop below the finding is built (H32) | Owner's answer to REPORT-H6 question 7; SPEC draft 19 section 8.1 |
+| 2026-12-04 | The link-preview tags keep their absolute addresses (`https://breakerperps.com/`); og:title is "Breaker" | Owner's answer to REPORT-H6 question 8 and its addendum |
+| 2026-12-04 | The numbered events need 180 px each to stand in one row; the line at the foot of the page is 14 px | Owner's addendum to REPORT-H6 (confirmed) |
+| 2026-12-04 | An account with one position is named by its market in "Markets fall", not "markets" | Owner's addendum to REPORT-H6 |
+| 2026-12-04 | The mark in the header is the same drawing as the favicon, `design/logo/breaker-mark.svg` | Owner's answer to REPORT-H6 question 9; SPEC draft 19 section 8 |
+| 2026-12-04 | The liquidation-fee read (H35) is run by the owner, not by an agent; the agent does not open `.env` | Owner's answer to REPORT-H6 question 1 |
