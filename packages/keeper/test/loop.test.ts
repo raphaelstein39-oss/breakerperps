@@ -7,6 +7,11 @@ import { fileURLToPath } from "node:url";
 // interval (5 s). If main.ts did not wait for a pass, the second request
 // would start while the first is still open. No .env is loaded (--no-env-file);
 // HELIUS_RPC_URL points at the local endpoint.
+//
+// Times come from the monotonic clock (performance.now()). With Date.now() the
+// test failed now and then: WSL2 steps the wall clock back by about 0.7 s while
+// it runs (REPORT-H4 item 4: 1 of 12 probe runs measured 4,288 ms on the wall
+// clock and 5,001 ms on the monotonic clock for the same pause).
 
 const ANSWER_AFTER_MS = 6_000;
 
@@ -20,10 +25,10 @@ test("H8: the keeper loop starts a pass only after the previous pass returned", 
       const reply = (result: unknown) => Response.json({ jsonrpc: "2.0", id: 1, result });
       if (method === "getGenesisHash") return reply("LocaLGenesis1111111111111111111111111111111");
       if (method === "getProgramAccounts") {
-        const c: { start: number; end: number | null } = { start: Date.now(), end: null };
+        const c: { start: number; end: number | null } = { start: performance.now(), end: null };
         calls.push(c);
         await Bun.sleep(ANSWER_AFTER_MS);
-        c.end = Date.now();
+        c.end = performance.now();
         return reply([]);
       }
       return Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32601, message: `unexpected ${method}` } });
@@ -38,8 +43,8 @@ test("H8: the keeper loop starts a pass only after the previous pass returned", 
   });
   try {
     // Until the second pass has started (about 11 s), at most 25 s.
-    const until = Date.now() + 25_000;
-    while (calls.length < 2 && Date.now() < until) await Bun.sleep(250);
+    const until = performance.now() + 25_000;
+    while (calls.length < 2 && performance.now() < until) await Bun.sleep(250);
   } finally {
     proc.kill();
     await proc.exited;
