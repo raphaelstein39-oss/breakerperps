@@ -17,6 +17,7 @@ import type { BoundEvent } from "./chain";
 import { currentExecution, lastExecution, logEntries, type LogRow, type RuleView } from "./activity";
 import { permissionLine, ruleLine } from "./demo-activity";
 import { esc, explorer, fmtUnits, icon, money, pair, ratio, short, statusLines } from "./html";
+import { refusalText } from "./refusals";
 import { priceLimitLine, utc } from "./wording";
 
 /** SPEC 8.3: "last observed" lives in the keeper's own log; the app says where, not whether the keeper runs. */
@@ -83,7 +84,7 @@ function eventDetail(e: BoundEvent, marketOf: (assetId: number) => MarketRef, m:
   const l = e.log;
   if (l.kind === "arm") return armDetail(l, marketOf(l.assetId));
   if (l.kind === "trip") return `${position(l.before.baseLots, m)} → ${position(l.after.baseLots, m)}. Buffer ${buffer(l.before)} → ${buffer(l.after)}, recorded at execution.`;
-  if (l.kind === "refused") return `${l.reason} (error ${l.code}).`;
+  if (l.kind === "refused") return refusalText(l.code, l.reason);
   if (l.kind === "disarm") return "Rule account closed.";
   return e.failed ? "" : UNREADABLE_LOG;
 }
