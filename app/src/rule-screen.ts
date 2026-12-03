@@ -3,10 +3,13 @@
 // state: main.ts passes what it holds (form, gate result, chain reads).
 
 import { highestAcceptedBps } from "../../packages/core/src/cap";
+import type { DeploymentRecord } from "../../packages/core/src/deployment";
+import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
 import type { RuleOptions, Scenario, StressAccount } from "../../packages/core/src/stress";
+import { unitsFromLots } from "../../packages/core/src/units";
 import type { Leg } from "./account";
-import type { MarketRisk } from "./chain";
-import type { Draft, Parsed } from "./rule-form";
+import type { Deployment, MarketRisk } from "./chain";
+import { deploymentStatus, lotUnits, type Draft, type Parsed } from "./rule-form";
 import { breakerLimits, consequence, PHOENIX_GRANTS, priceLimitLine, utc, worstOutcome, type Field } from "./rule-view";
 import { esc, icon, pair } from "./html";
 
@@ -112,5 +115,34 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
     permissions(l?.symbol, limitsHtml(ok, i.accountName, draft.days, kind), i.deployment) +
     `<div class="signrow"><small class="reason" id="reason">${esc(error || blocker || i.busy || hint)}</small><div class="btnrow">${action}</div></div><div id="error" class="error" role="status"></div></aside></div>` +
     i.footer
+  );
+}
+
+/** The form's first values for a real account: the largest reducible position. */
+export function accountDraft(legs: Leg[]): Draft {
+  const pick = [...legs].filter((l) => l.reducible).sort((a, b) => b.notional - a.notional)[0];
+  if (!pick) return { threshold: "2.2", symbol: "", max: "", min: "", limit: "1.50", days: 7 };
+  const lots = pick.lots < 0n ? -pick.lots : pick.lots;
+  const minLots = (lots * 8n + 9n) / 10n;
+  return {
+    threshold: "2.2",
+    symbol: pick.symbol,
+    max: String(unitsFromLots(lots, lotUnits(pick))),
+    min: String(unitsFromLots(minLots, lotUnits(pick))),
+    limit: "1.50",
+    days: 7,
+  };
+}
+
+/** The Deployment rows: program ID, on chain, upgrade authority, build commit. */
+export function deploymentRowsHtml(kind: "demo" | "account", record: DeploymentRecord | null, d: Deployment | "error" | undefined): string {
+  const st = kind === "demo" && record ? { deployed: false, label: "Load an account to read from chain" } : deploymentStatus(record, d);
+  const authority = st.deployed && d && d !== "error" ? (d.upgradeAuthority ? `<span class="addr">${d.upgradeAuthority}</span>` : "None (frozen)") : st.label;
+  const commit = record ? `<span class="addr">${esc(record.commit)}</span> (recorded in the repo, deployments/mainnet.json)` : "None recorded";
+  return (
+    pair("Program ID", `<span class="addr">${BREAKER_PROGRAM_ID}</span>`) +
+    pair("On chain", st.label) +
+    pair("Upgrade authority", authority) +
+    pair("Build commit", commit)
   );
 }

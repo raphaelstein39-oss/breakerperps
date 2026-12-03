@@ -9,7 +9,6 @@ import { permissionState, type PermissionState } from "../../packages/core/src/p
 import { defaultPriceLimitBps, slippageWithinCap } from "../../packages/core/src/cap";
 import { DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
 import { accountScenarios, axisTop, openingScenario, scenarioEffect, sliderMax as sliderMaxFor } from "../../packages/core/src/scenarios";
-import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
 import { evaluate, tripPoint, withRule, worstAccepted, type Scenario, type StressAccount } from "../../packages/core/src/stress";
 import { lotsFromUnits, unitsFromLots } from "../../packages/core/src/units";
 import { legsFromTraderState, traderIdentity, type Leg, type MarketInfo } from "./account";
@@ -37,12 +36,12 @@ import { gateRuleStatus, readActivity, revokeDecision, ruleView } from "./activi
 import { buildPermissionRevokeTransaction } from "./revoke";
 import { demoArm, demoArmedState, demoAttempt, demoRevoke, demoStatusLines, type DemoState } from "./demo-activity";
 import { deploymentRecord } from "./deployment-record";
-import { deploymentStatus, lotUnits, traderAccountCheck, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
+import { lotUnits, traderAccountCheck, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
 import { breakerLimits, gateInputFor, parseWithField, PHOENIX_GRANTS, reviewBlocker, walletBlocker, type Field } from "./rule-view";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
 import { esc, fmtUnits, icon, money, pair, ratio, short, statusLines } from "./html";
 import { liveActivityHtml } from "./live-activity";
-import { limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
+import { accountDraft, deploymentRowsHtml, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 
 // ---------------------------------------------------------------------------
 // State
@@ -183,7 +182,7 @@ async function loadAccount(authority: string): Promise<void> {
     shock = 0;
     ruleLine = false;
     chain = {};
-    draft = accountDraft();
+    draft = accountDraft(legs);
     const url = new URL(location.href);
     url.searchParams.set("account", authority);
     history.replaceState(null, "", url);
@@ -194,21 +193,6 @@ async function loadAccount(authority: string): Promise<void> {
     loadingAccount = false;
     render();
   }
-}
-
-function accountDraft(): Draft {
-  const pick = [...view.legs].filter((l) => l.reducible).sort((a, b) => b.notional - a.notional)[0];
-  if (!pick) return { threshold: "2.2", symbol: "", max: "", min: "", limit: "1.50", days: 7 };
-  const lots = pick.lots < 0n ? -pick.lots : pick.lots;
-  const minLots = (lots * 8n + 9n) / 10n;
-  return {
-    threshold: "2.2",
-    symbol: pick.symbol,
-    max: String(unitsFromLots(lots, lotUnits(pick))),
-    min: String(unitsFromLots(minLots, lotUnits(pick))),
-    limit: "1.50",
-    days: 7,
-  };
 }
 
 async function loadChain(): Promise<void> {
@@ -522,20 +506,7 @@ function parseForm(): { ok: Parsed | null; error: string; field?: Field } {
 
 const ruleScenario = () => (view.kind === "demo" ? DEMO_SCENARIOS[0]! : scenario());
 
-function deploymentRows(): string {
-  const d = chain.deployment;
-  const st = view.kind === "demo" && deploymentRecord ? { deployed: false, label: "Load an account to read from chain" } : deploymentStatus(deploymentRecord, d);
-  const authority = st.deployed && d && d !== "error" ? (d.upgradeAuthority ? `<span class="addr">${d.upgradeAuthority}</span>` : "None (frozen)") : st.label;
-  const commit = deploymentRecord
-    ? `<span class="addr">${esc(deploymentRecord.commit)}</span> (recorded in the repo, deployments/mainnet.json)`
-    : "None recorded";
-  return (
-    pair("Program ID", `<span class="addr">${BREAKER_PROGRAM_ID}</span>`) +
-    pair("On chain", st.label) +
-    pair("Upgrade authority", authority) +
-    pair("Build commit", commit)
-  );
-}
+const deploymentRows = () => deploymentRowsHtml(view.kind, deploymentRecord, chain.deployment);
 
 const accountName = () => (view.kind === "demo" ? "Sample account (simulated)" : view.authority!);
 

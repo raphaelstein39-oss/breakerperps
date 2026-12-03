@@ -77,6 +77,16 @@ const PAGES = [
   { name: "activity", hash: "#activity" },
 ];
 
+/** The rule screen (SPEC 8.2, review H11 to H14). Returns failures. */
+async function ruleScreenChecks(page, vp) {
+  return page.evaluate(() => {
+    const out = [];
+    const reason = document.querySelector("#reason")?.textContent ?? "";
+    if (!reason) out.push("no reason line next to the button");
+    return out;
+  });
+}
+
 /** Review H10: the buffer values of a hero (and the arrow between them) stand in one row, in order. */
 async function heroRow(page) {
   return page.evaluate(() => {
@@ -280,6 +290,17 @@ for (const vp of VIEWPORTS) {
       await stateChecks(where);
       if (state === "owner") await page.screenshot({ path: join(screens, `${vp.name}-account-stress.png`), fullPage: false });
     }
+  }
+  // A real account's rule screen (review H11 to H14): measure/rule-account.html,
+  // the owner's documented values through ruleScreenHtml and the real gate.
+  if (existsSync(join(dist, "measure/rule-account.html"))) {
+    const where = `${vp.name} account rule`;
+    await page.goto("about:blank");
+    await page.goto(`${base}/measure/rule-account.html`);
+    await page.waitForFunction(() => document.body.dataset.ready === "owner", null, { timeout: 5000 }).catch(() => fail(where, "the fixture page did not render"));
+    await stateChecks(where);
+    for (const f of await ruleScreenChecks(page, vp)) fail(where, f);
+    await page.screenshot({ path: join(screens, `${vp.name}-account-rule.png`), fullPage: true });
   }
   if (vp.extra) {
     await ctx.close();
