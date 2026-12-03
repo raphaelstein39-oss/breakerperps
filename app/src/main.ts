@@ -44,7 +44,8 @@ import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected 
 import { esc, fmtUnits, icon, money, pair, ratio, short, statusLines } from "./html";
 import { liveActivityHtml } from "./live-activity";
 import { decimalField } from "./decimal";
-import { accountDraft, choicesHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, refreshedDraft, whileRisksRead, blockerWhileRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
+import { blockerWhileLoading, loadingPageHtml, showsLoading } from "./loading";
+import { accountDraft, minFollowingMax, choicesHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, refreshedDraft, whileRisksRead, blockerWhileRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 
 // ---------------------------------------------------------------------------
 // State
@@ -101,7 +102,8 @@ let busy = "";
  */
 const typed = new Set<Field>();
 let pageError = "";
-let loadingAccount = false;
+/** The address being loaded, or null (REPORT-H5 H22). */
+let loadingFor: string | null = null;
 /** "Arm demo rule" and what followed: a local example, never signed or sent. */
 let demoState: DemoState | null = null;
 
@@ -157,7 +159,7 @@ function riskFor(symbol: string): MarketRisk | null {
 // Loading
 
 async function loadAccount(authority: string): Promise<void> {
-  loadingAccount = true;
+  loadingFor = authority;
   pageError = "";
   render();
   try {
@@ -205,7 +207,7 @@ async function loadAccount(authority: string): Promise<void> {
   } catch (e) {
     pageError = (e as Error).message;
   } finally {
-    loadingAccount = false;
+    loadingFor = null;
     render();
   }
 }
@@ -276,7 +278,7 @@ function footer(): string {
 }
 
 function snapshotBar(): string {
-  if (loadingAccount) return '<div class="snapshot"><div><strong>Loading account</strong><small class="note">Phoenix API and Hawkeye simulation</small></div></div>';
+  if (loadingFor !== null) return '<div class="snapshot"><div><strong>Loading account</strong><small class="note">Phoenix API and Hawkeye simulation</small></div></div>';
   const err = pageError ? `<div class="snapshot warn" role="alert"><div><strong>Could not load</strong><small class="note">${esc(pageError)}</small></div></div>` : "";
   if (view.kind !== "account") return err;
   const loaded = new Date(view.loadedAt!).toISOString().slice(11, 19);
@@ -364,6 +366,7 @@ function triggerPhase(): { phase: "proposed" | "armed"; threshold: number } {
 const noPosition = () => view.kind === "account" && view.legs.length === 0;
 
 function stress(): string {
+  if (showsLoading(loadingFor, view)) return loadingPageHtml("stress", loadingFor!);
   if (noPosition())
     return heading("Account stress test", `<button class="lightbtn" id="openyouraccount">Open your account</button>`) + snapshotBar() + noPositionHtml("stress", view.skipped) + footer();
   const max = sliderEnd();
@@ -545,11 +548,13 @@ function gateState(p: Parsed | null): GateInput {
 }
 
 /** The demo needs no gate: its button arms a local example. */
-const ruleBlocker = (p: Parsed | null) => (view.kind === "demo" ? "" : blockerWhileRisksRead(reviewBlocker(gateState(p)), chain.risks === undefined));
+const ruleBlocker = (p: Parsed | null) =>
+  blockerWhileLoading(view.kind === "demo" ? "" : blockerWhileRisksRead(reviewBlocker(gateState(p)), chain.risks === undefined), loadingFor !== null);
 
 const FIELD_KEYS: Field[] = ["threshold", "symbol", "max", "min", "limit", "days"];
 
 function rule(): string {
+  if (showsLoading(loadingFor, view)) return loadingPageHtml("rule", loadingFor!);
   if (noPosition()) return heading("Configure rule") + snapshotBar() + noPositionHtml("rule", view.skipped) + footer();
   const form = parseForm();
   const l = leg(draft.symbol);
@@ -590,6 +595,12 @@ function readForm(): void {
     return value;
   };
   draft = { threshold: num("threshold"), symbol: get("symbol"), max: num("max"), min: num("min"), limit: num("limit"), days: Number(get("days")) };
+  // REPORT-H5 H24: a typed maximum with an untyped minimum sets the minimum to 80% of it.
+  const followed = minFollowingMax(draft, typed, leg(draft.symbol));
+  if (followed.min !== draft.min) {
+    draft = followed;
+    (f.elements.namedItem("min") as HTMLInputElement).value = draft.min;
+  }
   const { ok, error, field: bad } = whileRisksRead(parseForm(), draft, view.kind !== "account" ? "read" : chain.risks === undefined ? "reading" : riskFor(draft.symbol) ? "read" : "missing");
   $("summary")!.innerHTML = summaryHtml(ok, draft.days, view.legs);
   $("choices")!.innerHTML = choicesHtml(view.legs, draft.threshold, view.account, openingRuleScenario(), ruleOpts());
@@ -882,6 +893,7 @@ function useSample(): void {
   shock = DEMO_OPENING_SHOCK;
   ruleLine = false;
   draft = demoDraft();
+  typed.clear();
   demoState = null;
   chain = {};
   pageError = "";
@@ -934,6 +946,7 @@ function navigate(p: Page): void {
 }
 
 function envLabel(): string {
+  if (showsLoading(loadingFor, view)) return "Loading account";
   if (wallet) return `Wallet ${short(wallet.account.address)}`;
   return view.kind === "demo" ? "Sample account · simulated" : "Mainnet · read-only";
 }
@@ -941,6 +954,8 @@ function envLabel(): string {
 function render(): void {
   // Review H18: the comparison runs the scenarios; without a position there are none.
   if (page === "compare" && noPosition()) page = "stress";
+  // REPORT-H5 H22: the comparison is the sample's; while an account loads the stress test shows the load.
+  if (page === "compare" && loadingFor !== null) page = "stress";
   document.querySelectorAll<HTMLElement>("nav .tab").forEach((t) => {
     if (t.dataset.nav === (page === "compare" ? "stress" : page)) t.setAttribute("aria-current", "page");
     else t.removeAttribute("aria-current");

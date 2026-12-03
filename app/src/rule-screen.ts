@@ -6,7 +6,7 @@ import { defaultPriceLimitBps, highestAcceptedBps } from "../../packages/core/sr
 import type { DeploymentRecord } from "../../packages/core/src/deployment";
 import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
 import { tripPoint, withRule, type RuleOptions, type Scenario, type StressAccount } from "../../packages/core/src/stress";
-import { unitsFromLots } from "../../packages/core/src/units";
+import { lotsFromUnits, unitsFromLots } from "../../packages/core/src/units";
 import type { Leg } from "./account";
 import type { Deployment, MarketRisk } from "./chain";
 import { deploymentStatus, lotUnits, type Draft, type Parsed } from "./rule-form";
@@ -280,7 +280,8 @@ export function refreshedDraft(old: Draft, typed: ReadonlySet<Field>, legs: Leg[
   // An untyped price limit of the same position is the default already shown: it stays, so the
   // field is not blanked and filled again (item 1); limitWhenRisksRead sets it once more when read.
   if (!typed.has("limit") && out.symbol === old.symbol) out.limit = old.limit;
-  return out;
+  // REPORT-H5 H24: a typed maximum with an untyped minimum keeps the minimum at 80% of it.
+  return minFollowingMax(out, typed, legs.find((x) => x.symbol === out.symbol));
 }
 
 /**
@@ -291,4 +292,22 @@ export function refreshedDraft(old: Draft, typed: ReadonlySet<Field>, legs: Leg[
  */
 export function blockerWhileRisksRead(blocker: string, risksLoading: boolean): string {
   return risksLoading && blocker === CAP_UNREAD ? READING_CAP : blocker;
+}
+
+/**
+ * REPORT-H5 H24, SPEC 8.2: if the trader typed the maximum and not the
+ * minimum, the minimum is 80% of the typed maximum, rounded up to lots (the
+ * maximum counted in whole lots, as the form parses it). A maximum that is not
+ * a size of at least one lot leaves the minimum as it is; validation reports it.
+ */
+export function minFollowingMax(draft: Draft, typed: ReadonlySet<Field>, leg: Leg | undefined): Draft {
+  if (!leg || !typed.has("max") || typed.has("min")) return draft;
+  let maxLots: bigint;
+  try {
+    maxLots = lotsFromUnits(draft.max, lotUnits(leg));
+  } catch {
+    return draft;
+  }
+  if (maxLots <= 0n) return draft;
+  return { ...draft, min: String(unitsFromLots((maxLots * 8n + 9n) / 10n, lotUnits(leg))) };
 }

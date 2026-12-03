@@ -85,7 +85,9 @@ test("item 2: typed sizes keep their position; a position that is gone is report
   const d = refreshedDraft(old, typed("max"), [SOL, ETH]);
   expect(d.symbol).toBe("SOL");
   expect(d.max).toBe("2");
-  expect(d.min).toBe(draftForLeg(accountDraft([SOL, ETH]), SOL, null).min);
+  // SPEC draft 15 (REPORT-H5 H24): with the maximum typed and the minimum not, the minimum is 80% of
+  // the typed maximum (until draft 14 it was the position's default minimum).
+  expect(d.min).toBe("1.6");
   // The chosen position was closed in the meantime.
   const gone = refreshedDraft({ ...old, symbol: "SOL" }, typed("symbol", "max"), [ETH]);
   expect(gone.symbol).toBe("SOL");
