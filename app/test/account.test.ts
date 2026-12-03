@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import state from "./fixtures/trader-state.json";
-import { legsFromTraderState, scenariosFor, stopReached, traderIdentity, type MarketInfo } from "../src/account";
+import { accountScenarios } from "../../packages/core/src/scenarios";
+import { legsFromTraderState, stopReached, traderIdentity, type MarketInfo } from "../src/account";
 
 // Market parameters as perp-api /v1/view/exchange/markets returns them.
 const markets: MarketInfo[] = [
@@ -64,16 +65,15 @@ test("no subaccount 0 means no cross-margin account", () => {
   expect(() => legsFromTraderState(none, markets)).toThrow("no cross-margin account");
 });
 
-test("scenarios: all markets, then the two largest legs alone", () => {
+test("scenarios for the API fixture (BTC long, SOL short): fall, rise, BTC against (SPEC 8.1)", () => {
   const { legs } = legsFromTraderState(state, markets);
-  const sc = scenariosFor(legs);
+  const sc = accountScenarios(legs.map((l) => ({ symbol: l.symbol, units: l.units, mark: l.mark, maintenanceRate: l.maintenanceRate })));
   expect(sc.map((s) => [s.id, s.label, s.primary])).toEqual([
-    ["all", "All markets fall", "BTC"],
-    ["BTC", "BTC only", "BTC"],
-    ["SOL", "SOL only", "SOL"],
+    ["fall", "Markets fall", "BTC"],
+    ["rise", "Markets rise", "BTC"],
+    ["against", "BTC falls (largest position)", "BTC"],
   ]);
   expect(sc[0]!.factors).toEqual({ BTC: 1, SOL: 1 });
-  expect(scenariosFor(legs.slice(0, 1)).map((s) => s.id)).toEqual(["all"]);
 });
 
 test("a long's stop is reached at or below its trigger; a short's at or above", () => {

@@ -1,8 +1,8 @@
-// The reference scenario of SPEC.md section 10, used by the demo link and its
-// walkthrough. A fixed sample, not an account on chain: every number derived
-// from it is simulated.
+// The reference scenario of SPEC.md section 10, used by the sample account
+// and its guided comparison. A fixed sample, not an account on chain: every
+// number derived from it is simulated.
 
-import type { Scenario, StressAccount } from "./stress";
+import { crossing, evaluate, tripPoint, withRule, type RuleOptions, type Scenario, type StressAccount } from "./stress";
 
 const NVDA = { symbol: "NVDA", units: 350, mark: 150.84, maintenanceRate: 1 / (2 * 20) };
 const SOL = { symbol: "SOL", units: 400, mark: 72.07, maintenanceRate: 1 / (2 * 25) };
@@ -13,23 +13,85 @@ export const DEMO_ACCOUNT: StressAccount = {
   positions: [SOL, NVDA],
 };
 
-/** Both positions have stops 8% below the starting marks. */
-export const DEMO_STOP_FALL = 8;
+/** Stop levels in the sample data, percent below the starting mark: SOL 66.30, NVDA 143.30. */
+export const DEMO_STOPS = { SOL: 8, NVDA: 5 } as const;
 
-/** The risk-off day moves NVDA 5% while SOL moves 7%. */
+/** Both markets fall, NVDA by 5/7 of SOL's move; or one market alone. */
 export const DEMO_SCENARIOS: Scenario[] = [
   { id: "paired", label: "Both markets fall", primary: "SOL", factors: { SOL: 1, NVDA: 5 / 7 } },
   { id: "SOL", label: "SOL only", primary: "SOL", factors: { SOL: 1 } },
   { id: "NVDA", label: "NVDA only", primary: "NVDA", factors: { NVDA: 1 } },
 ];
 
-/** The demo rule: the SOL leg under the v1 allowlist (SPEC.md section 10). */
-export const DEMO_RULE = { symbol: "SOL", threshold: 2.2, maxUnits: 400, minUnits: 320, limitBps: 150, days: 7 };
+/** The sample rule: below 2.20x, sell up to 200 SOL, minimum fill 160, price limit 1.5%, 7 days. */
+export const DEMO_RULE = { symbol: "SOL", threshold: 2.2, maxUnits: 200, minUnits: 160, limitBps: 150, days: 7 };
 
-/** The walkthrough's four fixed slider positions (SOL move, percent). */
-export const WALKTHROUGH = [
-  { s: 2, rule: false },
-  { s: 4.2, rule: false },
-  { s: 6.2, rule: false },
-  { s: 6.2, rule: true },
-] as const;
+/** The model checks the trigger in SOL steps of 0.1 percentage points. */
+export const DEMO_TRIP_STEP = 0.1;
+/** The sale fills at 99.8% of the mark. */
+export const DEMO_FILL_DISCOUNT = 0.002;
+/** The comparison ends at SOL -6.4%, NVDA -4.6%, where neither stop level is reached. */
+export const DEMO_OUTCOME = 6.4;
+
+export const DEMO_RULE_OPTIONS: RuleOptions = { step: DEMO_TRIP_STEP, fillDiscount: DEMO_FILL_DISCOUNT };
+
+export interface ComparisonStep {
+  id: "start" | "sale" | "outcome";
+  /** SOL and NVDA moves, percent down. */
+  sol: number;
+  nvda: number;
+  without: number;
+  with: number;
+  withoutEc: number;
+  withoutMm: number;
+  withEc: number;
+  withMm: number;
+  soldUnits: number;
+  /** SOL move at which each line reaches 1.00x (outcome step only). */
+  withoutLiquidationAt?: number;
+  withLiquidationAt?: number;
+}
+
+/** Start, sale and outcome of the reference scenario, with and without the rule. */
+export function comparison(): ComparisonStep[] {
+  const sc = DEMO_SCENARIOS[0]!;
+  const rule = { symbol: DEMO_RULE.symbol, maxUnits: DEMO_RULE.maxUnits, threshold: DEMO_RULE.threshold };
+  const tripAt = tripPoint(DEMO_ACCOUNT, sc, rule, DEMO_TRIP_STEP)!;
+  const nvda = (s: number) => s * sc.factors.NVDA!;
+  const start = evaluate(DEMO_ACCOUNT, sc, 0);
+  const atTrip = evaluate(DEMO_ACCOUNT, sc, tripAt);
+  const sale = withRule(DEMO_ACCOUNT, sc, tripAt, rule, tripAt, DEMO_RULE_OPTIONS)!;
+  const end = evaluate(DEMO_ACCOUNT, sc, DEMO_OUTCOME);
+  const endWith = withRule(DEMO_ACCOUNT, sc, DEMO_OUTCOME, rule, tripAt, DEMO_RULE_OPTIONS)!;
+  const saleEc = sale.ec;
+  const saleMm = sale.mm;
+  return [
+    { id: "start", sol: 0, nvda: 0, without: start.buffer, with: start.buffer, withoutEc: start.ec, withoutMm: start.mm, withEc: start.ec, withMm: start.mm, soldUnits: 0 },
+    {
+      id: "sale",
+      sol: tripAt,
+      nvda: nvda(tripAt),
+      without: atTrip.buffer,
+      with: sale.bufferAfterTrip,
+      withoutEc: atTrip.ec,
+      withoutMm: atTrip.mm,
+      withEc: saleEc,
+      withMm: saleMm,
+      soldUnits: sale.soldUnits,
+    },
+    {
+      id: "outcome",
+      sol: DEMO_OUTCOME,
+      nvda: nvda(DEMO_OUTCOME),
+      without: end.buffer,
+      with: endWith.buffer,
+      withoutEc: end.ec,
+      withoutMm: end.mm,
+      withEc: endWith.ec,
+      withMm: endWith.mm,
+      soldUnits: endWith.soldUnits,
+      withoutLiquidationAt: crossing(DEMO_ACCOUNT, sc, 1, 50) ?? undefined,
+      withLiquidationAt: crossing(DEMO_ACCOUNT, sc, 1, 50, rule, DEMO_RULE_OPTIONS) ?? undefined,
+    },
+  ];
+}

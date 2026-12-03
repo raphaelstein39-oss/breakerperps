@@ -3,7 +3,6 @@
 // subaccount 0 (Breaker refuses other subaccounts, SPEC.md section 4).
 
 import { ALLOWED_ASSET_IDS } from "../../packages/core/src/allowlist";
-import type { Scenario } from "../../packages/core/src/stress";
 import { priceFromTicks, unitsFromLots } from "../../packages/core/src/units";
 
 export interface MarketInfo {
@@ -109,18 +108,6 @@ export function legsFromTraderState(state: unknown, markets: MarketInfo[]): { le
   return { legs, skipped };
 }
 
-/** Three fixed scenarios: every market falls, then each of the two largest legs alone. */
-export function scenariosFor(legs: Leg[]): Scenario[] {
-  const bySize = [...legs].sort((a, b) => b.notional - a.notional);
-  const all: Scenario = {
-    id: "all",
-    label: "All markets fall",
-    primary: bySize[0]?.symbol ?? "",
-    factors: Object.fromEntries(legs.map((l) => [l.symbol, 1])),
-  };
-  if (bySize.length < 2) return [all];
-  return [all, ...bySize.slice(0, 2).map((l) => ({ id: l.symbol, label: `${l.symbol} only`, primary: l.symbol, factors: { [l.symbol]: 1 } }))];
-}
 
 /** A long's stop sells when the price falls to its trigger; a short's buys when it rises to it. */
 export function stopReached(stop: Stop, side: "long" | "short", price: number): boolean {

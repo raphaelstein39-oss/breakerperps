@@ -50,8 +50,22 @@ export interface RuleSketch {
 export interface RuleReading extends Reading {
   tripAt: number;
   tripPrice: number;
+  /** Price of the one sale: the mark at the trip, less fillDiscount for a long (more for a short). */
+  fillPrice: number;
+  fee: number;
   soldUnits: number;
   bufferAfterTrip: number;
+}
+
+/**
+ * How the model places the trip. `step`: the trigger is checked on a grid of
+ * this many percentage points (SPEC.md section 10: 0.1); without it, the exact
+ * crossing. `fillDiscount`: the sale fills this fraction worse than the mark
+ * (section 10: 0.002, 99.8% of the mark); without it, at the mark.
+ */
+export interface RuleOptions {
+  step?: number;
+  fillDiscount?: number;
 }
 
 const ratio = (ec: number, mm: number) => (mm > 0 ? ec / mm : Number.POSITIVE_INFINITY);
@@ -85,8 +99,13 @@ export function evaluate(account: StressAccount, scenario: Scenario, s: number):
 }
 
 /** The price move at which the rule trips in this scenario, or null if it never does. */
-export function tripPoint(account: StressAccount, scenario: Scenario, rule: RuleSketch): number | null {
-  return crossing(account, scenario, rule.threshold, SEARCH_MAX);
+export function tripPoint(account: StressAccount, scenario: Scenario, rule: RuleSketch, step?: number): number | null {
+  if (!step) return crossing(account, scenario, rule.threshold, SEARCH_MAX);
+  for (let k = 0; k * step <= SEARCH_MAX + 1e-9; k++) {
+    const s = Math.round(k * step * 1e6) / 1e6;
+    if (evaluate(account, scenario, s).buffer < rule.threshold) return s;
+  }
+  return null;
 }
 
 /**
@@ -98,22 +117,27 @@ export function withRule(
   scenario: Scenario,
   s: number,
   rule: RuleSketch,
-  tripAt: number | null = tripPoint(account, scenario, rule),
+  tripAtGiven?: number | null,
+  opts: RuleOptions = {},
 ): RuleReading | null {
+  const tripAt = tripAtGiven === undefined ? tripPoint(account, scenario, rule, opts.step) : tripAtGiven;
   const leg = account.positions.find((p) => p.symbol === rule.symbol);
   if (!leg || leg.units === 0) return null;
   if (tripAt === null || s < tripAt) return null;
   const at = evaluate(account, scenario, tripAt);
   const tripPrice = at.prices[leg.symbol]!;
   const soldUnits = Math.min(rule.maxUnits, Math.abs(leg.units));
-  const ecTrip = at.ec - soldUnits * tripPrice * TAKER_FEE;
+  const d = opts.fillDiscount ?? 0;
+  const fillPrice = leg.units > 0 ? tripPrice * (1 - d) : tripPrice * (1 + d);
+  const fee = soldUnits * fillPrice * TAKER_FEE;
+  const ecTrip = at.ec - soldUnits * Math.abs(tripPrice - fillPrice) - fee;
   const mmTrip = at.mm - leg.maintenanceRate * soldUnits * tripPrice;
   const after = account.positions.map((p) =>
     p === leg ? { ...p, units: p.units - Math.sign(p.units) * soldUnits } : p,
   );
   const now = prices(account.positions, scenario, s);
   const { ec, mm } = move(ecTrip, mmTrip, after, at.prices, now);
-  return { ec, mm, buffer: ratio(ec, mm), prices: now, tripAt, tripPrice, soldUnits, bufferAfterTrip: ratio(ecTrip, mmTrip) };
+  return { ec, mm, buffer: ratio(ec, mm), prices: now, tripAt, tripPrice, fillPrice, fee, soldUnits, bufferAfterTrip: ratio(ecTrip, mmTrip) };
 }
 
 /**
@@ -126,14 +150,21 @@ export function crossing(
   level: number,
   maxS: number,
   rule?: RuleSketch,
+  opts: RuleOptions = {},
 ): number | null {
-  const tripAt = rule ? tripPoint(account, scenario, rule) : null;
+  const tripAt = rule ? tripPoint(account, scenario, rule, opts.step) : null;
   const buffer = (s: number) =>
-    (rule ? withRule(account, scenario, s, rule, tripAt) : null)?.buffer ?? evaluate(account, scenario, s).buffer;
-  if (buffer(0) < level) return 0;
+    (rule ? withRule(account, scenario, s, rule, tripAt, opts) : null)?.buffer ?? evaluate(account, scenario, s).buffer;
+  return firstBelow(buffer, level, 0, maxS);
+}
+
+/** Smallest s in [from, maxS] with f(s) below level, to about 1e-9, or null. */
+function firstBelow(f: (s: number) => number, level: number, from: number, maxS: number): number | null {
+  const buffer = f;
+  if (buffer(from) < level) return from;
   const step = 0.01;
-  let prev = 0;
-  for (let s = step; s <= maxS + 1e-9; s += step) {
+  let prev = from;
+  for (let s = from + step; s <= maxS + 1e-9; s += step) {
     if (buffer(s) < level) {
       let lo = prev;
       let hi = s;
@@ -158,7 +189,7 @@ export function worstAccepted(
   scenario: Scenario,
   s: number,
   rule: { symbol: string; minUnits: number; limitBps: number },
-): Reading & { before: number; fillPrice: number } {
+): Reading & { before: number; fillPrice: number; liquidationAt: number | null } {
   const at = evaluate(account, scenario, s);
   const leg = account.positions.find((p) => p.symbol === rule.symbol);
   if (!leg) throw new Error(`no ${rule.symbol} position`);
@@ -169,5 +200,12 @@ export function worstAccepted(
   const q = rule.minUnits;
   const ec = at.ec - q * Math.abs(mark - fillPrice) - q * fillPrice * TAKER_FEE;
   const mm = at.mm - leg.maintenanceRate * q * mark;
-  return { ec, mm, buffer: ratio(ec, mm), prices: at.prices, before: at.buffer, fillPrice };
+  // Continue the same price path with the reduced position.
+  const after = account.positions.map((p) => (p === leg ? { ...p, units: p.units - Math.sign(p.units) * q } : p));
+  const later = (t: number) => {
+    const m = move(ec, mm, after, at.prices, prices(account.positions, scenario, t));
+    return ratio(m.ec, m.mm);
+  };
+  const liquidationAt = firstBelow(later, 1, s, SEARCH_MAX);
+  return { ec, mm, buffer: ratio(ec, mm), prices: at.prices, before: at.buffer, fillPrice, liquidationAt };
 }

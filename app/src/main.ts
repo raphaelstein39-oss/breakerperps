@@ -6,11 +6,12 @@ import markSvg from "./assets/breaker-mark.svg?raw";
 import { isAddress } from "@solana/kit";
 import { permissionState, type PermissionState } from "../../packages/core/src/permission-state";
 import { defaultPriceLimitBps, highestAcceptedBps, slippageWithinCap } from "../../packages/core/src/cap";
-import { DEMO_ACCOUNT, DEMO_RULE, DEMO_SCENARIOS, DEMO_STOP_FALL, WALKTHROUGH } from "../../packages/core/src/demo";
+import { DEMO_ACCOUNT, DEMO_RULE, DEMO_SCENARIOS, DEMO_STOPS } from "../../packages/core/src/demo";
+import { accountScenarios, openingScenario, sliderMax as sliderMaxFor } from "../../packages/core/src/scenarios";
 import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
 import { crossing, evaluate, tripPoint, withRule, worstAccepted, type Scenario, type StressAccount } from "../../packages/core/src/stress";
 import { lotsFromUnits, quoteLotsToUsd, unitsFromLots } from "../../packages/core/src/units";
-import { legsFromTraderState, scenariosFor, stopReached, traderIdentity, type Leg, type MarketInfo, type Stop } from "./account";
+import { legsFromTraderState, stopReached, traderIdentity, type Leg, type MarketInfo, type Stop } from "./account";
 import { fetchMarkets, fetchTraderState } from "./api";
 import {
   activity,
@@ -69,9 +70,8 @@ const MAINNET_SOL_RISK: MarketRisk = { assetId: 0, maxLeverage: 25n, maintenance
 let page: Page = "stress";
 let view: View = demoView();
 let scenarioId = view.scenarios[0]!.id;
-let shock: number = WALKTHROUGH[0].s;
+let shock = 0;
 let ruleLine = false;
-let tour = 1; // SPEC.md section 8: the demo link opens in the walkthrough.
 let draft: Draft = demoDraft();
 let chain: Chain = {};
 let wallet: Connected | null = null;
@@ -125,7 +125,7 @@ function demoView(): View {
     mark: p.mark,
     maintenanceRate: p.maintenanceRate,
     notional: p.units * p.mark,
-    stops: [{ triggerPrice: p.mark * (1 - DEMO_STOP_FALL / 100), status: "active", kind: "stop" }],
+    stops: [{ triggerPrice: p.mark * (1 - DEMO_STOPS[p.symbol as keyof typeof DEMO_STOPS] / 100), status: "active", kind: "stop" }],
     reducible: p.symbol === "SOL",
   }));
   return { kind: "demo", account: DEMO_ACCOUNT, legs, scenarios: DEMO_SCENARIOS, sliderMax: 9 };
@@ -180,14 +180,14 @@ async function loadAccount(authority: string): Promise<void> {
       mm: margin.mm,
       positions: legs.map((l) => ({ symbol: l.symbol, units: l.units, mark: l.mark, maintenanceRate: l.maintenanceRate })),
     };
-    const scenarios = scenariosFor(legs);
-    const liq = crossing(account, scenarios[0]!, 1, 99);
+    const scenarios = accountScenarios(account.positions);
+    const opening = openingScenario(account, scenarios);
     view = {
       kind: "account",
       account,
       legs,
       scenarios,
-      sliderMax: liq === null ? 50 : Math.min(99, Math.max(9, Math.ceil(liq * 1.25))),
+      sliderMax: sliderMaxFor(account, opening),
       authority,
       loadedAt: Date.now(),
       apiSlot: String((state as { slot?: unknown }).slot ?? ""),
@@ -195,9 +195,8 @@ async function loadAccount(authority: string): Promise<void> {
       skipped,
       traderCheck,
     };
-    scenarioId = scenarios[0]!.id;
+    scenarioId = opening.id;
     shock = 0;
-    tour = 0;
     ruleLine = false;
     chain = {};
     draft = accountDraft();
@@ -291,7 +290,7 @@ function heading(name: string, action = ""): string {
 function footer(): string {
   const text =
     view.kind === "demo"
-      ? "Fixed sample, the reference scenario of SPEC.md section 10: 350 NVDA and 400 SOL long, 5,900 USDC collateral, stops 8% below the starting marks. The model holds positions fixed and moves effective collateral and maintenance margin linearly with price, even beyond liquidation. The rule line assumes one sale at the trip point, at mark plus the 0.035% taker fee. A stop reaching its level does not establish a fill. No network requests."
+      ? "Fixed sample, the reference scenario of SPEC.md section 10: 350 NVDA and 400 SOL long, 5,900 USDC collateral, stops at SOL −8.0% and NVDA −5.0%. The model holds positions fixed and moves effective collateral and maintenance margin linearly with price, even beyond liquidation. The rule line assumes one sale at the trip point, at mark plus the 0.035% taker fee. A stop reaching its level does not establish a fill. No network requests."
       : `Positions and stops from the Phoenix API (slot ${esc(view.apiSlot ?? "")}). Effective collateral and maintenance margin at 0% from a Hawkeye simulation over RPC at load time. Everything to the right of 0% is simulated: positions are held fixed, collateral and margin move linearly with price, the discount on positive unrealized PnL and funding are not modelled. The rule line assumes one sale at the trip point, at mark plus the 0.035% taker fee. A stop reaching its level does not establish a fill.`;
   return `<div class="foot"><details><summary>Model &amp; data</summary><p>${text}</p></details><span>${view.kind === "demo" ? "Sample data · simulated" : "Live snapshot · scenarios simulated"}</span></div>`;
 }
@@ -311,46 +310,7 @@ function snapshotBar(): string {
 // Stress test
 
 function tourView(): string {
-  if (view.kind !== "demo" || !tour)
-    return `<div><strong>${view.kind === "demo" ? "See the gap in four steps" : "Show the rule’s effect"}</strong><small class="note">${view.kind === "demo" ? "A falling day on which no stop fires and the account is still liquidated." : "The buffer with the rule from the Rule page, as a second line from its trip point."}</small></div><div class="btnrow"><label class="toggle"><input type="checkbox" id="ruletoggle" ${ruleLine ? "checked" : ""}> Show the rule’s effect</label>${view.kind === "demo" ? `<button class="lightbtn" data-tour="1">Start walkthrough ${icon("arrow")}</button>` : ""}</div>`;
-  const paired = DEMO_SCENARIOS[0]!;
-  const b = (s: number) => evaluate(DEMO_ACCOUNT, paired, s).buffer;
-  const steps = [
-    { t: "Both markets fall a little.", d: () => `SOL ${pct(2)}, NVDA ${pct((2 * 5) / 7)}. The buffer drops from ${ratio(b(0))} to ${ratio(b(2))}.` },
-    { t: "No stop fires.", d: () => `Each stop watches one price and waits for −${DEMO_STOP_FALL}%. Neither market is close, and the buffer is at ${ratio(b(4.2))}.` },
-    { t: "The account reaches the liquidation level.", d: () => "Both stops are still waiting. Phoenix liquidates the account as a whole." },
-    {
-      t: "The same day with a Breaker rule.",
-      d: () => {
-        const q = withRule(DEMO_ACCOUNT, paired, 6.2, { symbol: "SOL", maxUnits: DEMO_RULE.maxUnits, threshold: DEMO_RULE.threshold });
-        return q
-          ? `One sale of ${q.soldUnits} SOL when the buffer crossed ${ratio(DEMO_RULE.threshold)}, at SOL ${pct(q.tripAt)}. Buffer here: ${ratio(q.buffer)} instead of ${ratio(b(6.2))}.`
-          : "This rule does not trigger in the sample scenario.";
-      },
-    },
-  ];
-  const st = steps[tour - 1]!;
-  return `<div><small class="note">Step ${tour} of 4 · simulated</small><strong>${st.t}</strong><small class="note">${st.d()}</small></div><div class="btnrow">${tour > 1 ? `<button class="lightbtn" data-tour="${tour - 1}">Back</button>` : ""}${tour < 4 ? `<button class="darkbtn" data-tour="${tour + 1}">Next ${icon("arrow")}</button>` : `<button class="darkbtn" data-nav="rule">Configure rule ${icon("arrow")}</button>`}<button class="ghost" data-tour="0">Explore freely</button></div>`;
-}
-
-function setTour(n: number): void {
-  tour = n;
-  if (n) {
-    const st = WALKTHROUGH[n - 1]!;
-    scenarioId = DEMO_SCENARIOS[0]!.id;
-    shock = st.s;
-    ruleLine = st.rule;
-  }
-  render();
-  (document.querySelector(".tour .darkbtn, .tour .lightbtn") as HTMLElement | null)?.focus();
-}
-
-function endTour(): void {
-  if (tour) {
-    tour = 0;
-    const box = $("tourbox");
-    if (box) box.innerHTML = tourView();
-  }
+  return `<div><strong>Show the rule’s effect</strong><small class="note">The buffer with the rule from the Rule page, as a second line from its trip point.</small></div><div class="btnrow"><label class="toggle"><input type="checkbox" id="ruletoggle" ${ruleLine ? "checked" : ""}> Show the rule’s effect</label></div>`;
 }
 
 function assetIcon(symbol: string): string {
@@ -872,8 +832,7 @@ function openAccount(): void {
 function useSample(): void {
   view = demoView();
   scenarioId = view.scenarios[0]!.id;
-  shock = WALKTHROUGH[0].s;
-  tour = 1;
+  shock = 0;
   ruleLine = false;
   draft = demoDraft();
   chain = {};
@@ -947,12 +906,10 @@ function render(): void {
     refreshRisk();
     bind("shock", "input", (e) => {
       shock = Number((e.target as HTMLInputElement).value);
-      endTour();
       refreshRisk();
     });
     bind("mode", "change", (e) => {
       scenarioId = (e.target as HTMLSelectElement).value;
-      endTour();
       refreshRisk();
     });
   }
@@ -976,11 +933,6 @@ function boot(): void {
   initWallets();
   document.addEventListener("click", (e) => {
     const target = e.target as HTMLElement;
-    const g = target.closest<HTMLElement>("[data-tour]");
-    if (g) {
-      setTour(Number(g.dataset.tour));
-      return;
-    }
     const t = target.closest<HTMLElement>("[data-nav]");
     if (t) navigate(t.dataset.nav as Page);
   });
