@@ -191,6 +191,65 @@ async function stressLayout(page, w) {
   }, w);
 }
 
+/**
+ * REPORT-H6 H33 (SPEC 8.1 draft 17, design/wide/compare-1920-outcome.png): the
+ * comparison in one step. The outcome in money leads; three step buttons in
+ * one row, the chosen one with aria-current="step" and a dark fill; below
+ * 700 px the row shows number and name only and the chosen step's line stands
+ * below it. From 1200 px the chart, the stops and the actions on the left and
+ * collateral value, the sale's cost and the liquidation block on the right;
+ * below that one column in the same order. Returns failures.
+ */
+async function compareLayout(page, w, step) {
+  return page.evaluate(([w, step]) => {
+    const out = [];
+    const vis = (e) => !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden";
+    const h1 = document.querySelector("main h1")?.textContent.trim();
+    if (h1 !== "The rule leaves $486 more in the account, and the account stays open.") out.push(`headline "${h1}"`);
+    const steps = [...document.querySelectorAll(".steps [data-step]")];
+    if (steps.length !== 3) out.push(`${steps.length} step buttons, want 3`);
+    const current = steps.filter((b) => b.getAttribute("aria-current") === "step").map((b) => b.dataset.step);
+    if (JSON.stringify(current) !== JSON.stringify([step])) out.push(`aria-current="step" on ${JSON.stringify(current)}, want ["${step}"]`);
+    const tops = steps.map((b) => Math.round(b.getBoundingClientRect().top));
+    if (new Set(tops).size !== 1) out.push(`the step buttons are not in one row (tops ${tops.join(", ")})`);
+    for (const b of steps) if (b.scrollWidth > b.clientWidth + 1) out.push(`step "${b.querySelector(".stepname")?.textContent}" is wider than its button`);
+    const chosen = steps.find((b) => b.dataset.step === step);
+    if (chosen && getComputedStyle(chosen).backgroundColor !== "rgb(23, 39, 29)") out.push(`the chosen step's fill is ${getComputedStyle(chosen).backgroundColor}, not dark`);
+    const lines = steps.map((b) => vis(b.querySelector(".stepline")));
+    const now = document.querySelector(".stepnow");
+    if (w < 700) {
+      if (lines.some(Boolean)) out.push("below 700 px a step button still shows its line");
+      if (!vis(now) || now.textContent.trim() !== chosen?.querySelector(".stepline")?.textContent.trim()) out.push("below 700 px the chosen step's line does not stand below the row");
+      for (const b of steps) if (!vis(b.querySelector(".stepnum")) || !vis(b.querySelector(".stepname"))) out.push("a step button lacks its number or name");
+    } else {
+      if (lines.some((x) => !x)) out.push("a step button lacks its line");
+      if (vis(now)) out.push("the line below the row shows although the buttons carry their lines");
+    }
+    const parts = [["the chart", "#cchart"], ["the stops", ".stopstates"], ["the test button", "#nvdatest"], ["Collateral value", ".collateral"], ["What the sale cost", ".salecost"], ["What a liquidation costs", ".liqcost"], ["the actions", ".cmpside .sideactions"]];
+    const rects = parts.map(([n, sel]) => [n, vis(document.querySelector(sel)) ? document.querySelector(sel).getBoundingClientRect() : null]);
+    for (const [n, r] of rects) if (!r) out.push(`no ${n}`);
+    if (rects.some(([, r]) => !r)) return out;
+    const below = (list) => list.slice(1).map((x, k) => (x[1].top >= list[k][1].bottom - 1 ? null : `${x[0]} is not below ${list[k][0]}`)).filter(Boolean);
+    if (w >= 1200) {
+      out.push(...below(rects.slice(0, 3)), ...below(rects.slice(3)));
+      const leftRight = Math.max(...rects.slice(0, 3).map(([, r]) => r.right));
+      if (rects[3][1].left < leftRight - 1) out.push("the right column is not to the right of the chart");
+      if (Math.abs(rects[3][1].top - document.querySelector(".cmpmain").getBoundingClientRect().top) > 1) out.push("the right column does not start beside the chart");
+      const side = document.querySelector(".cmpside").getBoundingClientRect().width;
+      if (Math.abs(side - 480) > 1) out.push(`the right column is ${Math.round(side)} px wide, not 480`);
+    } else out.push(...below(rects));
+    const svgText = [...document.querySelectorAll("#cchart svg text")].map((t) => t.textContent);
+    const marker = step === "start" ? "Start: SOL 0.0%" : step === "sale" ? "Sale: SOL −2.8%" : "Outcome: SOL −6.4%";
+    if (!svgText.includes(marker)) out.push(`the chart has no marker label "${marker}"`);
+    const nums = [...document.querySelectorAll("#cchart svg .evnum")].map((t) => t.textContent.trim()).sort().join(",");
+    const listNums = [...document.querySelectorAll("#events li .evnum")].map((t) => t.textContent.trim()).sort().join(",");
+    if (nums !== "1,2,3,4,5" || nums !== listNums) out.push(`chart numbers ${nums}, list numbers ${listNums}, want 1 to 5 in both`);
+    const main = document.querySelector("main").getBoundingClientRect();
+    if (w >= 1832 && Math.abs(main.width - 1720) > 1) out.push(`the content is ${Math.round(main.width)} px wide, not 1720`);
+    return out;
+  }, [w, step]);
+}
+
 /** REPORT-H5 H20: the finding, the numbered events and the chart's numbers, with the rule's effect off or on. */
 async function stressContent(page, want) {
   return page.evaluate((want) => {
@@ -387,6 +446,129 @@ async function lowContrast(page) {
   });
 }
 
+// REPORT-H6 H34 (SPEC 8, "Controls answer", all pages): every kind of control
+// shows a visible hover state, a visible pressed state and a keyboard focus
+// ring of 2 px with at least 3:1 against the surface around it; a change of
+// state takes at most 200 ms. Each kind is driven once per page with the mouse
+// and the keyboard; a clip of the control (with room for the ring) is compared
+// before and after, so a state that changes nothing visible fails. Disabled
+// controls are left out (they answer nothing by design).
+const CONTROL_KINDS = [
+  ["dark button", "main .darkbtn:not(:disabled)"],
+  ["light button", "main .lightbtn:not(:disabled)"],
+  ["step button", "main .steps button"],
+  ["navigation tab", "header .tab"],
+  ["header brand", "header .brand"],
+  ["account link", "#accountlink"],
+  ["link", "main a[href]"],
+  ["checkbox", "main input[type=checkbox]"],
+  ["select", "main select"],
+  ["slider", "main input[type=range]"],
+  ["summary", "main summary"],
+];
+const controlInventory = new Map();
+
+async function controlStates(page, where) {
+  const out = [];
+  for (const [kind, sel] of CONTROL_KINDS) {
+    const box = await page.evaluate((sel) => {
+      document.querySelectorAll("[data-probe]").forEach((e) => e.removeAttribute("data-probe"));
+      const e = [...document.querySelectorAll(sel)].find((x) => {
+        const r = x.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && getComputedStyle(x).visibility !== "hidden" && !x.closest("dialog");
+      });
+      if (!e) return null;
+      e.scrollIntoView({ block: "center" });
+      e.setAttribute("data-probe", "1");
+      const r = e.getBoundingClientRect();
+      return { x: r.left, y: r.top, w: r.width, h: r.height };
+    }, sel);
+    if (!box) continue;
+    const pad = 6;
+    const clip = { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.w + 2 * pad, height: box.h + 2 * pad };
+    const shot = async () => (await page.screenshot({ clip, animations: "disabled" })).toString("base64");
+    const settle = () => page.waitForTimeout(260);
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await settle();
+    const rest = await shot();
+    await page.mouse.move(box.x + box.w / 2, box.y + box.h / 2);
+    await settle();
+    const hover = await shot();
+    // Pressed: hold the button down, then leave before releasing, so nothing is clicked.
+    await page.mouse.down();
+    await settle();
+    const pressed = await shot();
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await settle();
+    // Keyboard focus: focus the control, then Shift+Tab and Tab back to it, so it is focused from the keyboard.
+    await page.evaluate(() => document.querySelector("[data-probe]")?.focus());
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await settle();
+    const focusInfo = await page.evaluate(() => {
+      const e = document.querySelector("[data-probe]");
+      if (!e || document.activeElement !== e) return { on: false };
+      const rgb = (s) => (s.match(/[\d.]+/g) || []).map(Number);
+      const lum = ([r, g, b]) => {
+        const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      const ratio = (a, b) => {
+        const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+        return (x + 0.05) / (y + 0.05);
+      };
+      // The surface around the control: the first opaque background above it.
+      let around = [238, 240, 233];
+      for (let p = e.parentElement; p; p = p.parentElement) {
+        const c = rgb(getComputedStyle(p).backgroundColor);
+        if (c.length >= 3 && (c.length === 3 || c[3] > 0.95)) {
+          around = c.slice(0, 3);
+          break;
+        }
+      }
+      const cs = getComputedStyle(e);
+      const width = cs.outlineStyle === "none" ? 0 : parseFloat(cs.outlineWidth);
+      return { on: true, width, contrast: ratio(rgb(cs.outlineColor).slice(0, 3), around) };
+    });
+    const focus = await shot();
+    const times = await page.evaluate(() => {
+      const e = document.querySelector("[data-probe]");
+      const cs = getComputedStyle(e);
+      const s = (v) => v.split(",").map((x) => (x.trim().endsWith("ms") ? parseFloat(x) : parseFloat(x) * 1000));
+      return Math.max(0, ...s(cs.transitionDuration).map((d, i) => d + (s(cs.transitionDelay)[i] ?? 0)));
+    });
+    await page.evaluate(() => document.activeElement?.blur?.());
+    const seen = { hover: hover !== rest, pressed: pressed !== hover && pressed !== rest, focus: focusInfo.on && focus !== rest && focusInfo.width >= 2 && focusInfo.contrast >= 3 };
+    const inv = controlInventory.get(kind) ?? { hover: true, pressed: true, focus: true, pages: [] };
+    controlInventory.set(kind, { hover: inv.hover && seen.hover, pressed: inv.pressed && seen.pressed, focus: inv.focus && seen.focus, pages: [...inv.pages, where] });
+    if (!seen.hover) out.push(`${kind}: no visible hover state`);
+    if (!seen.pressed) out.push(`${kind}: no visible pressed state`);
+    if (!focusInfo.on) out.push(`${kind}: not reached with the keyboard`);
+    else if (focusInfo.width < 2) out.push(`${kind}: focus ring ${focusInfo.width} px`);
+    else if (focusInfo.contrast < 3) out.push(`${kind}: focus ring contrast ${focusInfo.contrast.toFixed(2)}:1 against the surface around it`);
+    else if (focus === rest) out.push(`${kind}: keyboard focus changes nothing visible`);
+    if (times > 200) out.push(`${kind}: a change of state takes ${times} ms`);
+  }
+  return out;
+}
+
+/** SPEC 8: with reduced motion nothing moves or fades. */
+async function reducedMotion(page) {
+  return page.evaluate(() => {
+    const out = [];
+    for (const e of document.querySelectorAll("header *, main *")) {
+      const cs = getComputedStyle(e);
+      const t = cs.transitionDuration.split(",").some((x) => parseFloat(x) > 0);
+      const a = cs.animationName !== "none" && cs.animationDuration.split(",").some((x) => parseFloat(x) > 0);
+      if (t || a) out.push(`moves with reduced motion: ${e.tagName.toLowerCase()}.${[...e.classList].join(".")}`);
+    }
+    return [...new Set(out)].slice(0, 10);
+  });
+}
+
 async function sideways(page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
@@ -549,6 +731,18 @@ for (const vp of VIEWPORTS) {
     }
   }
 
+  // REPORT-H6 H33: the comparison in all three steps, at every width.
+  for (const step of ["start", "sale", "outcome"]) {
+    const where = `${vp.name} compare ${step}`;
+    await open(page, "#compare");
+    await page.click(`[data-step=${step}]`);
+    await page.waitForTimeout(100);
+    for (const f of await compareLayout(page, vp.width, step)) fail(where, f);
+    await stateChecks(where);
+    for (const f of await plainChecks(page)) fail(where, f);
+    await page.screenshot({ path: join(screens, `${vp.name}-compare-${step}.png`), fullPage: true });
+  }
+
   // A real account's stress test (review H10): measure/stress-account.html,
   // values of the owner's demo account (REVIEW-app-keeper.md), and long values.
   if (existsSync(join(dist, "measure/stress-account.html"))) {
@@ -585,24 +779,21 @@ for (const vp of VIEWPORTS) {
     continue;
   }
 
-  // The comparison's outcome step: both stop rows visible without scrolling at 390x844.
+  // The comparison at 390x844 without scrolling (REPORT-H6: the check that both stop rows show above
+  // the fold belonged to the old layout, where the stops stood above the chart; draft 17 puts them below
+  // the chart, as drawn. Now: the outcome in money and the step row show without scrolling.)
   if (vp.name === "390") {
     await open(page, "#compare");
     await page.evaluate(() => window.scrollTo(0, 0));
-    const rows = await page.evaluate(() => {
+    const fold = await page.evaluate(() => {
       const navTop = document.querySelector(".tabs")?.getBoundingClientRect().top ?? innerHeight;
-      return [...document.querySelectorAll(".stopcard")].map((c) => {
-        const r = c.getBoundingClientRect();
-        return { text: c.textContent.trim().slice(0, 40), top: r.top, bottom: r.bottom, navTop };
+      return [["the headline", "main h1"], ["the step row", ".steps"], ["the chosen step's line", ".stepnow"]].map(([n, sel]) => {
+        const r = document.querySelector(sel)?.getBoundingClientRect();
+        return { n, ok: !!r && r.top >= 0 && r.bottom <= navTop };
       });
     });
-    if (rows.length !== 2) fail("390 compare", `expected 2 stop rows, found ${rows.length}`);
-    for (const r of rows) if (r.top < 0 || r.bottom > r.navTop) fail("390 compare", `stop row not fully visible above the navigation: ${r.text} (${r.top.toFixed(0)}–${r.bottom.toFixed(0)}, nav at ${r.navTop.toFixed(0)})`);
-    // What the phone shows without scrolling.
+    for (const f of fold) if (!f.ok) fail("390 compare", `${f.n} is not visible without scrolling`);
     await page.screenshot({ path: join(screens, "390-compare-viewport.png") });
-    await page.evaluate(() => document.querySelectorAll("details.chartbox").forEach((d) => (d.open = true)));
-    await page.waitForTimeout(150);
-    await page.screenshot({ path: join(screens, "390-compare-chart-open.png"), fullPage: true });
   }
 
   // "Test NVDA at its stop": one state, no values of the comparison path left on screen.
@@ -612,7 +803,9 @@ for (const vp of VIEWPORTS) {
     const t = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
     for (const want of ["NVDA −5.0% / SOL 0.0%", "NVDA reaches its stop level; SOL does not", "1.78×", "2.09×", "Stop level reached"])
       if (!t.includes(want)) fail(`${vp.name} nvda test`, `lacks "${want}"`);
-    for (const stale of ["SOL −6.4%", "0.91×", "1.39×", "before either stop"]) if (t.includes(stale)) fail(`${vp.name} nvda test`, `still shows "${stale}"`);
+    // The step buttons name their own moves ("SOL −6.4%: with and without the rule"); the stale check reads the rest (REPORT-H6).
+    const rest = await page.evaluate(() => [...document.querySelector("main").children].filter((e) => !e.matches(".steps")).map((e) => e.textContent).join(" "));
+    for (const stale of ["SOL −6.4%", "0.91×", "1.39×", "$1,642", "$2,128", "before either stop"]) if (rest.includes(stale)) fail(`${vp.name} nvda test`, `still shows "${stale}"`);
     if (await sideways(page)) fail(`${vp.name} nvda test`, "scrolls sideways");
     await page.screenshot({ path: join(screens, `${vp.name}-compare-nvda-test.png`), fullPage: true });
   }
@@ -668,6 +861,14 @@ for (const vp of VIEWPORTS) {
   const overErr = await sideways(page);
   if (overErr > 0) fail(`${vp.name} rule`, `long error text scrolls sideways by ${overErr}px`);
   await page.screenshot({ path: join(screens, `${vp.name}-rule-long-error.png`), fullPage: true });
+
+  // REPORT-H6 H34: every kind of control answers hover, press and keyboard focus, on every page.
+  if (vp.name === "1260" || vp.name === "390") {
+    for (const pg of PAGES) {
+      await open(page, pg.hash);
+      for (const f of await controlStates(page, `${vp.name} ${pg.name}`)) fail(`${vp.name} ${pg.name} controls`, f);
+    }
+  }
 
   // Keyboard pass on desktop: reach the comparison button and the slider with a visible focus ring.
   if (vp.name === "1260") {
@@ -733,6 +934,19 @@ for (const locale of ["en-US", "de-DE"]) {
   }
   await ctx.close();
 }
+
+// SPEC 8: with reduced motion nothing moves or fades (REPORT-H6 H34).
+{
+  const ctx = await browser.newContext({ viewport: { width: 1260, height: 900 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
+  const page = await ctx.newPage();
+  for (const pg of PAGES) {
+    await open(page, pg.hash);
+    for (const f of await reducedMotion(page)) fail(`1260 ${pg.name} reduced motion`, f);
+  }
+  await ctx.close();
+}
+console.log("controls (hover / pressed / focus):");
+for (const [kind, s] of controlInventory) console.log(`  ${kind}: ${s.hover ? "hover" : "NO hover"}, ${s.pressed ? "pressed" : "NO pressed"}, ${s.focus ? "focus" : "NO focus"} (${s.pages.length} pages)`);
 
 await browser.close();
 server.close();

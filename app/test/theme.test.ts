@@ -119,3 +119,9 @@ test("no orange: the old theme's colours are gone and no token is a saturated or
     expect([name, h >= 18 && h <= 45 && s > 0.5 && l > 0.3 && l < 0.75]).toEqual([name, false]);
   }
 });
+
+test("REPORT-H6 H33: the comparison's tokens are design/wide/README.md's, and the difference reads at 4.5:1", () => {
+  expect([tok("btn-line"), tok("diff-bg"), tok("diff-text")]).toEqual(["#B9C1B3", "#E3EEDF", "#1F5A37"]);
+  expect(contrast(tok("diff-text"), tok("diff-bg"))).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(tok("critical"), tok("surface"))).toBeGreaterThanOrEqual(4.5);
+});

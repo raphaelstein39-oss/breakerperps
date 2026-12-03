@@ -1,17 +1,211 @@
-// The guided comparison of the sample account (SPEC.md sections 8.1 and 10):
-// the same price path with and without the rule, in three steps. All values
-// come from packages/core's model; nothing here is typed in by hand.
+// The guided comparison of the sample account (SPEC.md 8.1 and 10, draft 17;
+// REPORT-H6 H33; design/wide/compare-1920-outcome.png): the same price path
+// with and without the rule, in money values, in three steps. The chart is the
+// stress test's (stressChart) with the rule's effect on; every dollar value
+// comes from packages/core's model, and a difference is the difference of the
+// two values as shown. Functions of their input only, so the page can be
+// rendered by main.ts and checked by tests.
 
-import { comparison, DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS, DEMO_STOPS } from "../../packages/core/src/demo";
-import { crossing, evaluate, tripPoint, withRule } from "../../packages/core/src/stress";
-import { demoLegs, moveLabel, stopRows, type StopRow } from "./stress-view";
+import { comparison, DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS, DEMO_STOPS, saleCost } from "../../packages/core/src/demo";
+import { evaluate, tripPoint, withRule } from "../../packages/core/src/stress";
+import type { ChartSpec } from "./chart";
+import { stressFinding } from "./findings";
+import { esc, money, ratio } from "./html";
+import { chartTitle, eventsHtml, stressChart, type StressPageInput } from "./stress-page";
+import { demoLegs, moveLabel, scenarioSlider, stopRows, type StopRow } from "./stress-view";
 
-const ratio = (n: number) => n.toFixed(2) + "×";
-const dollar = (n: number) => "$" + n.toFixed(2);
 const paired = DEMO_SCENARIOS[0]!;
 const rule = { symbol: DEMO_RULE.symbol, maxUnits: DEMO_RULE.maxUnits, threshold: DEMO_RULE.threshold };
 const SOL_UNITS = DEMO_ACCOUNT.positions.find((p) => p.symbol === "SOL")!.units;
-const NVDA_UNITS = DEMO_ACCOUNT.positions.find((p) => p.symbol === "NVDA")!.units;
+const shown = (n: number) => Math.round(n);
+const pct = (share: number) => `${Number((share * 100).toFixed(1))}%`;
+
+export type CompareStepId = "start" | "sale" | "outcome";
+
+export interface CompareStep {
+  id: CompareStepId;
+  n: number;
+  name: "Start" | "Sale" | "Outcome";
+  /** One line that says what happens at this step. */
+  line: string;
+  /** SOL move at this step, percent down. */
+  sol: number;
+}
+
+export function compareSteps(): CompareStep[] {
+  const [start, sale, outcome] = comparison();
+  return [
+    { id: "start", n: 1, name: "Start", line: `Both positions open, buffer ${ratio(start!.without)}`, sol: start!.sol },
+    { id: "sale", n: 2, name: "Sale", line: `SOL ${moveLabel(sale!.sol)}: Breaker sells ${sale!.soldUnits} SOL`, sol: sale!.sol },
+    { id: "outcome", n: 3, name: "Outcome", line: `SOL ${moveLabel(outcome!.sol)}: with and without the rule`, sol: outcome!.sol },
+  ];
+}
+
+/** The page's lead: the outcome in money at the end of the path, from the two values as shown. */
+export function compareHeadline(withoutEc: number, withEc: number, withBuffer: number): string {
+  const d = shown(withEc) - shown(withoutEc);
+  const more = d >= 0;
+  const open = withBuffer > 1;
+  const tail = open ? "and the account stays open" : more ? "but the account still reaches the liquidation level" : "and the account reaches the liquidation level";
+  return `The rule leaves ${money(Math.abs(d))} ${more ? "more" : "less"} in the account, ${tail}.`;
+}
+
+/** The stress test's input for the sample's paired scenario at a step, with the rule's effect on. */
+function chartInput(step: CompareStep): StressPageInput {
+  return {
+    kind: "demo",
+    trail: "",
+    action: "",
+    snapshot: "",
+    footer: "",
+    account: DEMO_ACCOUNT,
+    legs: demoLegs(),
+    scenarios: DEMO_SCENARIOS,
+    scenario: paired,
+    max: scenarioSlider(DEMO_ACCOUNT, paired, true),
+    shock: step.sol,
+    ruleOn: true,
+    rule,
+    phase: "proposed",
+    threshold: DEMO_RULE.threshold,
+    opts: DEMO_RULE_OPTIONS,
+    nowSource: "",
+    vlineLabel: `${step.name}: SOL ${moveLabel(step.sol)}`,
+  };
+}
+
+const finding = (i: StressPageInput) => stressFinding({ account: i.account, scenario: i.scenario, legs: i.legs, max: i.max, rule: i.rule, ruleOn: true, opts: i.opts });
+
+/** The chart: the stress test's, the whole path in every step, a vertical marker at the step. */
+export function compareChart(id: CompareStepId): ChartSpec {
+  const step = compareSteps().find((s) => s.id === id)!;
+  const i = chartInput(step);
+  const tp = tripPoint(DEMO_ACCOUNT, paired, rule, DEMO_RULE_OPTIONS.step);
+  const now = evaluate(DEMO_ACCOUNT, paired, step.sol).buffer;
+  const w = tp !== null ? withRule(DEMO_ACCOUNT, paired, step.sol, rule, tp, DEMO_RULE_OPTIONS) : null;
+  return stressChart(i, finding(i), evaluate(DEMO_ACCOUNT, paired, 0).buffer, now, w?.buffer ?? null, tp);
+}
+
+function collateralHtml(id: CompareStepId): string {
+  const steps = comparison();
+  const st = steps.find((s) => s.id === id)!;
+  const outcome = steps[2]!;
+  const side = (label: string, ec: number, buffer: number, state: string) =>
+    `<div class="colside"><span class="collabel">${label}</span><b class="dollars${buffer <= 1 ? " critical" : ""}">${money(ec)}</b><p class="colstate note">Buffer ${ratio(buffer)}. ${esc(state)}</p></div>`;
+  const state = (buffer: number, liqAt: number | undefined, sold: string): string =>
+    id === "start" ? "Both positions are open." : id === "sale" ? sold : buffer <= 1 ? `Liquidation was reached at SOL ${moveLabel(liqAt!)}.` : "The account is still open.";
+  const d = shown(st.withEc) - shown(st.withoutEc);
+  const when = id === "outcome" ? "on this path" : "at this moment";
+  const diff =
+    d === 0
+      ? `<div class="diff none"><span>No difference at this step</span></div>`
+      : `<div class="diff${d < 0 ? " less" : ""}"><b>${money(Math.abs(d))} ${d > 0 ? "more" : "less"}</b> <span>with the rule ${when}</span></div>`;
+  const notes =
+    id !== "outcome"
+      ? ""
+      : (st.without <= 1 ? `<p class="note">${money(st.withoutEc)} is a calculated continuation with unchanged positions.</p>` : "") +
+        `<p class="roomline">The rule buys room; it does not rule out liquidation. With the rule the account reaches the liquidation level at SOL ${moveLabel(outcome.withLiquidationAt!)}.</p>`;
+  return (
+    `<section aria-labelledby="coltitle" class="card collateral"><h2 id="coltitle">Collateral value at SOL ${moveLabel(st.sol)} (simulated)</h2><div class="colpair">` +
+    side("Without the rule", st.withoutEc, st.without, state(st.without, outcome.withoutLiquidationAt, "Nothing is sold.")) +
+    side("With the rule", st.withEc, st.with, state(st.with, outcome.withLiquidationAt, `Breaker sold ${st.soldUnits} SOL.`)) +
+    `</div>${diff}${notes}</section>`
+  );
+}
+
+function saleCostHtml(): string {
+  const c = saleCost();
+  const row = (k: string, v: string) => `<div class="pair"><dt>${k}</dt><dd>${v}</dd></div>`;
+  const back = shown(c.backAtStart.without) - shown(c.backAtStart.with);
+  return (
+    `<section aria-labelledby="costtitle" class="card salecost"><h2 id="costtitle">What the sale cost</h2><dl class="costs">` +
+    row("Taker fee", `$${c.fee.toFixed(2)}`) +
+    row("Sold below the mark", `${money(c.belowMark)} (${pct(c.fillOfMark)} of the mark)`) +
+    row("Minimum sale price", `${pct(c.minSaleOfMark)} of the mark`) +
+    `</dl><p class="note costnote">You no longer hold the ${c.soldUnits} SOL. If SOL returned to its starting price after the sale, the account with the rule would hold ${money(Math.abs(back))} ${back >= 0 ? "less" : "more"} than without it.</p></section>`
+  );
+}
+
+/** SPEC 9 (draft 17): the rate and the date it was read once recorded; never a dollar amount. */
+function liquidationCostHtml(fee: { percent: string; readOn: string } | null): string {
+  const rate = fee ? `: ${fee.percent} (read from chain on ${fee.readOn})` : "";
+  return `<section aria-labelledby="liqtitle" class="card liqcost"><h2 id="liqtitle">What a liquidation costs</h2><p>Below 1.00× Phoenix can liquidate the account. It charges the liquidated trader a fee on the liquidated value${esc(rate)}. This page shows no dollar amount for that: the model does not know how much of a position a liquidation closes.</p></section>`;
+}
+
+/** The stops below the chart, in path order, with their state at the step in words. */
+function stopStatesHtml(id: CompareStepId): string {
+  const step = compareSteps().find((s) => s.id === id)!;
+  const events = finding(chartInput(step)).events.filter((e) => e.kind === "stop");
+  const rows = stopRows(demoLegs(), paired, step.sol, false);
+  return events
+    .map((e) => {
+      const r = rows.find((x) => x.symbol === e.symbol)!;
+      const now = `${r.reached ? "Reached" : "Not reached"} at this step (${r.symbol} ${r.move}).`;
+      return `<div class="card stopstate"><div class="stopbody"><b>${esc(r.symbol)} stop at $${r.stopPrice!.toFixed(2)}</b><p class="note">${esc(now)} Its level is reached at ${esc(e.at)}.${r.reached ? " A reached level is not a fill." : ""}</p></div></div>`;
+    })
+    .join("");
+}
+
+export interface ComparePageInput {
+  step: CompareStepId;
+  nvdaTest: boolean;
+  /** Phoenix's liquidation fee as read from chain, or null if it is not recorded. */
+  fee: { percent: string; readOn: string } | null;
+  /** The trail above the headline (main.ts passes the account link). */
+  trail?: string;
+  /** The label of the action that opens the rule page (REPORT-H6 H38). */
+  ruleAction?: string;
+}
+
+export const ASSUMPTIONS =
+  "Fixed sample (SPEC.md section 10): 350 NVDA at $150.84 and 400 SOL at $72.07 long, 5,900 USDC collateral, maintenance rates 2.5% and 2%. Both markets fall, NVDA by 5/7 of SOL's move. The trigger is checked in SOL steps of 0.1 percentage points; the one sale fills at 99.8% of the mark plus the 0.035% taker fee. Positions are otherwise held fixed. Stop levels are shown as reached or not; the model does not simulate stop fills. No network requests.";
+
+export function comparePageHtml(i: ComparePageInput): string {
+  const steps = compareSteps();
+  const outcome = comparison()[2]!;
+  const chosen = steps.find((s) => s.id === i.step)!;
+  const test = i.nvdaTest ? nvdaAtStop() : null;
+  const trail = i.trail ?? "Phoenix <span>/</span> Sample cross-margin account (simulated)";
+  const head =
+    `<div class="heading cmphead"><div><div class="trail">${trail} <span>/</span> With and without Breaker</div>` +
+    `<h1 id="finding" class="finding">${esc(compareHeadline(outcome.withoutEc, outcome.withEc, outcome.with))}</h1>` +
+    `<p class="lede">The same fall in SOL and NVDA, with and without one sale of ${DEMO_RULE.maxUnits} SOL. Follow it in three steps.</p></div></div>`;
+  const stepRow =
+    `<div class="steps" role="group" aria-label="Comparison steps">` +
+    steps
+      .map(
+        (s) =>
+          `<button class="step" data-step="${s.id}"${!test && s.id === i.step ? ' aria-current="step"' : ""}><span class="stepnum" aria-hidden="true">${s.n}</span><span class="steptext"><span class="stepname">${s.name}</span><span class="stepline">${esc(s.line)}</span></span></button>`,
+      )
+      .join("") +
+    `</div><p class="stepnow note">${esc(test ? test.context : chosen.line)}</p>`;
+  const chartPanel = test
+    ? `<section class="card nvdatest" aria-labelledby="testtitle"><p class="context">${esc(test.context)}</p><h2 id="testtitle">${esc(test.heading)}</h2><div class="colpair">` +
+      ([["Without the rule", test.without], ["With the rule", test.with]] as const)
+        .map(([label, side]) => `<div class="colside"><span class="collabel">${label}</span><b class="dollars">${side.value}</b><p class="colstate note">${esc(side.text)}</p></div>`)
+        .join("") +
+      `</div><p>${esc(test.sentence)}</p></section>`
+    : `<section class="stresspanel" aria-labelledby="charttitle"><div class="charthead"><h2 id="charttitle">${esc(chartTitle(paired))}</h2></div>` +
+      `<p class="bufferline">The buffer is the collateral value divided by the maintenance margin.</p><div id="cchart"></div>` +
+      `<ol class="events" id="events" aria-label="Along this path">${eventsHtml(finding(chartInput(chosen)).events)}</ol>` +
+      `<p class="contline note">The dashed part below 1.00× is a calculated continuation with unchanged positions.</p></section>`;
+  const stops = test
+    ? test.stops
+        .map(
+          (r) =>
+            `<div class="card stopstate"><div class="stopbody"><b>${esc(r.symbol)} stop at $${r.stopPrice!.toFixed(2)}</b><p class="note">${r.reached ? `Stop level reached (${esc(r.symbol)} ${r.move}). A reached level is not a fill.` : `Stop not reached (${esc(r.symbol)} ${r.move}).`}</p></div></div>`,
+        )
+        .join("")
+    : stopStatesHtml(i.step);
+  const left =
+    `<div class="cmpmain">${chartPanel}<div class="stopstates">${stops}</div>` +
+    `<div class="cmpactions"><button class="lightbtn" id="nvdatest" aria-pressed="${i.nvdaTest}">${i.nvdaTest ? "Back to the comparison path" : "Test NVDA at its stop"}</button>` +
+    `<details class="foot-details"><summary>Simulation assumptions</summary><p class="note">${esc(ASSUMPTIONS)}</p></details></div></div>`;
+  const right =
+    `<aside class="cmpside" aria-label="Collateral value and costs">${test ? "" : collateralHtml(i.step)}${saleCostHtml()}${liquidationCostHtml(i.fee)}` +
+    `<div class="sideactions"><button class="darkbtn" data-nav="rule">${esc(i.ruleAction ?? "Preview a rule")}</button><button class="lightbtn" data-nav="stress">Back to stress test</button></div></aside>`;
+  return `${head}${stepRow}<div class="cmpgrid">${left}${right}</div>`;
+}
 
 export interface Side {
   value: string;
@@ -19,103 +213,8 @@ export interface Side {
   buffer: number;
 }
 
-export interface CompareStep {
-  id: "start" | "sale" | "outcome";
-  label: "Start" | "Sale" | "Outcome";
-  heading: string;
-  /** "SOL −6.4% / NVDA −4.6%" */
-  context: string;
-  sol: number;
-  without: Side;
-  with: Side;
-  sentence: string;
-  /** What a value below 1.00× on the dashed line means; outcome only. */
-  calc: string;
-  stops: StopRow[];
-}
-
-export function compareSteps(): CompareStep[] {
-  const [start, sale, outcome] = comparison();
-  const fill = withRule(DEMO_ACCOUNT, paired, sale!.sol, rule, sale!.sol, DEMO_RULE_OPTIONS)!;
-  const sold = `${sale!.soldUnits} of ${SOL_UNITS} SOL`;
-  const ctx = (sol: number, nvda: number) => `SOL ${moveLabel(sol)} / NVDA ${moveLabel(nvda)}`;
-  const stops = (s: number) => stopRows(demoLegs(), paired, s, false);
-  const nvdaStopAtSol = DEMO_STOPS.NVDA / paired.factors.NVDA!;
-  const liqText = (b: number) => (b <= 1 ? "Liquidation threshold crossed" : "Above liquidation");
-  return [
-    {
-      id: "start",
-      label: "Start",
-      heading: "Two positions share one account",
-      context: ctx(start!.sol, start!.nvda),
-      sol: start!.sol,
-      without: { value: ratio(start!.without), text: "Starting buffer", buffer: start!.without },
-      with: { value: ratio(start!.with), text: "Starting buffer", buffer: start!.with },
-      sentence: `Both runs start in the same account: ${NVDA_UNITS} NVDA and ${SOL_UNITS} SOL long, ${DEMO_ACCOUNT.ec.toLocaleString("en-US")} USDC collateral. Then both markets fall, NVDA by 5/7 of SOL's move.`,
-      calc: "",
-      stops: stops(start!.sol),
-    },
-    {
-      id: "sale",
-      label: "Sale",
-      heading: `Sold ${sold}`,
-      context: ctx(sale!.sol, sale!.nvda),
-      sol: sale!.sol,
-      without: { value: ratio(sale!.without), text: "Below the trigger, nothing sold", buffer: sale!.without },
-      with: { value: ratio(sale!.with), text: `After selling ${sold}`, buffer: sale!.with },
-      sentence: `At SOL ${moveLabel(sale!.sol)} the buffer falls below ${ratio(DEMO_RULE.threshold)}. The rule sells ${sold} once, at ${dollar(fill.fillPrice)} (99.8% of the mark) with a ${dollar(fill.fee)} fee. The ${NVDA_UNITS} NVDA stay open.`,
-      calc: "",
-      stops: stops(sale!.sol),
-    },
-    {
-      id: "outcome",
-      label: "Outcome",
-      heading: "Without Breaker, the account reaches liquidation before either stop",
-      context: ctx(outcome!.sol, outcome!.nvda),
-      sol: outcome!.sol,
-      without: { value: ratio(outcome!.without), text: liqText(outcome!.without), buffer: outcome!.without },
-      with: { value: ratio(outcome!.with), text: outcome!.with > 1 ? "Above liquidation after the sale" : "Liquidation threshold crossed", buffer: outcome!.with },
-      sentence: `Neither stop level is reached. With the rule it reaches the liquidation level at SOL ${moveLabel(outcome!.withLiquidationAt!)} (NVDA ${moveLabel(outcome!.withLiquidationAt! * paired.factors.NVDA!)}), without it at SOL ${moveLabel(outcome!.withoutLiquidationAt!)}. NVDA's stop level, at SOL ${moveLabel(nvdaStopAtSol)}, comes before that point. The rule buys room; it does not rule out liquidation.`,
-      calc: `${ratio(outcome!.without)} is a calculated continuation with unchanged positions. The dashed line ends at 1.00×, where the account can be liquidated.`,
-      stops: stops(outcome!.sol),
-    },
-  ];
-}
-
-export interface Point {
-  s: number;
-  b: number;
-}
-
-/** Both lines up to SOL −upTo%: together until the sale, the dashed one ends at 1.00×. */
-export function compareSeries(upTo: number): { without: Point[]; withRule: Point[]; saleAt: number } {
-  const saleAt = comparison()[1]!.sol;
-  const liq = crossing(DEMO_ACCOUNT, paired, 1, 50) ?? Infinity;
-  const grid: number[] = [];
-  for (let k = 0; k / 10 < upTo - 1e-9; k++) grid.push(k / 10);
-  grid.push(upTo);
-  const base = (s: number) => evaluate(DEMO_ACCOUNT, paired, s).buffer;
-  const without: Point[] = [];
-  for (const s of grid) {
-    if (s >= liq) {
-      without.push({ s: liq, b: 1 });
-      break;
-    }
-    without.push({ s, b: base(s) });
-  }
-  const withPts: Point[] = [];
-  for (const s of grid) {
-    if (s < saleAt - 1e-9) withPts.push({ s, b: base(s) });
-    else if (Math.abs(s - saleAt) < 1e-9) {
-      withPts.push({ s, b: base(s) });
-      withPts.push({ s, b: withRule(DEMO_ACCOUNT, paired, s, rule, saleAt, DEMO_RULE_OPTIONS)!.bufferAfterTrip });
-    } else withPts.push({ s, b: withRule(DEMO_ACCOUNT, paired, s, rule, saleAt, DEMO_RULE_OPTIONS)!.buffer });
-  }
-  return { without, withRule: withPts, saleAt };
-}
-
 /** The separate test: NVDA at its stop level, SOL unchanged (SPEC 8.1). A state of its own, with this path's values. */
-export function nvdaAtStop(): { stops: StopRow[]; buffer: number; sentence: string; context: string; heading: string; without: Side; with: Side; chart: false } {
+export function nvdaAtStop(): { stops: StopRow[]; buffer: number; sentence: string; context: string; heading: string; without: Side; with: Side } {
   const sc = DEMO_SCENARIOS.find((s) => s.id === "NVDA")!;
   const s = DEMO_STOPS.NVDA;
   const without = evaluate(DEMO_ACCOUNT, sc, s).buffer;
@@ -132,6 +231,5 @@ export function nvdaAtStop(): { stops: StopRow[]; buffer: number; sentence: stri
     with: w
       ? { value: ratio(w.buffer), text: `After selling ${w.soldUnits} of ${SOL_UNITS} SOL at NVDA ${moveLabel(tripAt!)}`, buffer: w.buffer }
       : { value: ratio(without), text: below(without), buffer: without },
-    chart: false,
   };
 }

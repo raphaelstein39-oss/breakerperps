@@ -38,6 +38,8 @@ export interface StressPageInput {
   opts: RuleOptions;
   /** Where "Buffer now" comes from, in words. */
   nowSource: string;
+  /** The vertical marker's label; the comparison names its step (REPORT-H6 H33). */
+  vlineLabel?: string;
 }
 
 export const finding = (i: StressPageInput): Finding =>
@@ -153,7 +155,7 @@ export function stressChart(i: StressPageInput, fd: Finding, start: number, nowB
       { v: i.threshold, cls: "l-trigger", label: `${i.phase === "armed" ? "Armed" : "Proposed"} trigger ${ratio(i.threshold)}`, lcls: "t-trigger" },
       { v: 1, cls: "l-liq", label: "", lcls: "t-liq" },
     ],
-    vline: { s: i.shock, label: `Scenario: ${sc.primary} ${moveLabel(f * i.shock)}` },
+    vline: { s: i.shock, label: i.vlineLabel ?? `Scenario: ${sc.primary} ${moveLabel(f * i.shock)}` },
     vstops: stopEvents.map((e) => ({ s: e.s, label: `${e.symbol} stop` })),
     markers: fd.events.map((e) => ({ n: e.n, s: e.s, b: e.b, cls: e.kind })),
     dots: [{ s: i.shock, b: nowBuffer, cls: "" }, ...(withBuffer !== null ? [{ s: i.shock, b: withBuffer, cls: "with" }] : [])],

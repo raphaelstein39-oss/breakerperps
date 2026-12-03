@@ -17,7 +17,8 @@ import { legsFromTraderState, traderIdentity, type Leg, type MarketInfo } from "
 import { clampShock, DEMO_OPENING_SHOCK, DEMO_SLIDER_MAX, demoLegs, moveLabel, scenarioSlider, type StopRow } from "./stress-view";
 import { drawChart, type ChartSpec } from "./chart";
 import { refreshStressPage, stressPageHtml, type StressPageInput } from "./stress-page";
-import { compareSeries, compareSteps, nvdaAtStop } from "./compare-view";
+import { compareChart, comparePageHtml, type CompareStepId } from "./compare-view";
+import { LIQUIDATION_FEE, liquidationFeeRate } from "../../packages/core/src/liquidation-fee";
 import { fetchMarkets, fetchTraderState } from "./api";
 import {
   activity,
@@ -344,62 +345,20 @@ function refreshStress(): void {
 // ---------------------------------------------------------------------------
 // Guided comparison (sample account only)
 
-type Step = "start" | "sale" | "outcome";
-let compareStep: Step = "outcome";
+let compareStep: CompareStepId = "outcome";
 let nvdaTest = false;
 
-function stopCards(rows: StopRow[]): string {
-  return rows
-    .map((r) => `<div class="stopcard"><b>${esc(r.symbol)}</b> <span>Move <b>${r.move}</b></span> <span>Stop <b>${r.stopMove}</b></span> <span class="status ${r.reached ? "hit" : ""}">${r.status}</span></div>`)
-    .join("");
-}
-
 function compare(): string {
-  const steps = compareSteps();
-  const st = steps.find((s) => s.id === compareStep)!;
-  const test = nvdaTest ? nvdaAtStop() : null;
-  const reading = (label: string, side: { value: string; text: string }, cls: string) =>
-    `<div class="reading ${cls}"><small>${label}</small><b>${side.value}</b><small>${side.text}</small></div>`;
-  return (
-    heading("With and without Breaker", "", "The same price path, with and without a one-time sale of 200 SOL.") +
-    `<div class="steps" role="group" aria-label="Comparison step">${steps.map((s) => `<button data-step="${s.id}" aria-pressed="${s.id === compareStep}">${s.label}</button>`).join("")}</div>` +
-    `<div class="cmp">` +
-    `<div class="cmp-ctx"><p class="context">${esc(test ? test.context : st.context + ", simulated")}</p><h2>${esc(test ? test.heading : st.heading)}</h2></div>` +
-    `<section class="hero compare" aria-label="Account buffer with and without Breaker"><div class="heroleft"><div class="caption">Account buffer</div><div class="readings">${reading("Without Breaker", test ? test.without : st.without, "")}${reading("With Breaker", test ? test.with : st.with, "with")}</div><p class="effect">Higher is safer. Liquidation threshold 1.00×.</p></div>${test ? `<div class="plotblock"><p class="effect">This test moves NVDA alone. The chart shows the comparison path; pick a step to see it again.</p></div>` : `<div class="plotblock"><div class="legend"><span><i></i>With Breaker</span><span><i class="without"></i>Without Breaker</span></div><div id="cchart"></div></div>`}</section>` +
-    `<div class="cmp-stops"><h3 class="sr">Which stop is reached?</h3><div class="stopcards">${stopCards(test ? test.stops : st.stops)}</div></div>` +
-    (test ? "" : `<details class="chartbox"><summary>See how the buffer changes</summary><div class="hero chartpanel"><div class="legend"><span><i></i>With Breaker</span><span><i class="without"></i>Without Breaker</span></div><div id="cchart2"></div></div></details>`) +
-    `<div class="cmp-text outcome"><p>${esc(test ? test.sentence : st.sentence)}</p>${st.calc && !test ? `<p class="calc">${esc(st.calc)}</p>` : ""}</div>` +
-    `<div class="cmp-more"><div class="actions"><button class="lightbtn" id="nvdatest" aria-pressed="${nvdaTest}">${nvdaTest ? "Back to the comparison path" : "Test NVDA at its stop"}</button><div class="btnrow"><button class="lightbtn" data-nav="stress">Back to stress test</button><button class="darkbtn" data-nav="rule">Preview a rule</button></div></div>` +
-    `<details class="foot-details"><summary>Simulation assumptions</summary><p class="note">Fixed sample (SPEC.md section 10): 350 NVDA at $150.84 and 400 SOL at $72.07 long, 5,900 USDC collateral, maintenance rates 2.5% and 2%. Both markets fall, NVDA by 5/7 of SOL's move. The trigger is checked in SOL steps of 0.1 percentage points; the one sale fills at 99.8% of the mark plus the 0.035% taker fee. Positions are otherwise held fixed. Stop levels are shown as reached or not; the model does not simulate stop fills. No network requests.</p></details></div>` +
-    `</div>`
-  );
+  return comparePageHtml({
+    step: compareStep,
+    nvdaTest,
+    fee: liquidationFeeRate(LIQUIDATION_FEE),
+    trail: `Phoenix <span>/</span> <button class="accountlink" id="accountlink">${accountLabel()}</button>`,
+  });
 }
 
 function refreshCompare(): void {
-  const st = compareSteps().find((s) => s.id === compareStep)!;
-  const series = compareSeries(st.sol);
-  const end = compareSteps()[2]!.sol;
-  const spec: ChartSpec = {
-    max: end,
-    top: 3.45,
-    cut: "",
-    lines: [
-      { pts: series.without, cls: "l-without" },
-      { pts: series.withRule, cls: "l-with" },
-    ],
-    hlines: [
-      { v: DEMO_RULE.threshold, cls: "l-trigger", label: `Trigger ${ratio(DEMO_RULE.threshold)}`, lcls: "t-trigger" },
-      { v: 1, cls: "l-liq", label: "Liquidation 1.00×", lcls: "t-liq", left: true },
-    ],
-    vline: st.sol >= series.saleAt ? { s: series.saleAt, label: "Sold 200 of 400 SOL" } : undefined,
-    dots: st.sol > 0 ? [{ ...series.without.at(-1)!, cls: "without" }, { ...series.withRule.at(-1)!, cls: "with" }] : [{ s: 0, b: series.withRule[0]!.b, cls: "" }],
-    xTick: (v) => moveLabel(v),
-    xLabel: "SOL price move; NVDA moves 5/7 as far",
-    aria: `Buffer with and without Breaker up to ${st.context}: without ${st.without.value}, with ${st.with.value}`,
-  };
-  drawChart($("cchart"), spec);
-  const box = document.querySelector<HTMLDetailsElement>("details.chartbox");
-  if (box?.open) drawChart($("cchart2"), spec);
+  if (!nvdaTest) drawChart($("cchart"), compareChart(compareStep));
 }
 
 // ---------------------------------------------------------------------------
@@ -878,7 +837,7 @@ function render(): void {
     refreshCompare();
     document.querySelectorAll<HTMLButtonElement>("[data-step]").forEach((b) =>
       b.addEventListener("click", () => {
-        compareStep = b.dataset.step as Step;
+        compareStep = b.dataset.step as CompareStepId;
         nvdaTest = false;
         render();
         document.querySelector<HTMLButtonElement>(`[data-step="${compareStep}"]`)?.focus();
@@ -889,7 +848,6 @@ function render(): void {
       render();
       $("nvdatest")?.focus();
     });
-    document.querySelector("details.chartbox")?.addEventListener("toggle", refreshCompare);
   }
   if (page === "rule" && $("ruleform")) {
     bind("symbol", "change", changeSymbol);
