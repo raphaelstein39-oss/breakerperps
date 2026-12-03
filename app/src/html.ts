@@ -1,0 +1,28 @@
+// Small HTML helpers shared by main.ts and the page modules. No state.
+
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const money = (n: number) => (n < 0 ? "−$" : "$") + Math.round(Math.abs(n)).toLocaleString("en-US");
+export const ratio = (n: number) => (!Number.isFinite(n) || n > 999 ? ">999×" : n.toFixed(2) + "×");
+export const short = (a: string) => a.slice(0, 4) + "…" + a.slice(-4);
+export const explorer = (sig: string) => `https://explorer.solana.com/tx/${sig}`;
+export const fmtUnits = (units: number, decimals: number) =>
+  Math.abs(units).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: decimals });
+
+const icons: Record<string, string> = {
+  arrow: '<path d="M4 10h12m-5-5 5 5-5 5"/>',
+  sliders: '<path d="M3 6h6m4 0h4M3 14h2m4 0h8"/><circle cx="11" cy="6" r="2"/><circle cx="7" cy="14" r="2"/>',
+  warn: '<path d="m10 3 8 14H2L10 3Z"/><path d="M10 8v4m0 1.7v.5"/>',
+  pause: '<path d="M7 5v10m6-10v10"/>',
+  check: '<path d="m3.5 10 4 4 9-9"/>',
+  key: '<circle cx="7" cy="8" r="4"/><path d="m10 11 7 6m-2-2 2-2"/>',
+  doc: '<path d="M5 2h7l4 4v12H5zM8 10h5m-5 3h5"/>',
+};
+export const icon = (k: string) =>
+  `<svg class="arrow" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${icons[k]}</svg>`;
+export const pair = (k: string, v: string) => `<div class="pair"><span>${k}</span><b>${v}</b></div>`;
+
+export function statusLines(lines: { label: string; value: string; note?: string; action?: string }[]): string {
+  return `<section class="statuslines" aria-label="Rule and permission">${lines
+    .map((l) => `<div class="statusline"><span>${esc(l.label)}</span><b>${esc(l.value)}</b>${l.note ? `<small class="tag">${esc(l.note)}</small>` : ""}${l.action ?? ""}</div>`)
+    .join("")}</section>`;
+}

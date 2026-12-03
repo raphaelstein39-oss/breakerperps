@@ -1,0 +1,189 @@
+// The activity page for a real account (SPEC.md section 8.3, draft 12), as
+// one function from what was read to HTML. main.ts reads the chain and binds
+// the buttons (ids revoke, revokeleft, connect); this module only words it.
+//
+// Quantities are in the market's units, converted from base lots with the
+// market's decimals; raw lots only when the decimals cannot be read, then
+// labelled as lots. The market is named by its symbol. The price limit is a
+// minimum sale or maximum buy price in percent of the mark. The words are the
+// sample's (demo-activity.ts) for the same things.
+
+import type { RuleAccount } from "../../packages/core/src/accounts";
+import type { PermissionState } from "../../packages/core/src/permission-state";
+import type { Margin } from "../../packages/core/src/receipt";
+import { quoteLotsToUsd } from "../../packages/core/src/units";
+import type { MarketInfo } from "./account";
+import type { BoundEvent } from "./chain";
+import { currentExecution, lastExecution, logEntries, type LogRow, type RuleView } from "./activity";
+import { permissionLine, ruleLine } from "./demo-activity";
+import { esc, explorer, fmtUnits, icon, money, pair, ratio, short, statusLines } from "./html";
+import { priceLimitLine, utc } from "./wording";
+
+/** SPEC 8.3: "last observed" lives in the keeper's own log; the app says where, not whether the keeper runs. */
+export const LAST_OBSERVED = "Shown in the keeper's own log";
+/** SPEC 8.3: a confirmed execution whose log lines cannot be read (a node cuts off long logs). */
+export const UNREADABLE_LOG = "Details could not be read from the transaction log.";
+
+export interface MarketRef {
+  symbol: string;
+  /** null: the market's decimals could not be read; quantities stay in lots. */
+  decimals: number | null;
+}
+
+/** The market of an asset id: symbol and decimals from the markets list, else the symbol from the perp asset map. */
+export function marketRef(assetId: number, markets: readonly MarketInfo[] | null, risks: ReadonlyMap<string, { assetId: number }> | null): MarketRef {
+  const m = markets?.find((x) => x.assetId === assetId);
+  if (m) return { symbol: m.symbol, decimals: m.baseLotsDecimals };
+  for (const [symbol, r] of risks ?? []) if (r.assetId === assetId) return { symbol, decimals: null };
+  return { symbol: `market ${assetId}`, decimals: null };
+}
+
+const abs = (n: bigint) => (n < 0n ? -n : n);
+const units = (lots: bigint, decimals: number) => fmtUnits(Number(abs(lots)) / 10 ** decimals, decimals);
+
+/** "200 SOL", or "20000 lots" without decimals. */
+export function qty(lots: bigint, m: MarketRef): string {
+  return m.decimals === null ? `${abs(lots)} lots` : `${units(lots, m.decimals)} ${m.symbol}`;
+}
+
+/** "160–200 SOL", or "16000–20000 lots". */
+function range(min: bigint, max: bigint, m: MarketRef): string {
+  return m.decimals === null ? `${min}–${max} lots` : `${units(min, m.decimals)}–${units(max, m.decimals)} ${m.symbol}`;
+}
+
+/** "400 SOL long", "flat". */
+function position(lots: bigint, m: MarketRef): string {
+  if (lots === 0n) return "flat";
+  return `${qty(lots, m)}${m.decimals === null ? ` ${m.symbol}` : ""} ${lots > 0n ? "long" : "short"}`;
+}
+
+/** ["Minimum sale price", "98.5% of the mark at execution"]. */
+function priceLimit(side: "long" | "short", bps: number): [string, string] {
+  const [k, v] = priceLimitLine(side, bps).replace(/\.$/, "").split(": ");
+  return [k!, v!];
+}
+
+/** The arm entry, in the sample's words (demo-activity.ts demoArmedState). */
+function armDetail(a: { assetId: number; side: "long" | "short"; thresholdBps: number; minBaseLots: bigint; maxBaseLots: bigint; maxSlippageBps: number; expiresAt: bigint }, m: MarketRef): string {
+  const [k, v] = priceLimit(a.side, a.maxSlippageBps);
+  return `${m.symbol} ${a.side}, below ${ratio(a.thresholdBps / 10_000)}, ${range(a.minBaseLots, a.maxBaseLots, m)}, ${k.toLowerCase()} ${v.replace(" at execution", "")}, until ${utc(Number(a.expiresAt))}.`;
+}
+
+const buffer = (x: Margin) => ratio(Number(x.ecQuoteLots) / Number(x.mmQuoteLots));
+
+function eventTitle(row: LogRow): string {
+  const e = row.event;
+  if (e.failed) return row.label;
+  if (e.instruction === "arm") return "Rule armed";
+  if (e.instruction === "trip") return "Position reduced";
+  return e.log.kind === "disarm" ? "Rule disarmed, permission revoked" : "Rule disarmed";
+}
+
+function eventDetail(e: BoundEvent, marketOf: (assetId: number) => MarketRef, m: MarketRef): string {
+  const l = e.log;
+  if (l.kind === "arm") return armDetail(l, marketOf(l.assetId));
+  if (l.kind === "trip") return `${position(l.before.baseLots, m)} → ${position(l.after.baseLots, m)}. Buffer ${buffer(l.before)} → ${buffer(l.after)}, recorded at execution.`;
+  if (l.kind === "refused") return `${l.reason} (error ${l.code}).`;
+  if (l.kind === "disarm") return "Rule account closed.";
+  return e.failed ? "" : UNREADABLE_LOG;
+}
+
+const link = (e: BoundEvent) => `<a class="txlink" href="${explorer(e.signature)}" target="_blank" rel="noopener">${short(e.signature)}</a>${e.blockTime ? " · " + utc(e.blockTime) : ""}`;
+
+function eventRow(row: LogRow, marketOf: (assetId: number) => MarketRef, m: MarketRef): string {
+  const e = row.event;
+  const earlier = row.earlier ? `<small class="tag">Earlier arming${e.arming !== null ? ` · nonce ${e.arming}` : ""}</small>` : "";
+  return `<div class="event${e.failed ? " failed" : ""}"><i></i><div><b>${esc(eventTitle(row))}</b>${earlier}<small>${esc(eventDetail(e, marketOf, m))}</small><small class="mono">${link(e)}</small></div></div>`;
+}
+
+function receipt(e: BoundEvent, m: MarketRef, rule: RuleAccount | null): string {
+  const l = e.log;
+  if (l.kind !== "trip")
+    return `<section class="panel receipt"><div class="caption muted">Execution receipt · Rule used</div><h2 style="margin-top:8px">Executed once</h2><p class="bodycopy">${esc(UNREADABLE_LOG)} The rule's state comes from the rule account.</p>${pair("Transaction", link(e))}</section>`;
+  const usd = (q: bigint) => quoteLotsToUsd(q);
+  const before = { ec: usd(l.before.ecQuoteLots), mm: usd(l.before.mmQuoteLots) };
+  const after = { ec: usd(l.after.ecQuoteLots), mm: usd(l.after.mmQuoteLots) };
+  const fill = abs(l.before.baseLots) - abs(l.after.baseLots);
+  const verb = l.before.baseLots < 0n ? "Bought back" : "Sold";
+  return `<section class="panel receipt"><div class="caption muted">Execution receipt · Rule used</div><h2 style="margin-top:8px">${verb} ${esc(qty(fill, m))}${m.decimals === null ? ` ${esc(m.symbol)}` : ""}</h2><div class="receiptvals"><div><small>Before · recorded at execution</small><b>${ratio(before.ec / before.mm)}</b></div><div><small>Buffer immediately after execution</small><b>${ratio(after.ec / after.mm)}</b></div></div>${pair("Actual fill / signed range", `${esc(qty(fill, m))} / ${rule ? esc(range(rule.minBaseLots, rule.maxBaseLots, m)) : "—"}`)}${pair("Position", esc(`${position(l.before.baseLots, m)} → ${position(l.after.baseLots, m)}`))}${pair("Effective collateral (recorded)", `${money(before.ec)} → ${money(after.ec)}`)}${pair("Maintenance margin (recorded)", `${money(before.mm)} → ${money(after.mm)}`)}${pair("Dollar buffer (recorded)", `${money(before.ec - before.mm)} → ${money(after.ec - after.mm)}`)}${pair("Transaction", link(e))}</section>`;
+}
+
+export interface LiveInput {
+  /** Already built by main.ts: heading with the account link, the snapshot bar, the footer. */
+  heading: string;
+  snapshotBar: string;
+  footer: string;
+  rule: RuleAccount | null;
+  state: RuleView;
+  /** The rule is still being read. */
+  ruleReading: boolean;
+  events: BoundEvent[];
+  eventsStatus: "ok" | "loading" | "error";
+  permission: PermissionState | undefined;
+  leftover: bigint | null;
+  markets: readonly MarketInfo[] | null;
+  risks: ReadonlyMap<string, { assetId: number }> | null;
+  bufferNow: number;
+  bufferNote: string;
+  owner: "none" | "other" | "owner";
+  busy: string;
+  revokeNotice: string;
+}
+
+export function liveActivityHtml(i: LiveInput): string {
+  const rr = i.rule;
+  const marketOf = (assetId: number) => marketRef(assetId, i.markets, i.risks);
+  const m = marketOf(rr?.assetId ?? 0);
+  const exec = currentExecution(i.events, rr);
+  const executed = exec !== null && i.state !== "armed";
+  let main: string;
+  if (executed) main = receipt(exec, m, rr);
+  else if (rr) {
+    const head = i.state === "armed" ? "Rule armed" : i.state === "expired" ? "Rule expired" : ruleLine("tripped");
+    const expiredNote =
+      i.state === "expired"
+        ? `<p class="bodycopy">This rule is past its expiry: it can no longer execute, and arming a new rule replaces it.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Arm a new rule ${icon("arrow")}</button></div>`
+        : "";
+    const [k, v] = priceLimit(rr.side, rr.maxSlippageBps);
+    const max = rr.side === "long" ? "sell" : "buy back";
+    main = `<section class="summary"><div class="state">${esc(head)}</div><p class="phrase">If the buffer falls below <b>${ratio(rr.thresholdBps / 10_000)}</b>, ${max} up to <b>${esc(qty(rr.maxBaseLots, m))}${m.decimals === null ? ` ${esc(m.symbol)}` : ""}</b>. Once.</p>${pair("Account buffer now", ratio(i.bufferNow))}${pair("Minimum fill", esc(qty(rr.minBaseLots, m)))}${pair(esc(k), esc(v))}${pair("Expires", utc(Number(rr.expiresAt)))}${expiredNote}</section>`;
+  } else
+    main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">There is no Breaker rule for this account on chain.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Configure rule ${icon("arrow")}</button></div></section>`;
+  const walletGate = i.owner === "none" ? `<button class="lightbtn" id="connect">Connect wallet</button>` : i.owner === "other" ? `<span class="reason">The connected wallet does not own this account.</span>` : "";
+  const revokeBlock = rr
+    ? i.owner === "owner"
+      ? `<button class="lightbtn" id="revoke" ${i.busy ? "disabled" : ""}>Disarm and revoke</button>`
+      : walletGate
+    : i.leftover != null
+      ? i.owner === "owner"
+        ? `<button class="lightbtn" id="revokeleft" ${i.busy ? "disabled" : ""}>Revoke permission</button>`
+        : walletGate
+      : "";
+  const permText = !rr && i.leftover != null ? `Granted · rule disarmed (arming nonce ${i.leftover})` : permissionLine(i.permission);
+  const last = lastExecution(i.events, rr);
+  const lastExec = last
+    ? `<a class="txlink" href="${explorer(last.event.signature)}" target="_blank" rel="noopener">${last.event.blockTime ? utc(last.event.blockTime) : short(last.event.signature)}</a>${last.earlier ? " · earlier arming" : ""}`
+    : i.eventsStatus === "loading"
+      ? "Reading…"
+      : "None";
+  const keeper = `<div class="sectionhead"><h2>Keeper</h2></div>${pair("Last observed", esc(LAST_OBSERVED))}${pair("Last confirmed execution", lastExec)}`;
+  const authority = `<p class="reason" style="margin-top:6px">${esc(i.busy)}</p><div id="error" class="error" role="status">${esc(i.revokeNotice)}</div>`;
+  const log =
+    i.eventsStatus === "error"
+      ? '<p class="bodycopy">Could not read the activity from chain.</p>'
+      : i.eventsStatus === "loading" && i.events.length === 0
+        ? '<p class="loading">Reading confirmed transactions…</p>'
+        : i.events.length === 0
+          ? '<p class="bodycopy">No confirmed Breaker transactions for this account.</p>'
+          : logEntries(i.events, rr)
+              .map((row) => eventRow(row, marketOf, m))
+              .join("");
+  const showAfter = executed && exec.log.kind === "trip";
+  const bufferValue = showAfter && exec.log.kind === "trip" ? buffer(exec.log.after) : ratio(i.bufferNow);
+  const lines = statusLines([
+    { label: "Rule", value: i.ruleReading ? "Reading…" : ruleLine(i.state) },
+    { label: "Trading permission", value: permText, action: revokeBlock ? `<div class="btnrow">${revokeBlock}</div>` : "" },
+    { label: showAfter ? "Buffer immediately after execution" : "Account buffer now", value: bufferValue, note: showAfter ? "Recorded at execution" : i.bufferNote },
+  ]);
+  return `${i.heading}${i.snapshotBar}${lines}<div class="split"><div>${main}${authority}${keeper}</div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}<p class="note" style="margin-top:10px">Confirmed transactions that call Breaker with this account's rule. Failed ones: the five most recent.</p></section></div>${i.footer}`;
+}

@@ -11,7 +11,7 @@ import { DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../.
 import { accountScenarios, axisTop, openingScenario, scenarioEffect, sliderMax as sliderMaxFor } from "../../packages/core/src/scenarios";
 import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
 import { evaluate, tripPoint, withRule, worstAccepted, type Scenario, type StressAccount } from "../../packages/core/src/stress";
-import { lotsFromUnits, quoteLotsToUsd, unitsFromLots } from "../../packages/core/src/units";
+import { lotsFromUnits, unitsFromLots } from "../../packages/core/src/units";
 import { legsFromTraderState, traderIdentity, type Leg, type MarketInfo } from "./account";
 import { badge, clampShock, DEMO_OPENING_SHOCK, DEMO_SLIDER_MAX, demoLegs, moveLabel, movesLine, scenarioSlider, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
 import { compareSeries, compareSteps, nvdaAtStop } from "./compare-view";
@@ -33,13 +33,15 @@ import {
 import { appRpcUrl } from "./env";
 import { confirmSignature, getLatestBlockhash } from "./rpc";
 import { buildArmTransaction, buildRevokeTransaction } from "./actions";
-import { currentReceipt, gateRuleStatus, lastExecution, logEntries, readActivity, revokeDecision, ruleView, type LogRow } from "./activity";
+import { gateRuleStatus, readActivity, revokeDecision, ruleView } from "./activity";
 import { buildPermissionRevokeTransaction } from "./revoke";
-import { demoArm, demoArmedState, demoAttempt, demoRevoke, demoStatusLines, permissionLine, ruleLine as ruleStateLabel, type DemoState } from "./demo-activity";
+import { demoArm, demoArmedState, demoAttempt, demoRevoke, demoStatusLines, type DemoState } from "./demo-activity";
 import { deploymentRecord } from "./deployment-record";
 import { deploymentStatus, lotUnits, traderAccountCheck, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
 import { breakerLimits, consequence, gateInputFor, parseWithField, PHOENIX_GRANTS, priceLimitLine, reviewBlocker, walletBlocker, worstOutcome, type Field } from "./rule-view";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
+import { esc, fmtUnits, icon, money, pair, ratio, short, statusLines } from "./html";
+import { liveActivityHtml } from "./live-activity";
 
 // ---------------------------------------------------------------------------
 // State
@@ -58,6 +60,8 @@ interface View {
   riskTier?: string;
   skipped?: string[];
   traderCheck?: TraderCheck;
+  /** Phoenix API markets: symbol and decimals by asset id, also for a market with no open position. */
+  markets?: MarketInfo[];
 }
 
 
@@ -102,30 +106,9 @@ try {
 // Helpers
 
 const $ = (id: string) => document.getElementById(id);
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const dollar = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const money = (n: number) => (n < 0 ? "−$" : "$") + Math.round(Math.abs(n)).toLocaleString("en-US");
-const ratio = (n: number) => (!Number.isFinite(n) || n > 999 ? ">999×" : n.toFixed(2) + "×");
 const pct = (n: number) => (n === 0 ? "0.0%" : "−" + n.toFixed(1) + "%");
-const short = (a: string) => a.slice(0, 4) + "…" + a.slice(-4);
-const explorer = (sig: string) => `https://explorer.solana.com/tx/${sig}`;
 const utc = (unix: number) => new Date(unix * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";
-const fmtUnits = (units: number, decimals: number) =>
-  Math.abs(units).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: decimals });
-
-const icons: Record<string, string> = {
-  arrow: '<path d="M4 10h12m-5-5 5 5-5 5"/>',
-  sliders: '<path d="M3 6h6m4 0h4M3 14h2m4 0h8"/><circle cx="11" cy="6" r="2"/><circle cx="7" cy="14" r="2"/>',
-  warn: '<path d="m10 3 8 14H2L10 3Z"/><path d="M10 8v4m0 1.7v.5"/>',
-  pause: '<path d="M7 5v10m6-10v10"/>',
-  check: '<path d="m3.5 10 4 4 9-9"/>',
-  key: '<circle cx="7" cy="8" r="4"/><path d="m10 11 7 6m-2-2 2-2"/>',
-  doc: '<path d="M5 2h7l4 4v12H5zM8 10h5m-5 3h5"/>',
-};
-const icon = (k: string) =>
-  `<svg class="arrow" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${icons[k]}</svg>`;
-const pair = (k: string, v: string) => `<div class="pair"><span>${k}</span><b>${v}</b></div>`;
-
 function demoView(): View {
   return { kind: "demo", account: DEMO_ACCOUNT, legs: demoLegs(), scenarios: DEMO_SCENARIOS, sliderMax: DEMO_SLIDER_MAX };
 }
@@ -193,6 +176,7 @@ async function loadAccount(authority: string): Promise<void> {
       riskTier: margin.riskTier,
       skipped,
       traderCheck,
+      markets,
     };
     scenarioId = opening.id;
     shock = 0;
@@ -794,13 +778,6 @@ async function armRule(p: Parsed, expiresAt: bigint): Promise<void> {
 // ---------------------------------------------------------------------------
 // Activity
 
-const permLabel = permissionLine;
-
-function statusLines(lines: { label: string; value: string; note?: string; action?: string }[]): string {
-  return `<section class="statuslines" aria-label="Rule and permission">${lines
-    .map((l) => `<div class="statusline"><span>${esc(l.label)}</span><b>${esc(l.value)}</b>${l.note ? `<small class="tag">${esc(l.note)}</small>` : ""}${l.action ?? ""}</div>`)
-    .join("")}</section>`;
-}
 
 function demoActivity(): string {
   const st = demoState;
@@ -825,103 +802,30 @@ function demoActivity(): string {
   return `${heading("Rule activity", "", "A local example with the sample account. Nothing here is on chain.")}${statusLines(lines)}<div class="split"><div>${main}<p class="bodycopy">Load your own account to see its rule, its Phoenix permission and confirmed receipts from chain.</p><div class="actionlist"><button class="lightbtn" id="openaccount">Open account ${icon("arrow")}</button></div></div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}</section></div>${footer()}`;
 }
 
-function receiptView(e: BoundEvent, symbolDecimals: { symbol: string; decimals: number }, signed: { min: bigint; max: bigint } | null): string {
-  if (e.log.kind !== "trip") return "";
-  const t = e.log;
-  const usd = (q: bigint) => quoteLotsToUsd(q);
-  const before = { ec: usd(t.before.ecQuoteLots), mm: usd(t.before.mmQuoteLots) };
-  const after = { ec: usd(t.after.ecQuoteLots), mm: usd(t.after.mmQuoteLots) };
-  const lots = (n: bigint) => `${n.toString()} lots${symbolDecimals.decimals ? ` (${fmtUnits(unitsFromLots(n, { tickSize: 1, baseLotsDecimals: symbolDecimals.decimals }), symbolDecimals.decimals)} ${esc(symbolDecimals.symbol)})` : ""}`;
-  const fill = (t.before.baseLots < 0n ? -t.before.baseLots : t.before.baseLots) - (t.after.baseLots < 0n ? -t.after.baseLots : t.after.baseLots);
-  return `<section class="panel receipt"><div class="caption muted">Execution receipt · Rule used</div><h2 style="margin-top:8px">Reduced ${esc(symbolDecimals.symbol)} by ${lots(fill)}</h2><div class="receiptvals"><div><small>Before · recorded at execution</small><b>${ratio(before.ec / before.mm)}</b></div><div><small>Buffer immediately after execution</small><b>${ratio(after.ec / after.mm)}</b></div></div>${pair("Actual fill / signed range", `${fill} / ${signed ? `${signed.min}–${signed.max}` : "—"} lots`)}${pair("Position", `${t.before.baseLots} → ${t.after.baseLots} lots`)}${pair("Effective collateral (recorded)", `${money(before.ec)} → ${money(after.ec)}`)}${pair("Maintenance margin (recorded)", `${money(before.mm)} → ${money(after.mm)}`)}${pair("Dollar buffer (recorded)", `${money(before.ec - before.mm)} → ${money(after.ec - after.mm)}`)}${pair("Transaction", `<a class="txlink" href="${explorer(e.signature)}" target="_blank" rel="noopener">${short(e.signature)}</a>${e.blockTime ? " · " + utc(e.blockTime) : ""}`)}</section>`;
-}
-
-function eventRow(row: LogRow): string {
-  const e = row.event;
-  const l = e.log;
-  const name = e.failed
-    ? row.label
-    : l.kind === "arm"
-      ? "Rule armed"
-      : l.kind === "trip"
-        ? "Position reduced"
-        : l.kind === "disarm"
-          ? "Rule disarmed, permission revoked"
-          : e.instruction === "arm"
-            ? "Rule armed"
-            : e.instruction === "trip"
-              ? "Position reduced"
-              : "Rule disarmed";
-  const detail =
-    l.kind === "arm"
-      ? `Asset ${l.assetId} ${l.side}, below ${ratio(l.thresholdBps / 10_000)}, ${l.minBaseLots}–${l.maxBaseLots} lots, price limit ${(l.maxSlippageBps / 100).toFixed(2)}%, expires ${utc(Number(l.expiresAt))}.`
-      : l.kind === "trip"
-        ? `${l.before.baseLots} → ${l.after.baseLots} lots. Buffer ${ratio(Number(l.before.ecQuoteLots) / Number(l.before.mmQuoteLots))} → ${ratio(Number(l.after.ecQuoteLots) / Number(l.after.mmQuoteLots))}, recorded at execution.`
-        : l.kind === "refused"
-          ? `${esc(l.reason)} (error ${l.code}).`
-          : l.kind === "disarm"
-            ? "Rule account closed."
-            : "";
-  const earlier = row.earlier ? `<small class="tag">Earlier arming${e.arming !== null ? ` · nonce ${e.arming}` : ""}</small>` : "";
-  return `<div class="event${e.failed ? " failed" : ""}"><i></i><div><b>${name}</b>${earlier}<small>${detail}</small><small class="mono"><a class="txlink" href="${explorer(e.signature)}" target="_blank" rel="noopener">${short(e.signature)}</a>${e.blockTime ? " · " + utc(e.blockTime) : ""}</small></div></div>`;
-}
-
-
 function activityPage(): string {
   if (view.kind === "demo") return demoActivity();
   if (chain.events === undefined && !chain.loadingActivity) queueMicrotask(() => void loadActivity());
   const r = chain.rule && chain.rule !== "error" ? chain.rule : null;
   const rr = r?.rule ?? null;
-  const events = Array.isArray(chain.events) ? chain.events : [];
-  const state = ruleView(rr, nowSec());
-  const receipt = currentReceipt(events, rr);
-  const market = view.legs.find((l) => l.assetId === rr?.assetId);
-  const symbol = market?.symbol ?? (rr?.assetId === 0 ? "SOL" : rr?.assetId === 1 ? "BTC" : rr?.assetId === 2 ? "ETH" : "");
-  const signed = rr ? { min: rr.minBaseLots, max: rr.maxBaseLots } : null;
-  const ruleState = chain.loadingActivity && !r ? "Reading…" : ruleStateLabel(state);
-  const now = evaluate(view.account, view.scenarios[0]!, 0).buffer;
-  let main = "";
-  if (receipt && state !== "armed") main = receiptView(receipt, { symbol, decimals: market?.baseLotsDecimals ?? 0 }, signed);
-  else if (rr) {
-    const head = state === "armed" ? "Rule armed" : state === "expired" ? "Rule expired" : "Executed once";
-    const expiredNote = state === "expired" ? `<p class="bodycopy">This rule is past its expiry: it can no longer execute, and arming a new rule replaces it.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Arm a new rule ${icon("arrow")}</button></div>` : "";
-    main = `<section class="summary"><div class="state">${head}</div><p class="phrase">If the buffer falls below <b>${ratio(rr.thresholdBps / 10_000)}</b>, ${rr.side === "long" ? "sell" : "buy back"} up to <b>${rr.maxBaseLots} lots ${esc(symbol)}</b>. Once.</p>${pair("Account buffer now", ratio(now))}${pair("Minimum fill", `${rr.minBaseLots} lots`)}${pair("Price limit", `${(rr.maxSlippageBps / 100).toFixed(2)}%`)}${pair("Expires", utc(Number(rr.expiresAt)))}${expiredNote}</section>`;
-  } else
-    main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">There is no Breaker rule for this account on chain.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Configure rule ${icon("arrow")}</button></div></section>`;
-  const owner = !wallet ? "none" : wallet.account.address !== view.authority ? "other" : "owner";
-  const walletGate = owner === "none" ? `<button class="lightbtn" id="connect">Connect wallet</button>` : owner === "other" ? `<span class="reason">The connected wallet does not own this account.</span>` : "";
-  const revokeBlock = rr
-    ? owner === "owner"
-      ? `<button class="lightbtn" id="revoke" ${busy ? "disabled" : ""}>Disarm and revoke</button>`
-      : walletGate
-    : chain.leftover != null
-      ? `${owner === "owner" ? `<button class="lightbtn" id="revokeleft" ${busy ? "disabled" : ""}>Revoke permission</button>` : walletGate}`
-      : "";
-  const permText = !rr && chain.leftover != null ? `Granted · rule disarmed (arming nonce ${chain.leftover})` : permLabel(chain.permission);
-  const last = lastExecution(events, rr);
-  const lastExec = last
-    ? `<a class="txlink" href="${explorer(last.event.signature)}" target="_blank" rel="noopener">${last.event.blockTime ? utc(last.event.blockTime) : short(last.event.signature)}</a>${last.earlier ? " · earlier arming" : ""}`
-    : chain.loadingActivity
-      ? "Reading…"
-      : "None";
-  const keeper = `<div class="sectionhead"><h2>Keeper</h2></div>${pair("Last observed", "Not available: the keeper is not running yet")}${pair("Last confirmed execution", lastExec)}`;
-  const authority = `<p class="reason" style="margin-top:6px">${esc(busy)}</p><div id="error" class="error" role="status">${esc(revokeNotice)}</div>`;
-  const log =
-    chain.events === "error"
-      ? '<p class="bodycopy">Could not read the activity from chain.</p>'
-      : chain.loadingActivity && events.length === 0
-        ? '<p class="loading">Reading confirmed transactions…</p>'
-        : events.length === 0
-          ? '<p class="bodycopy">No confirmed Breaker transactions for this account.</p>'
-          : logEntries(events, rr).map(eventRow).join("");
-  const showAfter = receipt && state !== "armed" && receipt.log.kind === "trip";
-  const bufferValue = showAfter && receipt.log.kind === "trip" ? ratio(Number(receipt.log.after.ecQuoteLots) / Number(receipt.log.after.mmQuoteLots)) : ratio(now);
-  const lines = statusLines([
-    { label: "Rule", value: ruleState },
-    { label: "Trading permission", value: permText, action: revokeBlock ? `<div class="btnrow">${revokeBlock}</div>` : "" },
-    { label: showAfter ? "Buffer immediately after execution" : "Account buffer now", value: bufferValue, note: showAfter ? "Recorded at execution" : "Hawkeye, at load" },
-  ]);
-  return `${heading("Rule activity")}${snapshotBar()}${lines}<div class="split"><div>${main}${authority}${keeper}</div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}<p class="note" style="margin-top:10px">Confirmed transactions that call Breaker with this account's rule. Failed ones: the five most recent.</p></section></div>${footer()}`;
+  return liveActivityHtml({
+    heading: heading("Rule activity"),
+    snapshotBar: snapshotBar(),
+    footer: footer(),
+    rule: rr,
+    state: ruleView(rr, nowSec()),
+    ruleReading: !!chain.loadingActivity && !r,
+    events: Array.isArray(chain.events) ? chain.events : [],
+    eventsStatus: chain.events === "error" ? "error" : chain.loadingActivity ? "loading" : "ok",
+    permission: chain.permission,
+    leftover: chain.leftover ?? null,
+    markets: view.markets ?? null,
+    risks: chain.risks && chain.risks !== "error" ? chain.risks : null,
+    bufferNow: evaluate(view.account, view.scenarios[0]!, 0).buffer,
+    bufferNote: "Hawkeye, at load",
+    owner: !wallet ? "none" : wallet.account.address !== view.authority ? "other" : "owner",
+    busy,
+    revokeNotice,
+  });
 }
 
 let revokeNotice = "";

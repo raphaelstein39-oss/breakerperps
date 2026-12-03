@@ -33,6 +33,15 @@ export function currentReceipt(events: BoundEvent[], rule: RuleAccount | null): 
   return events.find((e) => !e.failed && e.log.kind === "trip" && isCurrent(e, rule)) ?? null;
 }
 
+/**
+ * The newest confirmed execution of the rule on chain, whether or not its log
+ * lines could be read (SPEC 8.3: a node may cut off long logs). Bound to the
+ * arming by the delegate account, not by the log.
+ */
+export function currentExecution(events: BoundEvent[], rule: RuleAccount | null): BoundEvent | null {
+  return events.find((e) => !e.failed && e.instruction === "trip" && isCurrent(e, rule)) ?? null;
+}
+
 /** The newest successful trip of any arming (SPEC 8.3, "last confirmed execution"); `earlier` when it is not the rule on chain's. */
 export function lastExecution(events: BoundEvent[], rule: RuleAccount | null): { event: BoundEvent; earlier: boolean } | null {
   const e = events.find((x) => !x.failed && x.instruction === "trip");
