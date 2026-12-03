@@ -6,7 +6,7 @@ import "./styles.css";
 import markSvg from "./assets/breaker-mark.svg?raw";
 import { isAddress } from "@solana/kit";
 import { permissionState, type PermissionState } from "../../packages/core/src/permission-state";
-import { defaultPriceLimitBps, slippageWithinCap } from "../../packages/core/src/cap";
+import { slippageWithinCap } from "../../packages/core/src/cap";
 import { DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
 import { accountScenarios, axisTop, openingScenario, scenarioEffect, sliderMax as sliderMaxFor } from "../../packages/core/src/scenarios";
 import { evaluate, tripPoint, withRule, worstAccepted, type Scenario, type StressAccount } from "../../packages/core/src/stress";
@@ -42,7 +42,7 @@ import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected 
 import { esc, fmtUnits, icon, money, pair, ratio, short, statusLines } from "./html";
 import { liveActivityHtml } from "./live-activity";
 import { decimalField } from "./decimal";
-import { accountDraft, choicesHtml, deploymentRowsHtml, draftForLeg, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
+import { accountDraft, choicesHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 
 // ---------------------------------------------------------------------------
 // State
@@ -91,6 +91,8 @@ let draft: Draft = demoDraft();
 let chain: Chain = {};
 let wallet: Connected | null = null;
 let busy = "";
+/** The trader typed a price limit: the default from the market risks no longer replaces it (SPEC 8.2). */
+let limitTyped = false;
 let pageError = "";
 let loadingAccount = false;
 /** "Arm demo rule" and what followed: a local example, never signed or sent. */
@@ -184,6 +186,7 @@ async function loadAccount(authority: string): Promise<void> {
     ruleLine = false;
     chain = {};
     draft = accountDraft(legs);
+    limitTyped = false;
     const url = new URL(location.href);
     url.searchParams.set("account", authority);
     history.replaceState(null, "", url);
@@ -204,11 +207,7 @@ async function loadChain(): Promise<void> {
   chain.deployment = dep.status === "fulfilled" ? dep.value : "error";
   chain.risks = risks.status === "fulfilled" ? risks.value : "error";
   chain.rule = rule.status === "fulfilled" ? rule.value : "error";
-  if (chain.risks !== "error") {
-    const r = riskFor(draft.symbol);
-    const def = r ? defaultPriceLimitBps(r.maxLeverage, r.maintenanceFactorBps) : null;
-    if (def !== null) draft.limit = (def / 100).toFixed(2);
-  }
+  if (chain.risks !== "error") draft = limitWhenRisksRead(draft, chain.risks, limitTyped);
   render();
 }
 
@@ -596,6 +595,7 @@ function changeSymbol(): void {
   const l = leg(symbol);
   if (!l) return;
   draft = draftForLeg(draft, l, riskFor(symbol));
+  limitTyped = false;
   render();
   $("symbol")?.focus();
 }
@@ -969,6 +969,7 @@ function render(): void {
   if (page === "rule" && $("ruleform")) {
     bind("symbol", "change", changeSymbol);
     bind("ruleform", "input", (e) => {
+      if ((e.target as HTMLElement).id === "limit") limitTyped = true;
       if ((e.target as HTMLElement).id !== "symbol") readForm();
     });
     bind("days", "change", readForm);

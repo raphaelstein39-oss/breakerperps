@@ -17,7 +17,7 @@ import { accountScenarios, openingScenario } from "../../packages/core/src/scena
 import type { StressAccount } from "../../packages/core/src/stress";
 import type { Leg } from "../src/account";
 import type { MarketRisk } from "../src/chain";
-import { accountDraft, deploymentRowsHtml, ruleScreenHtml } from "../src/rule-screen";
+import { accountDraft, deploymentRowsHtml, limitWhenRisksRead, ruleScreenHtml } from "../src/rule-screen";
 import { gateInputFor, parseWithField, reviewBlocker } from "../src/rule-view";
 import { esc } from "../src/html";
 
@@ -36,7 +36,8 @@ const risks = new Map<string, MarketRisk>([
   ["ETH", { assetId: 2, maxLeverage: 25n, maintenanceFactorBps: 5000 }],
 ]);
 const opening = openingScenario(account, accountScenarios(account.positions));
-const draft = accountDraft(legs);
+// As main.ts: the first values, then the price limit default once the risks are read.
+const draft = limitWhenRisksRead(accountDraft(legs), risks, false);
 const selected = legs.find((l) => l.symbol === draft.symbol);
 const risk = selected ? (risks.get(selected.symbol) ?? null) : null;
 const form = parseWithField(draft, selected, risk);

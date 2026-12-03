@@ -229,3 +229,15 @@ export function choicesHtml(legs: Leg[], thresholdText: string, account: StressA
     .join("");
   return `<small class="fieldhint">Buffer right after the sale at the trigger, scenario “${esc(opening.label)}” (simulated):</small><ul>${rows}</ul>`;
 }
+
+/**
+ * Review H16, SPEC 8.2: once the market risks are read, the price limit of
+ * the chosen market's default (1.5% or the cap rounded down to 0.1%). A value
+ * the trader typed (`typed`) is never replaced.
+ */
+export function limitWhenRisksRead(draft: Draft, risks: Map<string, MarketRisk>, typed: boolean): Draft {
+  if (typed) return draft;
+  const r = risks.get(draft.symbol);
+  const def = r ? defaultPriceLimitBps(r.maxLeverage, r.maintenanceFactorBps) : null;
+  return def === null ? draft : { ...draft, limit: (def / 100).toFixed(2) };
+}
