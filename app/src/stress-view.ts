@@ -118,3 +118,12 @@ export const clampShock = (shock: number, max: number) => Math.min(Math.max(shoc
 export function badge(symbol: string): string {
   return `<span class="badge" aria-hidden="true">${esc(symbol.slice(0, 2))}</span>`;
 }
+
+/**
+ * The stress test's dark result area: starting buffer, the arrow, the buffer
+ * in the scenario (filled into #b1), and the chart slot. `start` is already
+ * formatted ("8.74×").
+ */
+export function stressHero(start: string, demo: boolean): string {
+  return `<section class="hero" aria-label="Account buffer"><div class="heroleft"><div class="caption">Account buffer${demo ? " · simulated" : ""}</div><div class="readings"><div class="reading"><b>${start}</b><small>Starting${demo ? "" : " · Hawkeye"}</small></div><span class="to" aria-hidden="true">→</span><div class="reading"><b id="b1"></b><small>In this scenario</small></div></div><p class="verdict" id="verdict"></p><p class="chip" id="chip"></p><p class="effect" id="effect"></p><p class="effect" id="ruleout" role="status"></p></div><div class="plotblock"><div class="caption" style="margin-bottom:6px">Buffer vs. market move</div><div id="chart"></div></div></section>`;
+}

@@ -59,10 +59,16 @@ const failures = [];
 const fail = (where, what) => failures.push(`${where}: ${what}`);
 const external = [];
 
+// 1024, 1440 and 1920 (review H10): every page, the hero checks and the
+// account fixture; the flows, the keyboard pass and the live activity run at
+// the first three widths.
 const VIEWPORTS = [
   { name: "1260", width: 1260, height: 900 },
   { name: "390", width: 390, height: 844 },
   { name: "320", width: 320, height: 640 },
+  { name: "1024", width: 1024, height: 768, extra: true },
+  { name: "1440", width: 1440, height: 900, extra: true },
+  { name: "1920", width: 1920, height: 1080, extra: true },
 ];
 const PAGES = [
   { name: "stress", hash: "" },
@@ -70,6 +76,23 @@ const PAGES = [
   { name: "rule", hash: "#rule" },
   { name: "activity", hash: "#activity" },
 ];
+
+/** Review H10: the buffer values of a hero (and the arrow between them) stand in one row, in order. */
+async function heroRow(page) {
+  return page.evaluate(() => {
+    const out = [];
+    for (const r of document.querySelectorAll(".hero .readings")) {
+      const items = [...r.children].filter((e) => e.offsetParent !== null);
+      const rects = items.map((e) => e.getBoundingClientRect());
+      const name = (e) => (e.classList.contains("to") ? "the arrow" : `"${e.textContent.trim().slice(0, 30)}"`);
+      for (let i = 1; i < rects.length; i++) {
+        if (rects[i].top >= rects[0].bottom - 1) out.push(`${name(items[i])} wraps below the first buffer value`);
+        else if (rects[i].left < rects[i - 1].right - 1) out.push(`${name(items[i])} overlaps or precedes ${name(items[i - 1])}`);
+      }
+    }
+    return out;
+  });
+}
 
 /** "trip" is an internal word (review H3); a repo path is no help text (H5). */
 async function wordFindings(page) {
@@ -205,12 +228,46 @@ for (const vp of VIEWPORTS) {
     }
     for (const c of await lowContrast(page)) fail(where, `text contrast ${c.ratio.toFixed(2)}:1 (needs ${c.need}): "${c.text}"`);
     for (const w of await wordFindings(page)) fail(where, w);
+    for (const h of await heroRow(page)) fail(where, h);
+    if (pg.name === "stress") {
+      // Review H9: a visible button in the page head opens the account dialog; the account name link stays.
+      const btn = page.locator(".heading button", { hasText: "Open your account" });
+      if (!(await btn.count()) || !(await btn.first().isVisible())) fail(where, 'no visible "Open your account" button in the page head');
+      else {
+        await btn.first().click();
+        const open = await page.evaluate(() => {
+          const d = document.querySelector("#dialog");
+          return !!d?.open && !!d.querySelector("input");
+        });
+        if (!open) fail(where, '"Open your account" does not open the account dialog');
+        await page.keyboard.press("Escape");
+      }
+      if (!(await page.locator("#accountlink").isVisible())) fail(where, "the account name link is gone");
+    }
     if (pg.name === "rule") {
       const t = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
       if (!t.includes("mainnet values, read from chain on 2 December 2026")) fail(where, 'price cap source is not "mainnet values, read from chain on 2 December 2026"');
       if (!t.includes("Permission you grant on Phoenix")) fail(where, 'no heading "Permission you grant on Phoenix"');
     }
     await page.screenshot({ path: join(screens, `${vp.name}-${pg.name}.png`), fullPage: true });
+  }
+
+  // A real account's stress test (review H10): measure/stress-account.html,
+  // values of the owner's demo account (REVIEW-app-keeper.md), and long values.
+  if (existsSync(join(dist, "measure/stress-account.html"))) {
+    for (const state of ["owner", "long"]) {
+      const where = `${vp.name} account ${state}`;
+      await page.goto("about:blank");
+      await page.goto(`${base}/measure/stress-account.html#${state}`);
+      await page.waitForFunction((s) => document.body.dataset.ready === s, state, { timeout: 5000 }).catch(() => fail(where, "the fixture page did not render"));
+      for (const h of await heroRow(page)) fail(where, h);
+      await stateChecks(where);
+      if (state === "owner") await page.screenshot({ path: join(screens, `${vp.name}-account-stress.png`), fullPage: false });
+    }
+  }
+  if (vp.extra) {
+    await ctx.close();
+    continue;
   }
 
   // The comparison's outcome step: both stop rows visible without scrolling at 390x844.

@@ -13,7 +13,7 @@ import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
 import { evaluate, tripPoint, withRule, worstAccepted, type Scenario, type StressAccount } from "../../packages/core/src/stress";
 import { lotsFromUnits, unitsFromLots } from "../../packages/core/src/units";
 import { legsFromTraderState, traderIdentity, type Leg, type MarketInfo } from "./account";
-import { badge, clampShock, DEMO_OPENING_SHOCK, DEMO_SLIDER_MAX, demoLegs, moveLabel, movesLine, scenarioSlider, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
+import { badge, clampShock, stressHero, DEMO_OPENING_SHOCK, DEMO_SLIDER_MAX, demoLegs, moveLabel, movesLine, scenarioSlider, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
 import { compareSeries, compareSteps, nvdaAtStop } from "./compare-view";
 import { fetchMarkets, fetchTraderState } from "./api";
 import {
@@ -369,9 +369,9 @@ function stress(): string {
   const demo = view.kind === "demo";
   const start = evaluate(view.account, scenario(), 0).buffer;
   return (
-    heading("Account stress test", "", "Your positions share one pool of collateral. Together, their losses can put your account at risk before either stop is reached.") +
+    heading("Account stress test", `<button class="lightbtn" id="openyouraccount">Open your account</button>`, "Your positions share one pool of collateral. Together, their losses can put your account at risk before either stop is reached.") +
     snapshotBar() +
-    `<section class="hero" aria-label="Account buffer"><div class="heroleft"><div class="caption">Account buffer${demo ? " · simulated" : ""}</div><div class="readings"><div class="reading"><b>${ratio(start)}</b><small>Starting${demo ? "" : " · Hawkeye"}</small></div><span class="to" aria-hidden="true">→</span><div class="reading"><b id="b1"></b><small>In this scenario</small></div></div><p class="verdict" id="verdict"></p><p class="chip" id="chip"></p><p class="effect" id="effect"></p><p class="effect" id="ruleout" role="status"></p></div><div class="plotblock"><div class="caption" style="margin-bottom:6px">Buffer vs. market move</div><div id="chart"></div></div></section>` +
+    stressHero(ratio(start), demo) +
     `<section class="control"><div class="controlleft"><span class="controlicon">${icon("sliders")}</span><div><label class="sr" for="mode">Scenario</label><select id="mode">${view.scenarios.map((s) => `<option value="${esc(s.id)}" ${s.id === scenarioId ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</select><p class="moves" id="moves"></p></div></div><div><div class="rangehead"><label for="shock" id="rangelabel"></label><output id="out" for="shock"></output></div><input id="shock" class="range" type="range" min="0" max="${max}" step=".1" value="${shock}"><div class="rangeends"><span>0%</span><span>${moveLabel(primaryFactor() * max)}</span></div></div></section>` +
     `<div class="actions"><div class="btnrow">${demo ? `<button class="darkbtn" data-nav="compare">Compare with and without Breaker ${icon("arrow")}</button>` : ""}<button class="lightbtn" id="ruletoggle" aria-pressed="${ruleLine}">${ruleLine ? "Hide the rule’s effect" : "Show the rule’s effect"}</button></div><button class="${demo ? "lightbtn" : "darkbtn"}" data-nav="rule">${demo ? "Preview a one-time reduction" : "Preview a rule"}</button></div>` +
     `<section><div class="sectionhead"><h2>Position stops</h2><p class="stand" id="stopcount"></p></div><div class="tablewrap" role="table" aria-label="Position stops"><div class="row thead" role="row"><div role="columnheader">Position</div><div class="mark" role="columnheader">Starting mark</div><div role="columnheader">Scenario price</div><div role="columnheader">Stop level</div><div role="columnheader">Stop status</div></div><div id="rows" role="rowgroup"></div></div></section>` +
@@ -1006,6 +1006,7 @@ function render(): void {
   document.title = "Breaker — " + (page === "stress" ? "Stress test" : page === "compare" ? "With and without Breaker" : page === "rule" ? "Rule" : "Activity");
   bind("accountlink", "click", openAccount);
   bind("openaccount", "click", openAccount);
+  bind("openyouraccount", "click", openAccount);
   bind("refresh", "click", () => view.authority && void loadAccount(view.authority));
   bind("connect", "click", () => void connect());
   if (page === "stress") {
