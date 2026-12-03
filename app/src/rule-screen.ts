@@ -42,7 +42,7 @@ export function helpNotes(l: Leg | undefined, r: MarketRisk | null, kind: "demo"
     "One rule reduces one position, once. Your other positions are not touched and still count toward the buffer. Only crypto positions (SOL, BTC, ETH) can be reduced in v1.";
   if (!l) return { markets, cap: "", rest: "" };
   const rest = `The rule applies to whatever ${esc(l.symbol)} ${l.side} position is open when it executes, until it expires, including one you close and open again.`;
-  if (!r) return { markets, cap: kind === "account" && risksLoading ? "Reading the price cap from chain…" : "The price cap could not be read from chain; arming is disabled.", rest };
+  if (!r) return { markets, cap: kind === "account" && risksLoading ? READING_CAP : "The price cap could not be read from chain; arming is disabled.", rest };
   const h = highestAcceptedBps(r.maxLeverage, r.maintenanceFactorBps);
   const src = kind === "demo" ? "mainnet values, read from chain on 2 December 2026" : "read from the perp asset map on chain";
   return {
@@ -90,6 +90,17 @@ export interface RuleScreenInput {
   deployment: string;
 }
 
+/**
+ * REPORT-H4 item 1: while the market's risk values are read, an empty price
+ * limit is not the trader's error: no field is marked, the reason line says
+ * what is pending, and with an error set the button stays disabled.
+ */
+export function whileRisksRead<T extends { ok: Parsed | null; error: string; field?: Field }>(form: T, draft: Draft, risksLoading: boolean): T {
+  if (!risksLoading || draft.limit.trim() !== "" || form.field !== "limit") return form;
+  return { ...form, ok: null, error: READING_CAP, field: undefined };
+}
+export const READING_CAP = "Reading the price cap from chain…";
+
 export const ruleHint = (kind: "demo" | "account") => (kind === "demo" ? "A local example: nothing is signed or sent." : "Your wallet is asked only when you confirm.");
 
 export function ruleScreenHtml(i: RuleScreenInput): string {
@@ -97,7 +108,7 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
   const reducible = i.legs.filter((l) => l.reducible);
   if (kind === "account" && reducible.length === 0)
     return `${i.heading("Configure rule")}${i.snapshot}<section class="panel"><h2>No position to reduce</h2><p class="bodycopy">v1 reduces crypto positions (SOL, BTC and ETH) in the cross-margin account. This account has none; its other positions still count toward the buffer on the stress test.</p></section>${i.footer}`;
-  const { ok, error, field: bad } = i.form;
+  const { ok, error, field: bad } = whileRisksRead(i.form, draft, kind === "account" && i.risksLoading);
   const blocker = i.blocker;
   const l = i.legs.find((x) => x.symbol === draft.symbol);
   const symbolUnit = l ? esc(l.symbol) : "";
@@ -163,14 +174,15 @@ export function defaultSizeLots(positionLots: bigint): { maxLots: bigint; minLot
 /** The form's first values for a real account: the largest reducible position. */
 export function accountDraft(legs: Leg[]): Draft {
   const pick = [...legs].filter((l) => l.reducible).sort((a, b) => b.notional - a.notional)[0];
-  if (!pick) return { threshold: "2.2", symbol: "", max: "", min: "", limit: "1.50", days: 7 };
+  // REPORT-H4 item 1: the price limit stays empty until the market's risk values are read (limitWhenRisksRead).
+  if (!pick) return { threshold: "2.2", symbol: "", max: "", min: "", limit: "", days: 7 };
   const { maxLots, minLots } = defaultSizeLots(pick.lots);
   return {
     threshold: "2.2",
     symbol: pick.symbol,
     max: String(unitsFromLots(maxLots, lotUnits(pick))),
     min: String(unitsFromLots(minLots, lotUnits(pick))),
-    limit: "1.50",
+    limit: "",
     days: 7,
   };
 }
@@ -198,7 +210,8 @@ export function draftForLeg(draft: Draft, l: Leg, r: MarketRisk | null): Draft {
     symbol: l.symbol,
     max: String(unitsFromLots(maxLots, units)),
     min: String(unitsFromLots(minLots, units)),
-    limit: ((def ?? 150) / 100).toFixed(2),
+    // Without the market's risk values the field stays empty until they are read (REPORT-H4 item 1).
+    limit: def === null ? "" : (def / 100).toFixed(2),
   };
 }
 
@@ -240,4 +253,22 @@ export function limitWhenRisksRead(draft: Draft, risks: Map<string, MarketRisk>,
   const r = risks.get(draft.symbol);
   const def = r ? defaultPriceLimitBps(r.maxLeverage, r.maintenanceFactorBps) : null;
   return def === null ? draft : { ...draft, limit: (def / 100).toFixed(2) };
+}
+
+/**
+ * REPORT-H4 item 2, SPEC 8.2: Refresh keeps every value the trader typed
+ * (`typed`); the other fields get the defaults of the new snapshot, the price
+ * limit again once the risk values are read. Sizes are in the units of their
+ * position, so typed sizes keep that position chosen. A kept value that no
+ * longer fits is reported by the normal validation.
+ */
+export function refreshedDraft(old: Draft, typed: ReadonlySet<Field>, legs: Leg[]): Draft {
+  let next = accountDraft(legs);
+  if (typed.has("symbol") || typed.has("max") || typed.has("min")) {
+    const l = legs.find((x) => x.symbol === old.symbol && x.reducible);
+    next = l ? draftForLeg(next, l, null) : { ...next, symbol: old.symbol };
+  }
+  const out: Draft = { ...next };
+  for (const f of typed) (out as unknown as Record<Field, string | number>)[f] = old[f];
+  return out;
 }

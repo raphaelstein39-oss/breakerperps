@@ -44,7 +44,7 @@ import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected 
 import { esc, fmtUnits, icon, money, pair, ratio, short, statusLines } from "./html";
 import { liveActivityHtml } from "./live-activity";
 import { decimalField } from "./decimal";
-import { accountDraft, choicesHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
+import { accountDraft, choicesHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, refreshedDraft, whileRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 
 // ---------------------------------------------------------------------------
 // State
@@ -95,8 +95,11 @@ let draft: Draft = demoDraft();
 let chain: Chain = {};
 let wallet: Connected | null = null;
 let busy = "";
-/** The trader typed a price limit: the default from the market risks no longer replaces it (SPEC 8.2). */
-let limitTyped = false;
+/**
+ * The fields the trader typed into (SPEC 8.2, REPORT-H4 item 2): no default replaces them, Refresh
+ * keeps them; cleared only when another account is loaded.
+ */
+const typed = new Set<Field>();
 let pageError = "";
 let loadingAccount = false;
 /** "Arm demo rule" and what followed: a local example, never signed or sent. */
@@ -172,6 +175,8 @@ async function loadAccount(authority: string): Promise<void> {
     ]);
     const margin = read ?? { ec: 0, mm: 0, riskTier: "" };
     const { account, scenarios, opening, sliderMax } = accountModel(legs, margin);
+    // Refresh (the same account again) keeps what the trader typed; another account starts afresh.
+    const same = view.kind === "account" && view.authority === authority;
     view = {
       kind: "account",
       account,
@@ -191,8 +196,8 @@ async function loadAccount(authority: string): Promise<void> {
     shock = 0;
     ruleLine = false;
     chain = {};
-    draft = accountDraft(legs);
-    limitTyped = false;
+    if (!same) typed.clear();
+    draft = same ? refreshedDraft(draft, typed, legs) : accountDraft(legs);
     const url = new URL(location.href);
     url.searchParams.set("account", authority);
     history.replaceState(null, "", url);
@@ -213,7 +218,7 @@ async function loadChain(): Promise<void> {
   chain.deployment = dep.status === "fulfilled" ? dep.value : "error";
   chain.risks = risks.status === "fulfilled" ? risks.value : "error";
   chain.rule = rule.status === "fulfilled" ? rule.value : "error";
-  if (chain.risks !== "error") draft = limitWhenRisksRead(draft, chain.risks, limitTyped);
+  if (chain.risks !== "error") draft = limitWhenRisksRead(draft, chain.risks, typed.has("limit"));
   render();
 }
 
@@ -585,7 +590,7 @@ function readForm(): void {
     return value;
   };
   draft = { threshold: num("threshold"), symbol: get("symbol"), max: num("max"), min: num("min"), limit: num("limit"), days: Number(get("days")) };
-  const { ok, error, field: bad } = parseForm();
+  const { ok, error, field: bad } = whileRisksRead(parseForm(), draft, view.kind === "account" && chain.risks === undefined);
   $("summary")!.innerHTML = summaryHtml(ok, draft.days, view.legs);
   $("choices")!.innerHTML = choicesHtml(view.legs, draft.threshold, view.account, openingRuleScenario(), ruleOpts());
   $("limits")!.innerHTML = limitsHtml(ok, accountName(), draft.days, view.kind);
@@ -607,7 +612,9 @@ function changeSymbol(): void {
   const l = leg(symbol);
   if (!l) return;
   draft = draftForLeg(draft, l, riskFor(symbol));
-  limitTyped = false;
+  // The position is the trader's choice; its sizes and price limit are the defaults again.
+  typed.add("symbol");
+  for (const f of ["max", "min", "limit"] as const) typed.delete(f);
   render();
   $("symbol")?.focus();
 }
@@ -985,7 +992,8 @@ function render(): void {
   if (page === "rule" && $("ruleform")) {
     bind("symbol", "change", changeSymbol);
     bind("ruleform", "input", (e) => {
-      if ((e.target as HTMLElement).id === "limit") limitTyped = true;
+      const id = (e.target as HTMLElement).id;
+      if ((FIELD_KEYS as readonly string[]).includes(id) && id !== "symbol") typed.add(id as Field);
       if ((e.target as HTMLElement).id !== "symbol") readForm();
     });
     bind("days", "change", readForm);
