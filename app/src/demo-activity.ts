@@ -134,7 +134,7 @@ export function demoAttempt(state: DemoState, scenario: Scenario, upTo: number, 
   const f = scenario.factors[scenario.primary] ?? 1;
   const where = (s: number) => `${scenario.primary} ${moveLabel(f * s)}`;
   const trip = tripPoint(DEMO_ACCOUNT, scenario, { symbol: a.symbol, maxUnits: a.maxUnits, threshold: a.threshold }, DEMO_RULE_OPTIONS.step);
-  const declined = (reason: string): DemoState => ({ ...state, events: [...state.events, event("Execution declined", `${reason} Rule stays armed.`)] });
+  const declined = (reason: string): DemoState => ({ ...state, events: [...state.events, event("Execution refused · nothing changed", `${reason} Rule stays armed.`)] });
   if (trip === null || trip > upTo + 1e-9)
     return declined(`Up to ${where(upTo)} the buffer stays above ${ratio(a.threshold)} (${ratio(evaluate(DEMO_ACCOUNT, scenario, upTo).buffer)} there).`);
   const x = localExecution(a, scenario, trip, thin);

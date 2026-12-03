@@ -64,6 +64,20 @@ const PAGES = [
   { name: "activity", hash: "#activity" },
 ];
 
+/** "trip" is an internal word (review H3); a repo path is no help text (H5). */
+async function wordFindings(page) {
+  return page.evaluate(() => {
+    const texts = [document.body.textContent ?? "", ...[...document.querySelectorAll("[aria-label],[title]")].flatMap((e) => [e.getAttribute("aria-label") ?? "", e.getAttribute("title") ?? ""])];
+    const out = [];
+    for (const t of texts) {
+      for (const m of t.matchAll(/[^.\n]{0,40}\btrip\w*[^.\n]{0,40}/gi)) out.push(`"trip" in UI text: ${m[0].trim()}`);
+      for (const m of t.matchAll(/[^\s]*docs\/[^\s]*/g)) out.push(`repo path in UI text: ${m[0]}`);
+      if (/Permission granted on Phoenix/.test(t)) out.push('heading "Permission granted on Phoenix" before anything is granted');
+    }
+    return [...new Set(out)];
+  });
+}
+
 async function open(page, hash) {
   // A hash-only change does not reload the app; start from a blank page each time.
   await page.goto("about:blank");
@@ -138,6 +152,7 @@ for (const vp of VIEWPORTS) {
       for (const t of small) fail(where, `touch target ${t.h.toFixed(0)}px: ${t.e}`);
     }
     for (const c of await lowContrast(page)) fail(where, `text contrast ${c.ratio.toFixed(2)}:1 (needs ${c.need}): "${c.text}"`);
+    for (const w of await wordFindings(page)) fail(where, w);
   };
   for (const pg of PAGES) {
     const where = `${vp.name} ${pg.name}`;
@@ -182,6 +197,12 @@ for (const vp of VIEWPORTS) {
         fail(where, "no chart drawn");
     }
     for (const c of await lowContrast(page)) fail(where, `text contrast ${c.ratio.toFixed(2)}:1 (needs ${c.need}): "${c.text}"`);
+    for (const w of await wordFindings(page)) fail(where, w);
+    if (pg.name === "rule") {
+      const t = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
+      if (!t.includes("mainnet values, read from chain on 2 December 2026")) fail(where, 'price cap source is not "mainnet values, read from chain on 2 December 2026"');
+      if (!t.includes("Permission you grant on Phoenix")) fail(where, 'no heading "Permission you grant on Phoenix"');
+    }
     await page.screenshot({ path: join(screens, `${vp.name}-${pg.name}.png`), fullPage: true });
   }
 
@@ -224,6 +245,8 @@ for (const vp of VIEWPORTS) {
     await page.click("#arm");
     const dlg = await page.evaluate(() => document.querySelector("#dialog")?.textContent ?? "");
     if (!/Nothing is signed or sent, and no wallet is asked/.test(dlg)) fail(`${vp.name} flow`, "the demo confirm step does not say it is local");
+    if (!dlg.includes("Permission you grant on Phoenix")) fail(`${vp.name} flow`, 'the confirm step has no heading "Permission you grant on Phoenix"');
+    for (const w of await wordFindings(page)) fail(`${vp.name} flow confirm`, w);
     await page.click("#confirmDemo");
     await page.waitForTimeout(100);
     const at = await page.evaluate(() => ({ hash: location.hash, text: document.querySelector("main")?.textContent ?? "" }));

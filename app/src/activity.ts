@@ -55,7 +55,7 @@ export function logEntries(events: BoundEvent[], rule: RuleAccount | null): LogR
   const rows: LogRow[] = [];
   for (const e of events) {
     if (e.failed && ++failed > MAX_FAILED_SHOWN) continue;
-    const label = e.failed ? (e.instruction === "trip" ? "Trip refused · nothing changed" : "Failed transaction") : "";
+    const label = e.failed ? (e.instruction === "trip" ? "Execution refused · nothing changed" : "Failed transaction") : "";
     rows.push({ event: e, label, earlier: (e.instruction === "arm" || e.instruction === "trip") && !isCurrent(e, rule) });
   }
   return rows;

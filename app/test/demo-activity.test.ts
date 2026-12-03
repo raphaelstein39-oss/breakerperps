@@ -63,7 +63,7 @@ test("declined attempts leave the rule armed: above the trigger, too little avai
   const st = demoArmedState(armed());
   const early = demoAttempt(st, paired, 2.0, false);
   expect(early.phase).toBe("armed");
-  expect(early.events.at(-1)).toEqual({ title: "Execution declined", detail: "Up to SOL −2.0% the buffer stays above 2.20× (2.45× there). Rule stays armed.", tag: "Local example" });
+  expect(early.events.at(-1)).toEqual({ title: "Execution refused · nothing changed", detail: "Up to SOL −2.0% the buffer stays above 2.20× (2.45× there). Rule stays armed.", tag: "Local example" });
   const thin = demoAttempt(st, paired, 4.2, true);
   expect(thin.phase).toBe("armed");
   expect(thin.events.at(-1)!.detail).toBe("Available 159 SOL · minimum 160 SOL. Rule stays armed.");

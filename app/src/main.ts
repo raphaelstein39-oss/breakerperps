@@ -291,7 +291,7 @@ function footer(): string {
   const text =
     view.kind === "demo"
       ? "Fixed sample, the reference scenario of SPEC.md section 10: 350 NVDA and 400 SOL long, 5,900 USDC collateral, stops at SOL −8.0% and NVDA −5.0%. The model holds positions fixed and moves effective collateral and maintenance margin linearly with price, even beyond liquidation. The rule line checks the trigger in SOL steps of 0.1 percentage points and assumes one sale at 99.8% of the mark plus the 0.035% taker fee. A stop reaching its level does not establish a fill. No network requests."
-      : `Positions and stops from the Phoenix API (slot ${esc(view.apiSlot ?? "")}). Effective collateral and maintenance margin at 0% from a Hawkeye simulation over RPC at load time. Everything to the right of 0% is simulated: positions are held fixed, collateral and margin move linearly with price, the discount on positive unrealized PnL and funding are not modelled. The rule line assumes one sale at the trip point, at mark plus the 0.035% taker fee. A stop reaching its level does not establish a fill.`;
+      : `Positions and stops from the Phoenix API (slot ${esc(view.apiSlot ?? "")}). Effective collateral and maintenance margin at 0% from a Hawkeye simulation over RPC at load time. Everything to the right of 0% is simulated: positions are held fixed, collateral and margin move linearly with price, the discount on positive unrealized PnL and funding are not modelled. The rule line assumes one sale where the rule executes, at mark plus the 0.035% taker fee. A stop reaching its level does not establish a fill.`;
   return `<div class="foot"><details><summary>Model &amp; data</summary><p>${text}</p></details><span>${view.kind === "demo" ? "Sample data · simulated" : "Live snapshot · scenarios simulated"}</span></div>`;
 }
 
@@ -424,7 +424,7 @@ function refreshStress(): void {
         ? `With the rule: ${ratio(q.buffer)}, after selling ${fmtUnits(q.soldUnits, leg(sketch.symbol)?.baseLotsDecimals ?? 4)} ${sketch.symbol} at ${sc.primary} ${moveLabel(primaryFactor() * q.tripAt)} (simulated).`
         : tp === null
           ? "With the rule: the buffer does not fall below the trigger in this scenario."
-          : `With the rule: trips at ${sc.primary} ${moveLabel(primaryFactor() * tp)}; not reached at this point.`;
+          : `With the rule: executes at ${sc.primary} ${moveLabel(primaryFactor() * tp)}; not reached at this point.`;
   $("moves")!.textContent = movesLine(view.legs, sc, shock);
   $("rangelabel")!.textContent = `${sc.primary} price move`;
   $("out")!.textContent = moveLabel(primaryFactor() * shock);
@@ -554,10 +554,10 @@ function capNote(): string {
   const l = leg(draft.symbol);
   if (!l) return "";
   const r = riskFor(l.symbol);
-  const reopen = `The rule applies to whatever ${esc(l.symbol)} ${l.side} position is open when it trips, until it expires, including one you close and open again.`;
+  const reopen = `The rule applies to whatever ${esc(l.symbol)} ${l.side} position is open when it executes, until it expires, including one you close and open again.`;
   if (!r) return `Only crypto positions (SOL, BTC, ETH) can be reduced in v1; other positions still count toward the buffer. ${view.kind === "account" && chain.risks === undefined ? "Reading the price cap from chain…" : "The price cap could not be read from chain; arming is disabled."} ${reopen}`;
   const h = highestAcceptedBps(r.maxLeverage, r.maintenanceFactorBps);
-  const src = view.kind === "demo" ? "mainnet values, docs/MAINNET-FACTS.md" : "read from the perp asset map on chain";
+  const src = view.kind === "demo" ? "mainnet values, read from chain on 2 December 2026" : "read from the perp asset map on chain";
   return `Only crypto positions (SOL, BTC, ETH) can be reduced in v1; other positions still count toward the buffer. For ${esc(l.symbol)} the price limit must stay below the cap: at most ${h === null ? "—" : (h / 100).toFixed(2) + "%"} (${r.maxLeverage}× leverage, maintenance factor ${(r.maintenanceFactorBps / 100).toFixed(0)}%, ${src}), so every accepted fill raises the dollar buffer. ${reopen}`;
 }
 
@@ -587,7 +587,7 @@ function limitsHtml(p: Parsed | null): string {
 
 function permissions(p: Parsed | null): string {
   const l = leg(draft.symbol);
-  return `<section class="panel permission"><div class="phead">${icon("key")}<h2>Permission granted on Phoenix</h2></div><ul>${PHOENIX_GRANTS(l?.symbol ?? "this market").map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p class="note">Position authority for a one-time delegate address, one order, until the rule expires.</p></section><section class="panel permission"><div class="phead">${icon("check")}<h2>Limits enforced by Breaker</h2></div><div id="limits">${limitsHtml(p)}</div><h3>Deployment</h3>${deploymentRows()}</section>`;
+  return `<section class="panel permission"><div class="phead">${icon("key")}<h2>Permission you grant on Phoenix</h2></div><ul>${PHOENIX_GRANTS(l?.symbol ?? "this market").map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p class="note">Position authority for a one-time delegate address, one order, until the rule expires.</p></section><section class="panel permission"><div class="phead">${icon("check")}<h2>Limits enforced by Breaker</h2></div><div id="limits">${limitsHtml(p)}</div><h3>Deployment</h3>${deploymentRows()}</section>`;
 }
 
 function gateState(p: Parsed | null): GateInput {
@@ -721,7 +721,7 @@ function reviewSignature(): void {
       demo
         ? "A local example with the sample account. Nothing is signed or sent, and no wallet is asked."
         : "Your wallet will ask you to sign one transaction: create the Phoenix permission for a new delegate address, set it for one order until the rule expires, and arm the rule."
-    }</p>${rows}<h3>Permission granted on Phoenix</h3><ul class="statements">${PHOENIX_GRANTS(p.leg.symbol).map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p id="dlgerror" class="error" role="alert"></p><div class="dialogrow"><button id="cancelDialog" class="lightbtn">Back</button><div class="btnrow">${confirm}</div></div>`,
+    }</p>${rows}<h3>Permission you grant on Phoenix</h3><ul class="statements">${PHOENIX_GRANTS(p.leg.symbol).map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p id="dlgerror" class="error" role="alert"></p><div class="dialogrow"><button id="cancelDialog" class="lightbtn">Back</button><div class="btnrow">${confirm}</div></div>`,
     "cancelDialog",
   );
   bind("confirmDemo", "click", () => {
@@ -883,8 +883,8 @@ function activityPage(): string {
   let main = "";
   if (receipt && state !== "armed") main = receiptView(receipt, { symbol, decimals: market?.baseLotsDecimals ?? 0 }, signed);
   else if (rr) {
-    const head = state === "armed" ? "Rule armed" : state === "expired" ? "Rule expired" : "Rule tripped";
-    const expiredNote = state === "expired" ? `<p class="bodycopy">This rule is past its expiry: it can no longer trip, and arming a new rule replaces it.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Arm a new rule ${icon("arrow")}</button></div>` : "";
+    const head = state === "armed" ? "Rule armed" : state === "expired" ? "Rule expired" : "Executed once";
+    const expiredNote = state === "expired" ? `<p class="bodycopy">This rule is past its expiry: it can no longer execute, and arming a new rule replaces it.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Arm a new rule ${icon("arrow")}</button></div>` : "";
     main = `<section class="summary"><div class="state">${head}</div><p class="phrase">If the buffer falls below <b>${ratio(rr.thresholdBps / 10_000)}</b>, ${rr.side === "long" ? "sell" : "buy back"} up to <b>${rr.maxBaseLots} lots ${esc(symbol)}</b>. Once.</p>${pair("Account buffer now", ratio(now))}${pair("Minimum fill", `${rr.minBaseLots} lots`)}${pair("Price limit", `${(rr.maxSlippageBps / 100).toFixed(2)}%`)}${pair("Expires", utc(Number(rr.expiresAt)))}${expiredNote}</section>`;
   } else
     main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">There is no Breaker rule for this account on chain.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Configure rule ${icon("arrow")}</button></div></section>`;

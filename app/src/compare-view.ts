@@ -70,7 +70,7 @@ export function compareSteps(): CompareStep[] {
     {
       id: "outcome",
       label: "Outcome",
-      heading: "The account reaches liquidation before either stop",
+      heading: "Without Breaker, the account reaches liquidation before either stop",
       context: ctx(outcome!.sol, outcome!.nvda),
       sol: outcome!.sol,
       without: { value: ratio(outcome!.without), text: liqText(outcome!.without), buffer: outcome!.without },

@@ -12,7 +12,7 @@ test("three steps with the fixture values and their meaning next to the numbers"
     ["sale", "Sale", "SOL −2.8% / NVDA −2.0%", "2.18×", "2.54×"],
     ["outcome", "Outcome", "SOL −6.4% / NVDA −4.6%", "0.91×", "1.39×"],
   ]);
-  expect(s.map((x) => x.heading)).toEqual(["Two positions share one account", "Sold 200 of 400 SOL", "The account reaches liquidation before either stop"]);
+  expect(s.map((x) => x.heading)).toEqual(["Two positions share one account", "Sold 200 of 400 SOL", "Without Breaker, the account reaches liquidation before either stop"]);
   const out = s[2]!;
   expect(out.without.text).toBe("Liquidation threshold crossed");
   expect(out.with.text).toBe("Above liquidation after the sale");
