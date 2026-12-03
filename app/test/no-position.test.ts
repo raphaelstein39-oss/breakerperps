@@ -71,3 +71,26 @@ test("H18: stress test and rule page say there is nothing to simulate or to redu
   expect(s).not.toContain("nothing to reduce");
   expect(r).not.toContain("nothing to simulate");
 });
+
+// Advisor review of H18: the rest of the load path with no legs.
+import { legsFromTraderState } from "../src/account";
+import { accountDraft, limitWhenRisksRead } from "../src/rule-screen";
+
+test("H18: a cross-margin subaccount with no positions gives no legs and nothing skipped", () => {
+  const state = { authority: "W", traderPdaIndex: 0, snapshot: { subaccounts: [{ subaccountIndex: 0, positions: [], margin: { positions: {} } }] } };
+  expect(legsFromTraderState(state, MARKETS)).toEqual({ legs: [], skipped: [] });
+});
+
+test("H18: the first rule values and the price limit default do not fail without legs", () => {
+  const d = accountDraft([]);
+  expect(d.symbol).toBe("");
+  const risks = new Map([["SOL", { assetId: 0, maxLeverage: 25n, maintenanceFactorBps: 5000 }]]);
+  expect(limitWhenRisksRead(d, risks, false)).toEqual(d);
+});
+
+test("H18: positions only in markets the app cannot model are named, not called no open position", () => {
+  const s = text(noPositionHtml("stress", ["XYZ"]));
+  expect(s).toContain("not modelled: XYZ");
+  expect(s).not.toContain("has no open position in its cross-margin subaccount");
+  expect(s).toContain("nothing to simulate");
+});

@@ -62,6 +62,8 @@ interface View {
   apiSlot?: string;
   riskTier?: string;
   skipped?: string[];
+  /** false: Hawkeye could not be read for an account without positions (review H18). */
+  marginRead?: boolean;
   traderCheck?: TraderCheck;
   /** Phoenix API markets: symbol and decimals by asset id, also for a market with no open position. */
   markets?: MarketInfo[];
@@ -161,11 +163,14 @@ async function loadAccount(authority: string): Promise<void> {
     const [state, markets] = await Promise.all([fetchTraderState(authority), fetchMarkets()]);
     const { legs, skipped } = legsFromTraderState(state, markets);
     // Review H18: an account without an open position loads too; its rule and receipts stay in reach.
-    // Without positions there is nothing to simulate, so a failed Hawkeye read does not stop the load.
-    const [margin, traderCheck] = await Promise.all([
-      legs.length > 0 ? hawkeyeMargin(rpcUrl, authority) : hawkeyeMargin(rpcUrl, authority).catch(() => ({ ec: 0, mm: 0, riskTier: "" })),
+    // With no position at all there is nothing to simulate, so a failed Hawkeye read does not stop
+    // the load; the snapshot bar then says the margin was not read.
+    const empty = legs.length === 0 && skipped.length === 0;
+    const [read, traderCheck] = await Promise.all([
+      empty ? hawkeyeMargin(rpcUrl, authority).catch(() => null) : hawkeyeMargin(rpcUrl, authority),
       traderAccountCheck(authority, traderIdentity(state)),
     ]);
+    const margin = read ?? { ec: 0, mm: 0, riskTier: "" };
     const { account, scenarios, opening, sliderMax } = accountModel(legs, margin);
     view = {
       kind: "account",
@@ -178,6 +183,7 @@ async function loadAccount(authority: string): Promise<void> {
       apiSlot: String((state as { slot?: unknown }).slot ?? ""),
       riskTier: margin.riskTier,
       skipped,
+      marginRead: read !== null,
       traderCheck,
       markets,
     };
@@ -272,7 +278,7 @@ function snapshotBar(): string {
   if (snapshotStale())
     return `${err}<div class="snapshot warn"><div><strong>Snapshot out of date</strong><small class="note">Loaded ${loaded} UTC. Rule arming is paused until refreshed.</small></div><button class="lightbtn" id="refresh">Refresh</button></div>`;
   const skipped = view.skipped?.length ? ` Not modelled (unknown market): ${esc(view.skipped.join(", "))}.` : "";
-  return `${err}<div class="snapshot"><div><strong>Live snapshot</strong><small class="note">Loaded ${loaded} UTC · Phoenix API slot ${esc(view.apiSlot ?? "")} · margin from Hawkeye${view.riskTier ? " · risk tier " + esc(view.riskTier) : ""}.${skipped}</small></div><button class="lightbtn" id="refresh">Refresh</button></div>`;
+  return `${err}<div class="snapshot"><div><strong>Live snapshot</strong><small class="note">Loaded ${loaded} UTC · Phoenix API slot ${esc(view.apiSlot ?? "")} · ${view.marginRead === false ? "Hawkeye margin not read" : "margin from Hawkeye"}${view.riskTier ? " · risk tier " + esc(view.riskTier) : ""}.${skipped}</small></div><button class="lightbtn" id="refresh">Refresh</button></div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -354,7 +360,7 @@ const noPosition = () => view.kind === "account" && view.legs.length === 0;
 
 function stress(): string {
   if (noPosition())
-    return heading("Account stress test", `<button class="lightbtn" id="openyouraccount">Open your account</button>`) + snapshotBar() + noPositionHtml("stress") + footer();
+    return heading("Account stress test", `<button class="lightbtn" id="openyouraccount">Open your account</button>`) + snapshotBar() + noPositionHtml("stress", view.skipped) + footer();
   const max = sliderEnd();
   const demo = view.kind === "demo";
   const start = evaluate(view.account, scenario(), 0).buffer;
@@ -539,7 +545,7 @@ const ruleBlocker = (p: Parsed | null) => (view.kind === "demo" ? "" : reviewBlo
 const FIELD_KEYS: Field[] = ["threshold", "symbol", "max", "min", "limit", "days"];
 
 function rule(): string {
-  if (noPosition()) return heading("Configure rule") + snapshotBar() + noPositionHtml("rule") + footer();
+  if (noPosition()) return heading("Configure rule") + snapshotBar() + noPositionHtml("rule", view.skipped) + footer();
   const form = parseForm();
   const l = leg(draft.symbol);
   return ruleScreenHtml({
@@ -747,7 +753,9 @@ function activityPage(): string {
     leftover: chain.leftover ?? null,
     markets: view.markets ?? null,
     risks: chain.risks && chain.risks !== "error" ? chain.risks : null,
-    bufferNow: noPosition() ? null : evaluate(view.account, view.scenarios[0]!, 0).buffer,
+    // Without a modelled position: Hawkeye's own ratio if it has a maintenance margin (positions in
+    // markets the app does not model), else none.
+    bufferNow: !noPosition() ? evaluate(view.account, view.scenarios[0]!, 0).buffer : view.account.mm > 0 ? view.account.ec / view.account.mm : null,
     bufferNote: "Hawkeye, at load",
     owner: !wallet ? "none" : wallet.account.address !== view.authority ? "other" : "owner",
     busy,
