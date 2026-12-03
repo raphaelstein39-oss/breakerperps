@@ -108,6 +108,15 @@ blocks arming, whatever the chain shows. With it, the app shows the commit
 as recorded in the repo; program address and upgrade authority come from
 chain.
 
+After adding the file, build the app and check that the record was picked
+up (the glob reads it from outside the Vite root; checked on 3 December in a
+scratch clone: a valid record puts the commit in the bundle, a zero-byte
+file, `{}` or no file do not):
+
+```
+bun run --cwd app build && grep -rl "<the recorded commit>" app/dist
+```
+
 ### Compare the deployed program with the record
 
 ```
