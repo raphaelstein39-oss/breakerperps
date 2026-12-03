@@ -42,7 +42,7 @@ import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected 
 import { esc, fmtUnits, icon, money, pair, ratio, short, statusLines } from "./html";
 import { liveActivityHtml } from "./live-activity";
 import { decimalField } from "./decimal";
-import { accountDraft, deploymentRowsHtml, draftForLeg, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
+import { accountDraft, choicesHtml, deploymentRowsHtml, draftForLeg, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 
 // ---------------------------------------------------------------------------
 // State
@@ -505,6 +505,8 @@ function parseForm(): { ok: Parsed | null; error: string; field?: Field } {
   return parseWithField(draft, l, l ? riskFor(l.symbol) : null);
 }
 
+/** The scenario the stress test opens with: the sample's first, an account's opening scenario. */
+const openingRuleScenario = () => (view.kind === "demo" ? DEMO_SCENARIOS[0]! : openingScenario(view.account, view.scenarios));
 const ruleScenario = () => (view.kind === "demo" ? DEMO_SCENARIOS[0]! : scenario());
 
 const deploymentRows = () => deploymentRowsHtml(view.kind, deploymentRecord, chain.deployment);
@@ -549,6 +551,7 @@ function rule(): string {
     risksLoading: chain.risks === undefined,
     account: view.account,
     scenario: ruleScenario(),
+    opening: openingRuleScenario(),
     opts: ruleOpts(),
     accountName: accountName(),
     deployment: deploymentRows(),
@@ -572,7 +575,8 @@ function readForm(): void {
   };
   draft = { threshold: num("threshold"), symbol: get("symbol"), max: num("max"), min: num("min"), limit: num("limit"), days: Number(get("days")) };
   const { ok, error, field: bad } = parseForm();
-  $("summary")!.innerHTML = summaryHtml(ok, draft.days);
+  $("summary")!.innerHTML = summaryHtml(ok, draft.days, view.legs);
+  $("choices")!.innerHTML = choicesHtml(view.legs, draft.threshold, view.account, openingRuleScenario(), ruleOpts());
   $("limits")!.innerHTML = limitsHtml(ok, accountName(), draft.days, view.kind);
   $("worst")!.innerHTML = worstHtml(ok, view.account, ruleScenario(), ruleOpts(), view.kind);
   for (const k of FIELD_KEYS) {

@@ -93,9 +93,12 @@ async function ruleScreenChecks(page, vp) {
     const bar = reasonEl?.parentElement?.getBoundingClientRect();
     if (!reasonEl?.textContent || !arm || !bar) out.push("no reason line with the button");
     // Help text at the fields (H12): price limit, markets, the rest folded.
-    const labelText = (id) => document.getElementById(id)?.closest("label")?.textContent ?? "";
+    const labelText = (id) => { const el = document.getElementById(id); return (el?.closest(".field") ?? el?.closest("label"))?.textContent ?? ""; };
     if (!/price (limit must stay below the cap|cap)/.test(labelText("limit"))) out.push('the price limit note is not at the field "Price limit"');
     if (!labelText("symbol").includes("can be reduced in v1")) out.push('the markets note is not at the field "Position to reduce"');
+    // Review H14a and c: one position per rule, and the buffer after selling half per choosable position.
+    if (!labelText("symbol").includes("One rule reduces one position, once.")) out.push('"One rule reduces one position, once." is not at the field "Position to reduce"');
+    if (!/\(simulated\)/.test(document.getElementById("choices")?.textContent ?? "")) out.push("no buffer after the sale per position (simulated)");
     const about = [...document.querySelectorAll("main details")].find((d) => d.querySelector("summary")?.textContent.trim() === "About these limits");
     if (!about || !about.textContent.includes("The rule applies to whatever")) out.push('no folded "About these limits" with the rest of the help text');
     if (!exec || !lim || !cons || !worst || !perm || !bar || !arm) return out;

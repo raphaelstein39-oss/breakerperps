@@ -54,8 +54,12 @@ export function walletBlocker(g: GateInput, walletAddress: string | null): strin
   return armBlocker({ ...g, walletAddress });
 }
 
-/** The consequence before signing, with the account's real sizes. */
-export function consequence(p: Parsed): string[] {
+/**
+ * The consequence before signing, with the account's real sizes. `others`:
+ * the account's other open positions, which the rule does not touch (review
+ * H14, SPEC 8.2): one sentence each, or one for all when more than three.
+ */
+export function consequence(p: Parsed, others: Leg[] = []): string[] {
   const d = p.leg.baseLotsDecimals;
   const pos = Math.abs(p.leg.units);
   const sym = p.leg.symbol;
@@ -67,6 +71,9 @@ export function consequence(p: Parsed): string[] {
     `If your buffer falls below ${ratio(p.thresholdBps / 10_000)}, Breaker can ${long ? "sell" : "buy back"} ${qty(p.minUnits, d)}–${qty(p.maxUnits, d)} of your ${held} once. A successful fill leaves ${left(p.maxUnits)}–${left(p.minUnits)} ${unit}.`,
   ];
   if (p.maxUnits >= pos) out.push(`This rule can close your entire ${sym} ${p.leg.side}.`);
+  const open = others.filter((o) => o.units !== 0);
+  if (open.length > 3) out.push(`Your other ${open.length} positions stay as they are.`);
+  else for (const o of open) out.push(`Your ${qty(o.units, o.baseLotsDecimals)} ${o.symbol} ${o.side} stays as it is.`);
   // SPEC 5, trip steps 5 to 10: a short fill, a worse price or no improvement fails the whole transaction.
   out.push(
     `If the fill is smaller than ${qty(p.minUnits, d)} ${sym}, the price is worse than the limit or the buffer does not improve, the attempt is refused and the rule stays armed.`,

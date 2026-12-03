@@ -76,6 +76,7 @@ document.getElementById("main")!.innerHTML = ruleScreenHtml({
   risksLoading: false,
   account,
   scenario: opening,
+  opening,
   opts: {},
   accountName: "Fixture account",
   deployment: deploymentRowsHtml("account", null, undefined),

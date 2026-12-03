@@ -223,6 +223,9 @@ a{color:inherit}
 .rulegrid>.error{grid-column:1/-1}
 .rulegrid>.error:empty{display:none}
 .fieldhint{display:block;font-size:13px;color:var(--text-2);margin-top:5px}
+.fields .field{min-width:0}
+.choices ul{margin:4px 0 0;padding-left:18px;font-size:13px;color:var(--text-2)}
+.choices li{margin:2px 0}
 .about{margin-top:12px;font-size:13px;color:var(--text-2)}
 .about summary{cursor:pointer;display:list-item;line-height:44px;font-size:14px;color:var(--text)}
 .about p{margin:2px 0 0}

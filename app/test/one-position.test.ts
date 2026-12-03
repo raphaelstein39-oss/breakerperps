@@ -1,0 +1,121 @@
+import { expect, test } from "bun:test";
+import type { Leg } from "../src/account";
+import { consequence, parseWithField } from "../src/rule-view";
+import { ruleScreenHtml, type RuleScreenInput } from "../src/rule-screen";
+import { accountScenarios, openingScenario } from "../../packages/core/src/scenarios";
+import { tripPoint, withRule, type StressAccount } from "../../packages/core/src/stress";
+
+// Review H14, SPEC 8.2 draft 13: one rule reduces one position; the screen
+// says so, names the other positions and shows, per choosable position, the
+// buffer after selling half at the trigger in the opening scenario.
+
+const leg = (symbol: string, assetId: number, lots: bigint, decimals: number, mark: number, reducible = true): Leg => {
+  const units = Number(lots) / 10 ** decimals;
+  return { symbol, assetId, side: lots < 0n ? "short" : "long", lots, units, baseLotsDecimals: decimals, mark, maintenanceRate: 0.02, notional: Math.abs(units) * mark, stops: [], reducible };
+};
+const risk = (assetId: number) => ({ assetId, maxLeverage: 25n, maintenanceFactorBps: 5000 });
+const SOL = leg("SOL", 0, 226n, 2, 67.02);
+const ETH = leg("ETH", 2, 96n, 3, 1600.2);
+const BTC = leg("BTC", 1, -5405n, 4, 90_000);
+const NVDA = leg("NVDA", 39, 350_000n, 3, 150, false);
+const XAU = leg("XAU", 40, 2_000n, 3, 2600, false);
+const ethRule = () => parseWithField({ threshold: "2.2", symbol: "ETH", max: "0.048", min: "0.039", limit: "1.50", days: 7 }, ETH, risk(2)).ok!;
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(Number(c))).replace(/\s+/g, " ");
+
+test("H14b: the consequence names each other open position, long and short", () => {
+  const one = consequence(ethRule(), [SOL]).join(" ");
+  expect(one).toContain("Your 2.26 SOL long stays as it is.");
+  const three = consequence(ethRule(), [SOL, BTC, NVDA]).join(" ");
+  expect(three).toContain("Your 2.26 SOL long stays as it is.");
+  expect(three).toContain("Your 0.5405 BTC short stays as it is.");
+  expect(three).toContain("Your 350 NVDA long stays as it is.");
+});
+
+test("H14b: no sentence without other positions; more than three are counted", () => {
+  expect(consequence(ethRule(), []).join(" ")).not.toContain("stays as it is");
+  const four = consequence(ethRule(), [SOL, BTC, NVDA, XAU]).join(" ");
+  expect(four).toContain("Your other 4 positions stay as they are.");
+  expect(four).not.toContain("stays as it is");
+});
+
+const account = (legs: Leg[], ec: number): StressAccount => ({
+  ec,
+  mm: legs.reduce((s, l) => s + l.maintenanceRate * l.notional, 0),
+  positions: legs.map((l) => ({ symbol: l.symbol, units: l.units, mark: l.mark, maintenanceRate: l.maintenanceRate })),
+});
+function screen(legs: Leg[], threshold: string, ec = 53.32, symbol = "ETH"): { html: string; input: RuleScreenInput } {
+  const acct = account(legs, ec);
+  const scenarios = accountScenarios(acct.positions);
+  const opening = openingScenario(acct, scenarios);
+  const l = legs.find((x) => x.symbol === symbol)!;
+  const draft = { threshold, symbol, max: String(Math.abs(l.units)), min: String(Math.abs(l.units)), limit: "1.50", days: 7 };
+  const input: RuleScreenInput = {
+    kind: "account",
+    heading: (name) => `<h1>${name}</h1>`,
+    snapshot: "",
+    footer: "",
+    legs,
+    draft,
+    form: parseWithField(draft, l, risk(l.assetId)),
+    blocker: "",
+    busy: "",
+    risk: risk(l.assetId),
+    risksLoading: false,
+    account: acct,
+    // The worst outcome's scenario (the one selected on the stress test) may differ from the opening one.
+    scenario: scenarios.find((s) => s.id !== opening.id) ?? opening,
+    opening,
+    opts: {},
+    accountName: "Fixture",
+    deployment: "",
+  };
+  return { html: ruleScreenHtml(input), input };
+}
+
+test("H14a: the sentence stands at the field Position to reduce", () => {
+  const { html } = screen([SOL, ETH], "2.2");
+  const field = html.slice(html.indexOf('id="symbol"'), html.indexOf('id="max"'));
+  expect(text(field)).toContain("One rule reduces one position, once. Your other positions are not touched and still count toward the buffer.");
+});
+
+test("H14c: per choosable position, the buffer after selling half at the trigger in the opening scenario, simulated", () => {
+  // A small NVDA leg, so the account starts above the trigger (4.4x) and the trigger point matters.
+  const { html, input } = screen([SOL, ETH, leg("NVDA", 39, 2_000n, 3, 150, false)], "2.2");
+  const t = text(html);
+  const expected = (symbol: string, units: number) => {
+    const rule = { symbol, maxUnits: units, threshold: 2.2 };
+    const at = tripPoint(input.account, input.opening, rule)!;
+    expect(at).toBeGreaterThan(0);
+    return withRule(input.account, input.opening, at, rule, at, {})!.bufferAfterTrip.toFixed(2) + "×";
+  };
+  expect(t).toContain(`“${input.opening.label}”`);
+  expect(t).toContain("simulated");
+  expect(t).toContain(`SOL long: selling half, 1.13 SOL → ${expected("SOL", 1.13)}`);
+  expect(t).toContain(`ETH long: selling half, 0.048 ETH → ${expected("ETH", 0.048)}`);
+  expect(t).not.toContain("NVDA long: selling");
+  expect(input.scenario.label).not.toBe(input.opening.label);
+});
+
+test("H14c: half under one lot sells the whole position, and says so", () => {
+  const tiny = leg("SOL", 0, 1n, 2, 67.02);
+  const t = text(screen([tiny, ETH], "2.2").html);
+  expect(t).toContain("SOL long: selling all, 0.01 SOL →");
+  expect(t).not.toContain("SOL long: selling half");
+});
+
+test("H14c: a trigger the opening scenario never reaches, and an invalid trigger, show no number", () => {
+  const never = text(screen([SOL, ETH], "2.2", 100_000).html);
+  expect(never).toContain("SOL long: the scenario does not reach the trigger.");
+  expect(never).toContain("ETH long: the scenario does not reach the trigger.");
+  const invalid = text(screen([SOL, ETH], "1").html);
+  expect(invalid).toContain("Enter a trigger above 1.00× to see the buffer after the sale.");
+  expect(invalid).not.toMatch(/selling (half|all), .* → /);
+});
+
+test("H14b: a position with nothing open is not named; the screen leaves out the position the rule reduces", () => {
+  expect(consequence(ethRule(), [SOL, leg("BTC", 1, 0n, 4, 90_000)]).join(" ")).not.toContain("BTC");
+  const t = text(screen([SOL, ETH], "2.2").html);
+  const summary = t.slice(t.indexOf("Consequence"), t.indexOf("Worst accepted outcome"));
+  expect(summary).toContain("Your 2.26 SOL long stays as it is.");
+  expect(summary).not.toContain("ETH long stays as it is");
+});

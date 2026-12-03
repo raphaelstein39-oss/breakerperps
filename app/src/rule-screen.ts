@@ -5,7 +5,7 @@
 import { defaultPriceLimitBps, highestAcceptedBps } from "../../packages/core/src/cap";
 import type { DeploymentRecord } from "../../packages/core/src/deployment";
 import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
-import type { RuleOptions, Scenario, StressAccount } from "../../packages/core/src/stress";
+import { tripPoint, withRule, type RuleOptions, type Scenario, type StressAccount } from "../../packages/core/src/stress";
 import { unitsFromLots } from "../../packages/core/src/units";
 import type { Leg } from "./account";
 import type { Deployment, MarketRisk } from "./chain";
@@ -15,9 +15,12 @@ import { esc, icon, pair } from "./html";
 
 export const expiryUnix = (days: number) => Math.floor(Date.now() / 1000) + days * 86_400;
 
-export function summaryHtml(p: Parsed | null, days: number): string {
+export function summaryHtml(p: Parsed | null, days: number, legs: Leg[]): string {
   if (!p) return `<p class="phrase">Complete the form to see the rule.</p>`;
-  const [first, ...rest] = consequence(p);
+  const [first, ...rest] = consequence(
+    p,
+    legs.filter((l) => l.symbol !== p.leg.symbol),
+  );
   return `<p class="phrase">${esc(first!)}</p><p class="consequence">${rest.map((s) => (s.startsWith("This rule can close") ? `<b>${esc(s)}</b>` : esc(s))).join(" ")}</p><p class="consequence"><b>${esc(priceLimitLine(p.leg.side, p.limitBps))}</b> Until ${esc(utc(expiryUnix(days)))}.</p>`;
 }
 
@@ -34,7 +37,9 @@ export function worstHtml(p: Parsed | null, account: StressAccount, scenario: Sc
  * risks are still being read.
  */
 export function helpNotes(l: Leg | undefined, r: MarketRisk | null, kind: "demo" | "account", risksLoading: boolean): { markets: string; cap: string; rest: string } {
-  const markets = "Only crypto positions (SOL, BTC, ETH) can be reduced in v1; other positions still count toward the buffer.";
+  // Review H14a, then the markets note.
+  const markets =
+    "One rule reduces one position, once. Your other positions are not touched and still count toward the buffer. Only crypto positions (SOL, BTC, ETH) can be reduced in v1; other positions still count toward the buffer.";
   if (!l) return { markets, cap: "", rest: "" };
   const rest = `The rule applies to whatever ${esc(l.symbol)} ${l.side} position is open when it executes, until it expires, including one you close and open again.`;
   if (!r) return { markets, cap: kind === "account" && risksLoading ? "Reading the price cap from chain…" : "The price cap could not be read from chain; arming is disabled.", rest };
@@ -77,6 +82,8 @@ export interface RuleScreenInput {
   account: StressAccount;
   /** The scenario of the worst accepted outcome. */
   scenario: Scenario;
+  /** The scenario the stress test opens with (review H14c). */
+  opening: Scenario;
   opts: RuleOptions;
   accountName: string;
   /** Deployment rows (pair markup). */
@@ -97,8 +104,8 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
   const notes = helpNotes(l, i.risk, kind, i.risksLoading);
   const hints: Partial<Record<Field, string>> = { symbol: notes.markets, limit: notes.cap };
   const described = (key: Field) => (hints[key] ? `hint-${key} err-${key}` : `err-${key}`);
-  const label = (key: Field, text: string, control: string) =>
-    `<label class="${bad === key ? "bad" : ""}">${text}${control}${hints[key] ? `<small class="fieldhint" id="hint-${key}">${hints[key]}</small>` : ""}<span class="fielderror" id="err-${key}" role="status">${bad === key ? esc(error) : ""}</span></label>`;
+  const label = (key: Field, text: string, control: string, extra = "") =>
+    `<div class="field"><label class="${bad === key ? "bad" : ""}">${text}${control}<span class="fielderror" id="err-${key}" role="status">${bad === key ? esc(error) : ""}</span></label>${hints[key] ? `<small class="fieldhint" id="hint-${key}">${hints[key]}</small>` : ""}${extra}</div>`;
   // Text, not type="number": a number field shows the browser's own decimal separator (review H11).
   const num = (key: Field & keyof Draft) =>
     `<input id="${key}" name="${key}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" required value="${esc(String(draft[key]))}" aria-describedby="${described(key)}">`;
@@ -121,6 +128,7 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
       `<select name="symbol" id="symbol" aria-describedby="${described("symbol")}">${i.legs
         .map((x) => `<option value="${esc(x.symbol)}" ${x.symbol === draft.symbol ? "selected" : ""} ${x.reducible ? "" : "disabled"}>${esc(x.symbol)} ${x.side}${x.reducible ? "" : " · not crypto, not reducible in v1"}</option>`)
         .join("")}</select>`,
+      `<div class="choices" id="choices">${choicesHtml(i.legs, draft.threshold, i.account, i.opening, i.opts)}</div>`,
     ) +
     label("max", `Maximum sale${symbolUnit ? " · " + symbolUnit : ""}`, num("max")) +
     label("min", `Minimum fill${symbolUnit ? " · " + symbolUnit : ""}`, num("min")) +
@@ -128,7 +136,7 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
     label("days", "Expires after", `<select name="days" id="days">${[1, 3, 7].map((n) => `<option value="${n}" ${n === draft.days ? "selected" : ""}>${n}${n === 1 ? " day" : " days"}</option>`).join("")}</select>`) +
     `</div>${notes.rest ? `<details class="about"><summary>About these limits</summary><p>${notes.rest}</p></details>` : ""}</form></section>` +
     signedLimits(limitsHtml(ok, i.accountName, draft.days, kind)) +
-    `</div><div class="rulecol"><section class="summary"><div class="caption">Consequence</div><div id="summary">${summaryHtml(ok, draft.days)}</div></section>` +
+    `</div><div class="rulecol"><section class="summary"><div class="caption">Consequence</div><div id="summary">${summaryHtml(ok, draft.days, i.legs)}</div></section>` +
     `<div class="warning"><b>Worst accepted outcome</b><div id="worst">${worstHtml(ok, i.account, i.scenario, i.opts, kind)}</div></div></div>` +
     permission(l?.symbol) +
     deploymentBlock(i.deployment) +
@@ -188,4 +196,32 @@ export function draftForLeg(draft: Draft, l: Leg, r: MarketRisk | null): Draft {
     min: String(unitsFromLots(minLots, units)),
     limit: ((def ?? 150) / 100).toFixed(2),
   };
+}
+
+/**
+ * Review H14c, SPEC 8.2: for each position that can be reduced, the buffer
+ * right after selling half of it (defaultSizeLots: the whole position if half
+ * is under one lot) where the opening scenario crosses the trigger. The same
+ * model as the stress test's rule line and the comparison: tripPoint, then
+ * withRule's buffer right after the one sale.
+ */
+export function choicesHtml(legs: Leg[], thresholdText: string, account: StressAccount, opening: Scenario, opts: RuleOptions): string {
+  const t = thresholdText.trim() === "" ? NaN : Number(thresholdText);
+  if (!Number.isFinite(t) || Math.round(t * 10_000) <= 10_000) return `<small class="fieldhint">Enter a trigger above 1.00× to see the buffer after the sale.</small>`;
+  const rows = legs
+    .filter((l) => l.reducible)
+    .map((l) => {
+      const { maxLots } = defaultSizeLots(l.lots);
+      const whole = maxLots === (l.lots < 0n ? -l.lots : l.lots);
+      const units = unitsFromLots(maxLots, lotUnits(l));
+      const rule = { symbol: l.symbol, maxUnits: units, threshold: t };
+      const at = tripPoint(account, opening, rule, opts.step);
+      const name = `${esc(l.symbol)} ${l.side}`;
+      if (at === null) return `<li>${name}: the scenario does not reach the trigger.</li>`;
+      const after = withRule(account, opening, at, rule, at, opts)!.bufferAfterTrip;
+      const amount = Math.abs(units).toLocaleString("en-US", { maximumFractionDigits: l.baseLotsDecimals });
+      return `<li>${name}: ${l.side === "long" ? "selling" : "buying back"} ${whole ? "all" : "half"}, ${amount} ${esc(l.symbol)} → ${after.toFixed(2)}×</li>`;
+    })
+    .join("");
+  return `<small class="fieldhint">Buffer right after the sale at the trigger, scenario “${esc(opening.label)}” (simulated):</small><ul>${rows}</ul>`;
 }
