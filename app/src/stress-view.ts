@@ -124,3 +124,14 @@ export function badge(symbol: string): string {
   return `<span class="badge" aria-hidden="true">${esc(symbol.slice(0, 2))}</span>`;
 }
 
+
+/**
+ * What a move is named after (REPORT-H6 H25, SPEC 8.1 draft 17): "markets" in
+ * a scenario that moves every market by the slider value ("markets −17.3%"),
+ * else the scenario's primary market ("SOL −6.2%").
+ */
+export function moveSubject(sc: Scenario): string {
+  const moving = Object.keys(sc.factors).filter((k) => (sc.factors[k] ?? 0) !== 0);
+  const f = sc.factors[sc.primary] ?? 1;
+  return moving.length > 1 && moving.every((k) => sc.factors[k] === f) ? "markets" : sc.primary;
+}

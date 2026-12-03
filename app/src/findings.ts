@@ -8,7 +8,7 @@
 import { crossing, evaluate, tripPoint, withRule, type RuleOptions, type RuleSketch, type Scenario, type StressAccount } from "../../packages/core/src/stress";
 import { stopReached, type Leg } from "./account";
 import { fmtUnits, ratio } from "./html";
-import { moveLabel, nearestStop } from "./stress-view";
+import { moveLabel, moveSubject, nearestStop } from "./stress-view";
 
 export interface FindingInput {
   account: StressAccount;
@@ -71,7 +71,7 @@ function stopAt(l: Leg, scenario: Scenario): number | null {
 export function stressFinding(i: FindingInput): Finding {
   const { account, scenario, legs, max, rule, ruleOn, opts } = i;
   const f = scenario.factors[scenario.primary] ?? 1;
-  const at = (s: number) => `${scenario.primary} ${moveLabel(f * s)}`;
+  const at = (s: number) => `${moveSubject(scenario)} ${moveLabel(f * s)}`;
   const withStops = legs.filter((l) => nearestStop(l));
   const stopsInAccount = withStops.length;
   const rises = evaluate(account, scenario, 1).buffer > evaluate(account, scenario, 0).buffer;

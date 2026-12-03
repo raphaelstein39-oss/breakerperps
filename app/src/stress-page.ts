@@ -12,7 +12,7 @@ import type { Leg } from "./account";
 import { drawChart, sample, type ChartSpec } from "./chart";
 import { stressFinding, type Finding, type StressEvent } from "./findings";
 import { esc, fmtUnits, money, ratio } from "./html";
-import { moveLabel, movesLine, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
+import { moveLabel, moveSubject, movesLine, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
 
 export interface StressPageInput {
   kind: "demo" | "account";
@@ -89,7 +89,7 @@ export function stopRowHtml(r: StopRow): string {
 export function refreshStressPage(i: StressPageInput, $: (id: string) => HTMLElement | null): void {
   if (!$("b1")) return;
   const sc = i.scenario, acct = i.account, max = i.max, f = factor(sc);
-  const at = (s: number) => `${sc.primary} ${moveLabel(f * s)}`;
+  const at = (s: number) => `${moveSubject(sc)} ${moveLabel(f * s)}`;
   const now = evaluate(acct, sc, i.shock);
   const start = evaluate(acct, sc, 0).buffer;
   $("b1")!.textContent = ratio(now.buffer);
@@ -112,7 +112,8 @@ export function refreshStressPage(i: StressPageInput, $: (id: string) => HTMLEle
           ? "With the rule: the buffer does not fall below the trigger in this scenario."
           : `With the rule: Breaker sells at ${at(tp)}; not reached at this point.`;
   $("moves")!.textContent = movesLine(i.legs, sc, i.shock);
-  $("rangelabel")!.textContent = `${sc.primary} price move`;
+  const subject = moveSubject(sc);
+  $("rangelabel")!.textContent = `${subject === "markets" ? "Markets" : subject} price move`;
   $("out")!.textContent = moveLabel(f * i.shock);
   $("shock")?.setAttribute("aria-valuetext", `${at(i.shock)}, buffer ${ratio(now.buffer)}`);
   $("rows")!.innerHTML = rows.map(stopRowHtml).join("");
@@ -155,13 +156,13 @@ export function stressChart(i: StressPageInput, fd: Finding, start: number, nowB
       { v: i.threshold, cls: "l-trigger", label: `${i.phase === "armed" ? "Armed" : "Proposed"} trigger ${ratio(i.threshold)}`, lcls: "t-trigger" },
       { v: 1, cls: "l-liq", label: "", lcls: "t-liq" },
     ],
-    vline: { s: i.shock, label: i.vlineLabel ?? `Scenario: ${sc.primary} ${moveLabel(f * i.shock)}` },
+    vline: { s: i.shock, label: i.vlineLabel ?? `Scenario: ${moveSubject(sc)} ${moveLabel(f * i.shock)}` },
     vstops: stopEvents.map((e) => ({ s: e.s, label: `${e.symbol} stop` })),
     markers: fd.events.map((e) => ({ n: e.n, s: e.s, b: e.b, cls: e.kind })),
     dots: [{ s: i.shock, b: nowBuffer, cls: "" }, ...(withBuffer !== null ? [{ s: i.shock, b: withBuffer, cls: "with" }] : [])],
-    xTick: (v) => (v === max ? `${sc.primary} ${moveLabel(f * v)}` : moveLabel(f * v)),
+    xTick: (v) => (v === max ? `${moveSubject(sc)} ${moveLabel(f * v)}` : moveLabel(f * v)),
     xLabel: "",
-    aria: `Simulated account buffer, ${sc.label.toLowerCase()}; at ${sc.primary} ${moveLabel(f * i.shock)} the buffer is ${ratio(nowBuffer)}. ${fd.sentence}`,
+    aria: `Simulated account buffer, ${sc.label.toLowerCase()}; at ${moveSubject(sc)} ${moveLabel(f * i.shock)} the buffer is ${ratio(nowBuffer)}. ${fd.sentence}`,
     tall: true,
   };
 }
