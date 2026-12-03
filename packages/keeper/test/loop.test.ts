@@ -37,7 +37,9 @@ test("H8: the keeper loop starts a pass only after the previous pass returned", 
     stderr: "pipe",
   });
   try {
-    await Bun.sleep(13_500);
+    // Until the second pass has started (about 11 s), at most 25 s.
+    const until = Date.now() + 25_000;
+    while (calls.length < 2 && Date.now() < until) await Bun.sleep(250);
   } finally {
     proc.kill();
     await proc.exited;
@@ -48,4 +50,4 @@ test("H8: the keeper loop starts a pass only after the previous pass returned", 
   expect(calls[0]!.end).not.toBeNull();
   expect(calls[1]!.start).toBeGreaterThanOrEqual(calls[0]!.end!);
   expect(calls[1]!.start - calls[0]!.end!).toBeGreaterThanOrEqual(4_900);
-}, 30_000);
+}, 40_000);

@@ -54,7 +54,7 @@ function range(min: bigint, max: bigint, m: MarketRef): string {
 /** "400 SOL long", "flat". */
 function position(lots: bigint, m: MarketRef): string {
   if (lots === 0n) return "flat";
-  return `${qty(lots, m)}${m.decimals === null ? ` ${m.symbol}` : ""} ${lots > 0n ? "long" : "short"}`;
+  return `${qty(lots, m)}${m.decimals === null && m.symbol ? ` ${m.symbol}` : ""} ${lots > 0n ? "long" : "short"}`;
 }
 
 /** ["Minimum sale price", "98.5% of the mark at execution"]. */
@@ -134,6 +134,12 @@ export function liveActivityHtml(i: LiveInput): string {
   const rr = i.rule;
   const marketOf = (assetId: number) => marketRef(assetId, i.markets, i.risks);
   const m = marketOf(rr?.assetId ?? 0);
+  // The trip log line names no market: each execution entry takes its arming's market,
+  // from the arm entry with that nonce or the rule on chain; unknown arming: raw lots, no symbol.
+  const byArming = new Map<bigint, MarketRef>();
+  if (rr) byArming.set(rr.nonce, m);
+  for (const e of i.events) if (!e.failed && e.log.kind === "arm") byArming.set(e.log.nonce, marketOf(e.log.assetId));
+  const eventMarket = (e: BoundEvent): MarketRef => (e.arming !== null ? byArming.get(e.arming) : undefined) ?? { symbol: "", decimals: null };
   const exec = currentExecution(i.events, rr);
   const executed = exec !== null && i.state !== "armed";
   let main: string;
@@ -176,7 +182,7 @@ export function liveActivityHtml(i: LiveInput): string {
         : i.events.length === 0
           ? '<p class="bodycopy">No confirmed Breaker transactions for this account.</p>'
           : logEntries(i.events, rr)
-              .map((row) => eventRow(row, marketOf, m))
+              .map((row) => eventRow(row, marketOf, eventMarket(row.event)))
               .join("");
   const showAfter = executed && exec.log.kind === "trip";
   const bufferValue = showAfter && exec.log.kind === "trip" ? buffer(exec.log.after) : ratio(i.bufferNow);

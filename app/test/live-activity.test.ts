@@ -177,3 +177,22 @@ test("H7: an execution of an earlier arming is no receipt for the rule on chain,
   expect(html).not.toContain("Execution receipt");
   expect(text(html)).toContain("Earlier arming · nonce 7");
 });
+
+test("H1: each execution entry is worded in its own arming's market; with that unknown, in raw lots without a symbol", () => {
+  const btc = solRule({ assetId: 1, side: "short", maxBaseLots: 5405n, minBaseLots: 1n, maxSlippageBps: 100 });
+  const closed: BreakerLog = { ...tripLog, before: { ecQuoteLots: 3_508_819_013n, mmQuoteLots: 349_298_125n, baseLots: -5405n }, after: { ecQuoteLots: 3_489_571_953n, mmQuoteLots: 0n, baseLots: 0n } } as BreakerLog;
+  // No rule on chain (disarmed): the arm entry with the same nonce names the market.
+  const t = text(liveActivityHtml(input({ rule: null, state: "none", events: [event("T1", "trip", closed, 7n), event("A1", "arm", armLog(btc), 7n)] })));
+  expect(t).toContain("0.5405 BTC short → flat");
+  expect(t).not.toContain("SOL");
+  // A trip whose arming is unknown: raw lots, labelled, no market guessed.
+  const u = text(liveActivityHtml(input({ rule: solRule({ nonce: 9n }), state: "armed", events: [event("T2", "trip", closed, null)] })));
+  expect(u).toContain("5405 lots short → flat");
+  expect(u).not.toContain("54.05 SOL");
+});
+
+test("H1: the rule on chain's own execution entry uses its market even when its arm entry is no longer in the list", () => {
+  const r = solRule({ status: "tripped" });
+  const t = text(liveActivityHtml(input({ rule: r, state: "tripped", permission: "used-up", events: [event("T1", "trip", tripLog, 7n)] })));
+  expect(t).toContain("400 SOL long → 200 SOL long. Buffer");
+});
