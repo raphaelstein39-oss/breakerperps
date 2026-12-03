@@ -2,7 +2,7 @@
 // main.ts and the measurement's account fixture render the same page. No
 // state: main.ts passes what it holds (form, gate result, chain reads).
 
-import { highestAcceptedBps } from "../../packages/core/src/cap";
+import { defaultPriceLimitBps, highestAcceptedBps } from "../../packages/core/src/cap";
 import type { DeploymentRecord } from "../../packages/core/src/deployment";
 import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
 import type { RuleOptions, Scenario, StressAccount } from "../../packages/core/src/stress";
@@ -119,16 +119,26 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
   );
 }
 
+/**
+ * Review H13: the sizes a position starts with. Maximum: half the position,
+ * rounded down to lots; the whole position if half is under one lot.
+ * Minimum: 80% of the maximum, rounded up to lots.
+ */
+export function defaultSizeLots(positionLots: bigint): { maxLots: bigint; minLots: bigint } {
+  const lots = positionLots < 0n ? -positionLots : positionLots;
+  const maxLots = lots / 2n >= 1n ? lots / 2n : lots;
+  return { maxLots, minLots: (maxLots * 8n + 9n) / 10n };
+}
+
 /** The form's first values for a real account: the largest reducible position. */
 export function accountDraft(legs: Leg[]): Draft {
   const pick = [...legs].filter((l) => l.reducible).sort((a, b) => b.notional - a.notional)[0];
   if (!pick) return { threshold: "2.2", symbol: "", max: "", min: "", limit: "1.50", days: 7 };
-  const lots = pick.lots < 0n ? -pick.lots : pick.lots;
-  const minLots = (lots * 8n + 9n) / 10n;
+  const { maxLots, minLots } = defaultSizeLots(pick.lots);
   return {
     threshold: "2.2",
     symbol: pick.symbol,
-    max: String(unitsFromLots(lots, lotUnits(pick))),
+    max: String(unitsFromLots(maxLots, lotUnits(pick))),
     min: String(unitsFromLots(minLots, lotUnits(pick))),
     limit: "1.50",
     days: 7,
@@ -146,4 +156,18 @@ export function deploymentRowsHtml(kind: "demo" | "account", record: DeploymentR
     pair("Upgrade authority", authority) +
     pair("Build commit", commit)
   );
+}
+
+/** The form after choosing another position: its sizes and the market's default price limit. */
+export function draftForLeg(draft: Draft, l: Leg, r: MarketRisk | null): Draft {
+  const { maxLots, minLots } = defaultSizeLots(l.lots);
+  const units = lotUnits(l);
+  const def = r ? defaultPriceLimitBps(r.maxLeverage, r.maintenanceFactorBps) : null;
+  return {
+    ...draft,
+    symbol: l.symbol,
+    max: String(unitsFromLots(maxLots, units)),
+    min: String(unitsFromLots(minLots, units)),
+    limit: ((def ?? 150) / 100).toFixed(2),
+  };
 }

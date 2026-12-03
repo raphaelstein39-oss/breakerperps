@@ -42,7 +42,7 @@ import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected 
 import { esc, fmtUnits, icon, money, pair, ratio, short, statusLines } from "./html";
 import { liveActivityHtml } from "./live-activity";
 import { decimalField } from "./decimal";
-import { accountDraft, deploymentRowsHtml, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
+import { accountDraft, deploymentRowsHtml, draftForLeg, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 
 // ---------------------------------------------------------------------------
 // State
@@ -591,17 +591,7 @@ function changeSymbol(): void {
   const symbol = ($("symbol") as HTMLSelectElement).value;
   const l = leg(symbol);
   if (!l) return;
-  const lots = l.lots < 0n ? -l.lots : l.lots;
-  const units = lotUnits(l);
-  const r = riskFor(symbol);
-  const def = r ? defaultPriceLimitBps(r.maxLeverage, r.maintenanceFactorBps) : null;
-  draft = {
-    ...draft,
-    symbol,
-    max: String(unitsFromLots(lots, units)),
-    min: String(unitsFromLots((lots * 8n + 9n) / 10n, units)),
-    limit: ((def ?? 150) / 100).toFixed(2),
-  };
+  draft = draftForLeg(draft, l, riskFor(symbol));
   render();
   $("symbol")?.focus();
 }
