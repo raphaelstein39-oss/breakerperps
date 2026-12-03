@@ -9,7 +9,8 @@ import type { Leg } from "./account";
 export interface AccountModel {
   account: StressAccount;
   scenarios: Scenario[];
-  opening: Scenario;
+  /** null for an account without an open position (review H18): nothing to simulate. */
+  opening: Scenario | null;
   sliderMax: number;
 }
 
@@ -19,6 +20,7 @@ export function accountModel(legs: Leg[], margin: { ec: number; mm: number }): A
     mm: margin.mm,
     positions: legs.map((l) => ({ symbol: l.symbol, units: l.units, mark: l.mark, maintenanceRate: l.maintenanceRate })),
   };
+  if (account.positions.length === 0) return { account, scenarios: [], opening: null, sliderMax: 0 };
   const scenarios = accountScenarios(account.positions);
   const opening = openingScenario(account, scenarios);
   return { account, scenarios, opening, sliderMax: sliderMax(account, opening) };

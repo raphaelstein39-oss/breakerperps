@@ -10,6 +10,7 @@ import { slippageWithinCap } from "../../packages/core/src/cap";
 import { DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
 import { axisTop, openingScenario, scenarioEffect } from "../../packages/core/src/scenarios";
 import { accountModel } from "./account-model";
+import { noPositionHtml } from "./no-position";
 import { evaluate, tripPoint, withRule, worstAccepted, type Scenario, type StressAccount } from "../../packages/core/src/stress";
 import { lotsFromUnits, unitsFromLots } from "../../packages/core/src/units";
 import { legsFromTraderState, traderIdentity, type Leg, type MarketInfo } from "./account";
@@ -159,8 +160,12 @@ async function loadAccount(authority: string): Promise<void> {
     if (!rpcUrl) throw new Error("VITE_RPC_URL is not set for this build.");
     const [state, markets] = await Promise.all([fetchTraderState(authority), fetchMarkets()]);
     const { legs, skipped } = legsFromTraderState(state, markets);
-    if (legs.length === 0) throw new Error("This account has no open positions in its cross-margin subaccount.");
-    const [margin, traderCheck] = await Promise.all([hawkeyeMargin(rpcUrl, authority), traderAccountCheck(authority, traderIdentity(state))]);
+    // Review H18: an account without an open position loads too; its rule and receipts stay in reach.
+    // Without positions there is nothing to simulate, so a failed Hawkeye read does not stop the load.
+    const [margin, traderCheck] = await Promise.all([
+      legs.length > 0 ? hawkeyeMargin(rpcUrl, authority) : hawkeyeMargin(rpcUrl, authority).catch(() => ({ ec: 0, mm: 0, riskTier: "" })),
+      traderAccountCheck(authority, traderIdentity(state)),
+    ]);
     const { account, scenarios, opening, sliderMax } = accountModel(legs, margin);
     view = {
       kind: "account",
@@ -176,7 +181,7 @@ async function loadAccount(authority: string): Promise<void> {
       traderCheck,
       markets,
     };
-    scenarioId = opening.id;
+    scenarioId = opening?.id ?? "";
     shock = 0;
     ruleLine = false;
     chain = {};
@@ -344,7 +349,12 @@ function triggerPhase(): { phase: "proposed" | "armed"; threshold: number } {
   return { phase: "proposed", threshold: threshold() };
 }
 
+/** Review H18: a loaded account without an open position. */
+const noPosition = () => view.kind === "account" && view.legs.length === 0;
+
 function stress(): string {
+  if (noPosition())
+    return heading("Account stress test", `<button class="lightbtn" id="openyouraccount">Open your account</button>`) + snapshotBar() + noPositionHtml("stress") + footer();
   const max = sliderEnd();
   const demo = view.kind === "demo";
   const start = evaluate(view.account, scenario(), 0).buffer;
@@ -529,6 +539,7 @@ const ruleBlocker = (p: Parsed | null) => (view.kind === "demo" ? "" : reviewBlo
 const FIELD_KEYS: Field[] = ["threshold", "symbol", "max", "min", "limit", "days"];
 
 function rule(): string {
+  if (noPosition()) return heading("Configure rule") + snapshotBar() + noPositionHtml("rule") + footer();
   const form = parseForm();
   const l = leg(draft.symbol);
   return ruleScreenHtml({
@@ -736,7 +747,7 @@ function activityPage(): string {
     leftover: chain.leftover ?? null,
     markets: view.markets ?? null,
     risks: chain.risks && chain.risks !== "error" ? chain.risks : null,
-    bufferNow: evaluate(view.account, view.scenarios[0]!, 0).buffer,
+    bufferNow: noPosition() ? null : evaluate(view.account, view.scenarios[0]!, 0).buffer,
     bufferNote: "Hawkeye, at load",
     owner: !wallet ? "none" : wallet.account.address !== view.authority ? "other" : "owner",
     busy,
@@ -913,6 +924,8 @@ function envLabel(): string {
 }
 
 function render(): void {
+  // Review H18: the comparison runs the scenarios; without a position there are none.
+  if (page === "compare" && noPosition()) page = "stress";
   document.querySelectorAll<HTMLElement>("nav .tab").forEach((t) => {
     if (t.dataset.nav === (page === "compare" ? "stress" : page)) t.setAttribute("aria-current", "page");
     else t.removeAttribute("aria-current");

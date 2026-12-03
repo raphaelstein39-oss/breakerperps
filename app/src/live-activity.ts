@@ -123,7 +123,8 @@ export interface LiveInput {
   leftover: bigint | null;
   markets: readonly MarketInfo[] | null;
   risks: ReadonlyMap<string, { assetId: number }> | null;
-  bufferNow: number;
+  /** null: the account has no open position (review H18). */
+  bufferNow: number | null;
   bufferNote: string;
   owner: "none" | "other" | "owner";
   busy: string;
@@ -131,6 +132,7 @@ export interface LiveInput {
 }
 
 export function liveActivityHtml(i: LiveInput): string {
+  const nowText = i.bufferNow === null ? "No open position" : ratio(i.bufferNow);
   const rr = i.rule;
   const marketOf = (assetId: number) => marketRef(assetId, i.markets, i.risks);
   const m = marketOf(rr?.assetId ?? 0);
@@ -152,7 +154,7 @@ export function liveActivityHtml(i: LiveInput): string {
         : "";
     const [k, v] = priceLimit(rr.side, rr.maxSlippageBps);
     const max = rr.side === "long" ? "sell" : "buy back";
-    main = `<section class="summary"><div class="state">${esc(head)}</div><p class="phrase">If the buffer falls below <b>${ratio(rr.thresholdBps / 10_000)}</b>, ${max} up to <b>${esc(qty(rr.maxBaseLots, m))}${m.decimals === null ? ` ${esc(m.symbol)}` : ""}</b>. Once.</p>${pair("Account buffer now", ratio(i.bufferNow))}${pair("Minimum fill", esc(qty(rr.minBaseLots, m)))}${pair(esc(k), esc(v))}${pair("Expires", utc(Number(rr.expiresAt)))}${expiredNote}</section>`;
+    main = `<section class="summary"><div class="state">${esc(head)}</div><p class="phrase">If the buffer falls below <b>${ratio(rr.thresholdBps / 10_000)}</b>, ${max} up to <b>${esc(qty(rr.maxBaseLots, m))}${m.decimals === null ? ` ${esc(m.symbol)}` : ""}</b>. Once.</p>${pair("Account buffer now", nowText)}${pair("Minimum fill", esc(qty(rr.minBaseLots, m)))}${pair(esc(k), esc(v))}${pair("Expires", utc(Number(rr.expiresAt)))}${expiredNote}</section>`;
   } else
     main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">There is no Breaker rule for this account on chain.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Configure rule ${icon("arrow")}</button></div></section>`;
   const walletGate = i.owner === "none" ? `<button class="lightbtn" id="connect">Connect wallet</button>` : i.owner === "other" ? `<span class="reason">The connected wallet does not own this account.</span>` : "";
@@ -185,7 +187,7 @@ export function liveActivityHtml(i: LiveInput): string {
               .map((row) => eventRow(row, marketOf, eventMarket(row.event)))
               .join("");
   const showAfter = executed && exec.log.kind === "trip";
-  const bufferValue = showAfter && exec.log.kind === "trip" ? buffer(exec.log.after) : ratio(i.bufferNow);
+  const bufferValue = showAfter && exec.log.kind === "trip" ? buffer(exec.log.after) : nowText;
   const lines = statusLines([
     { label: "Rule", value: i.ruleReading ? "Reading…" : ruleLine(i.state) },
     { label: "Trading permission", value: permText, action: revokeBlock ? `<div class="btnrow">${revokeBlock}</div>` : "" },
