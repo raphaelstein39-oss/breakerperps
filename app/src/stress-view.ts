@@ -9,7 +9,7 @@ import { stopReached, type Leg, type Stop } from "./account";
 
 /** The sample opens at SOL −4.2% in "Both markets fall": 1.69×, below the proposed trigger, no stop reached. */
 export const DEMO_OPENING_SHOCK = 4.2;
-/** The sample's slider runs to SOL −9%, as in the handoff's chart. */
+/** The sample's slider in "Both markets fall" runs to SOL −9% (SPEC 8.1's rule gives 9%, as drawn). */
 export const DEMO_SLIDER_MAX = 9;
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -107,9 +107,14 @@ export function triggerChip(buffer: number, threshold: number, phase: "proposed"
   return buffer < threshold ? { text: `Below ${t}`, tone: "trigger" } : { text: `Above ${t}`, tone: "with" };
 }
 
-/** The slider's end for this scenario (SPEC 8.1); the sample keeps its fixed range. */
-export function scenarioSlider(account: StressAccount, scenario: Scenario, sample = false): number {
-  return sample ? DEMO_SLIDER_MAX : sliderMax(account, scenario);
+/**
+ * The slider's end for this scenario (SPEC 8.1). Owner decision, 3 December
+ * (REPORT-H5): the sample follows the same rule, so "Both markets fall" ends at
+ * 9% as drawn, "SOL only" at 18% and "NVDA only" at 10%. `sample` is kept so
+ * callers state which account they mean.
+ */
+export function scenarioSlider(account: StressAccount, scenario: Scenario, _sample = false): number {
+  return sliderMax(account, scenario);
 }
 
 export const clampShock = (shock: number, max: number) => Math.min(Math.max(shock, 0), max);

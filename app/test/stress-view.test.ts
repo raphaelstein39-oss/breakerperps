@@ -62,8 +62,11 @@ test("the slider maximum belongs to the selected scenario; switching clamps the 
   expect(scenarioSlider(acct, rise!)).toBe(50); // a rise only gains
   expect(clampShock(30, 11)).toBe(11);
   expect(clampShock(4.2, 11)).toBe(4.2);
-  // The sample keeps its fixed 9% range (the handoff's chart).
+  // Owner decision, 3 December (REPORT-H5): the sample follows SPEC 8.1 too, liquidation plus a
+  // quarter, at least 9%: both markets fall 9% (as drawn), SOL only 18%, NVDA only 10%.
   expect(scenarioSlider(DEMO_ACCOUNT, paired, true)).toBe(9);
+  expect(scenarioSlider(DEMO_ACCOUNT, DEMO_SCENARIOS.find((s) => s.id === "SOL")!, true)).toBe(18);
+  expect(scenarioSlider(DEMO_ACCOUNT, nvdaOnly, true)).toBe(10);
 });
 
 test("ticker badges are neutral initials, no logo", () => {
