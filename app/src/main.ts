@@ -13,7 +13,7 @@ import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
 import { evaluate, tripPoint, withRule, worstAccepted, type Scenario, type StressAccount } from "../../packages/core/src/stress";
 import { lotsFromUnits, unitsFromLots } from "../../packages/core/src/units";
 import { legsFromTraderState, traderIdentity, type Leg, type MarketInfo } from "./account";
-import { badge, clampShock, stressHero, DEMO_OPENING_SHOCK, DEMO_SLIDER_MAX, demoLegs, moveLabel, movesLine, scenarioSlider, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
+import { badge, clampShock, fitReadings, stressHero, DEMO_OPENING_SHOCK, DEMO_SLIDER_MAX, demoLegs, moveLabel, movesLine, scenarioSlider, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
 import { compareSeries, compareSteps, nvdaAtStop } from "./compare-view";
 import { fetchMarkets, fetchTraderState } from "./api";
 import {
@@ -391,6 +391,7 @@ function refreshStress(): void {
   const start = evaluate(acct, sc, 0).buffer;
   const { phase, threshold: t } = triggerPhase();
   $("b1")!.textContent = ratio(now.buffer);
+  fitReadings($("b1")!.closest(".readings"));
   const rows = stopRows(view.legs, sc, shock);
   $("verdict")!.textContent = stopSentence(rows);
   const chip = triggerChip(now.buffer, t, phase);

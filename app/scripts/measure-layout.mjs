@@ -89,6 +89,22 @@ async function heroRow(page) {
         if (rects[i].top >= rects[0].bottom - 1) out.push(`${name(items[i])} wraps below the first buffer value`);
         else if (rects[i].left < rects[i - 1].right - 1) out.push(`${name(items[i])} overlaps or precedes ${name(items[i - 1])}`);
       }
+      // The text itself, not only the boxes: a grid column may be narrower than its number.
+      const ink = items.map((e) => {
+        const range = document.createRange();
+        range.selectNodeContents(e.querySelector("b") ?? e);
+        return range.getBoundingClientRect();
+      });
+      for (let i = 1; i < ink.length; i++)
+        if (ink[i].width && ink[i - 1].width && ink[i].left < ink[i - 1].right - 1) out.push(`the text of ${name(items[i])} overlaps ${name(items[i - 1])}`);
+      for (const b of r.querySelectorAll("b")) if (b.scrollWidth > b.clientWidth + 1) out.push(`"${b.textContent}" is wider than its column`);
+      const left = r.closest(".heroleft");
+      if (left) {
+        const cs = getComputedStyle(left);
+        const inner = left.getBoundingClientRect().right - parseFloat(cs.paddingRight);
+        const last = ink.at(-1);
+        if (last && last.right > inner + 1) out.push(`the buffer values run past their column (${Math.round(last.right - inner)} px)`);
+      }
     }
     return out;
   });
@@ -255,7 +271,7 @@ for (const vp of VIEWPORTS) {
   // A real account's stress test (review H10): measure/stress-account.html,
   // values of the owner's demo account (REVIEW-app-keeper.md), and long values.
   if (existsSync(join(dist, "measure/stress-account.html"))) {
-    for (const state of ["owner", "long"]) {
+    for (const state of ["owner", "long", "wide"]) {
       const where = `${vp.name} account ${state}`;
       await page.goto("about:blank");
       await page.goto(`${base}/measure/stress-account.html#${state}`);

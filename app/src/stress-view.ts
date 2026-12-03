@@ -127,3 +127,11 @@ export function badge(symbol: string): string {
 export function stressHero(start: string, demo: boolean): string {
   return `<section class="hero" aria-label="Account buffer"><div class="heroleft"><div class="caption">Account buffer${demo ? " · simulated" : ""}</div><div class="readings"><div class="reading"><b>${start}</b><small>Starting${demo ? "" : " · Hawkeye"}</small></div><span class="to" aria-hidden="true">→</span><div class="reading"><b id="b1"></b><small>In this scenario</small></div></div><p class="verdict" id="verdict"></p><p class="chip" id="chip"></p><p class="effect" id="effect"></p><p class="effect" id="ruleout" role="status"></p></div><div class="plotblock"><div class="caption" style="margin-bottom:6px">Buffer vs. market move</div><div id="chart"></div></div></section>`;
 }
+
+/** Sets --chars on a .readings row: the characters of its numbers, so the CSS can size them to fit one row (review H10). */
+export function fitReadings(row: Element | null): void {
+  if (!(row instanceof HTMLElement)) return;
+  let n = 0;
+  for (const b of row.querySelectorAll(".reading b")) n += Math.max(4, (b.textContent ?? "").trim().length);
+  row.style.setProperty("--chars", String(n));
+}

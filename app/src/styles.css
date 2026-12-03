@@ -96,7 +96,8 @@ a{color:inherit}
 .heroleft{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:28px 10px 28px 32px;position:relative;z-index:1;container-type:inline-size}
 .caption{font-size:12px;letter-spacing:.09em;text-transform:uppercase;font-weight:600;color:var(--on-dark-2)}
 .readings{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,max-content);align-items:end;justify-content:start;gap:22px;margin:8px 0 6px}
-.reading b{display:block;font-size:clamp(40px,13cqi,88px);font-weight:450;letter-spacing:-.06em;line-height:1}
+/* Sized so both numbers, the arrow and the gaps fit the column: --chars is the characters of both numbers (fitReadings). */
+.reading b{display:block;font-size:clamp(30px,calc((100cqi - 80px) / (var(--chars,10) * .6)),88px);font-weight:450;letter-spacing:-.06em;line-height:1}
 .reading small{display:block;font-size:14px;color:var(--on-dark-2);margin-top:6px}
 .reading.with b{color:var(--with)}
 .readings .to{color:var(--on-dark-2);font-size:28px;padding-bottom:26px}
@@ -282,7 +283,7 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
   .lede{font-size:15px}
   .heroleft{padding:18px 18px 4px}
   .readings{gap:14px}
-  .reading b{font-size:clamp(30px,13cqi,46px)}
+  .reading b{font-size:clamp(24px,calc((100cqi - 56px) / (var(--chars,10) * .6)),46px)}
   .readings .to{font-size:22px;padding-bottom:22px}
   .verdict{font-size:17px}
   .plotblock{padding:0 12px 14px}
@@ -314,7 +315,7 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
   .foot{flex-direction:column;gap:6px}
 }
 @media (max-width:360px){
-  .reading b{font-size:clamp(28px,13cqi,38px)}
+  .reading b{font-size:clamp(22px,calc((100cqi - 56px) / (var(--chars,10) * .6)),38px)}
   .compare .reading b{font-size:34px}
   .steps button{padding:8px 4px}
 }
