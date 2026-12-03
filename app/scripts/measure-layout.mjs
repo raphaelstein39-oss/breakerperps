@@ -125,6 +125,20 @@ for (const vp of VIEWPORTS) {
     if (!r.url().startsWith(base)) external.push(r.url());
   });
   const phone = vp.width <= 650;
+  const stateChecks = async (where) => {
+    const over = await sideways(page);
+    if (over > 0) fail(where, `scrolls sideways by ${over}px`);
+    if (phone) {
+      const small = await page.evaluate(() =>
+        [...document.querySelectorAll("main button, main input, main select, main summary, header button")]
+          .filter((e) => e.offsetParent !== null && !e.closest("dialog"))
+          .map((e) => ({ e: (e.id || e.className || e.tagName) + " " + (e.textContent || "").trim().slice(0, 30), h: e.getBoundingClientRect().height }))
+          .filter((x) => x.h < 44),
+      );
+      for (const t of small) fail(where, `touch target ${t.h.toFixed(0)}px: ${t.e}`);
+    }
+    for (const c of await lowContrast(page)) fail(where, `text contrast ${c.ratio.toFixed(2)}:1 (needs ${c.need}): "${c.text}"`);
+  };
   for (const pg of PAGES) {
     const where = `${vp.name} ${pg.name}`;
     await open(page, pg.hash);
@@ -216,15 +230,30 @@ for (const vp of VIEWPORTS) {
     if (at.hash !== "#activity") fail(`${vp.name} flow`, `after "Arm demo rule" the page is ${at.hash || "stress"}, not activity`);
     for (const want of ["Armed", "Granted · 1 order", "Local example"]) if (!at.text.includes(want)) fail(`${vp.name} flow`, `armed activity lacks "${want}"`);
     if (at.text.includes("Executed once")) fail(`${vp.name} flow`, "shows an execution right after arming");
+    for (const id of ["#demofill", "#demothin", "#demorevoke"]) if (!(await page.$(id))) fail(`${vp.name} flow`, `armed activity has no ${id}`);
     await page.click("#demothin");
     const thin = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
     if (!thin.includes("Available 159 SOL · minimum 160 SOL. Rule stays armed.")) fail(`${vp.name} flow`, "thin liquidity is not declined with the amounts");
+    await stateChecks(`${vp.name} flow armed`);
+    await page.screenshot({ path: join(screens, `${vp.name}-flow-armed.png`), fullPage: true });
     await page.click("#demofill");
     const done = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
     for (const want of ["Executed once", "Used up", "SOL −2.8%", "2.18×", "2.54×", "recorded at execution"])
       if (!done.includes(want)) fail(`${vp.name} flow`, `activity after "Simulate fill" lacks "${want}"`);
-    if (await sideways(page)) fail(`${vp.name} flow`, "activity after the flow scrolls sideways");
+    await stateChecks(`${vp.name} flow executed`);
     await page.screenshot({ path: join(screens, `${vp.name}-flow-activity.png`), fullPage: true });
+
+    // Arm again, then revoke locally.
+    await page.click("[data-nav=rule] >> nth=-1");
+    await page.click("#arm");
+    await page.click("#confirmDemo");
+    await page.waitForTimeout(100);
+    await page.click("#demorevoke");
+    const rev = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
+    for (const want of ["Revoked", "Rule disarmed, permission revoked", "Demo rule disarmed"]) if (!rev.includes(want)) fail(`${vp.name} flow revoke`, `lacks "${want}"`);
+    if (await page.$("#demofill")) fail(`${vp.name} flow revoke`, "Simulate fill still offered after revoke");
+    await stateChecks(`${vp.name} flow revoked`);
+    await page.screenshot({ path: join(screens, `${vp.name}-flow-revoked.png`), fullPage: true });
   }
 
   // One long error text on the rule screen.
