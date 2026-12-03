@@ -91,15 +91,20 @@ export interface RuleScreenInput {
 }
 
 /**
- * REPORT-H4 item 1: while the market's risk values are read, an empty price
- * limit is not the trader's error: no field is marked, the reason line says
- * what is pending, and with an error set the button stays disabled.
+ * REPORT-H4 item 1: the price limit stays empty until the market's risk values
+ * are read. Until then (`cap` "reading"), or if they could not be read
+ * ("missing"), the empty field is not the trader's error: no field is marked,
+ * the reason line names the cap, and with an error set the button stays
+ * disabled. Once read ("read"), an empty field is an error as usual.
  */
-export function whileRisksRead<T extends { ok: Parsed | null; error: string; field?: Field }>(form: T, draft: Draft, risksLoading: boolean): T {
-  if (!risksLoading || draft.limit.trim() !== "" || form.field !== "limit") return form;
-  return { ...form, ok: null, error: READING_CAP, field: undefined };
+export type CapState = "reading" | "missing" | "read";
+export function whileRisksRead<T extends { ok: Parsed | null; error: string; field?: Field }>(form: T, draft: Draft, cap: CapState): T {
+  if (cap === "read" || draft.limit.trim() !== "" || form.field !== "limit") return form;
+  return { ...form, ok: null, error: cap === "reading" ? READING_CAP : CAP_UNREAD, field: undefined };
 }
 export const READING_CAP = "Reading the price cap from chain…";
+/** rule-form.ts's gate says the same when the cap is missing. */
+export const CAP_UNREAD = "The price cap could not be read from chain.";
 
 export const ruleHint = (kind: "demo" | "account") => (kind === "demo" ? "A local example: nothing is signed or sent." : "Your wallet is asked only when you confirm.");
 
@@ -108,7 +113,8 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
   const reducible = i.legs.filter((l) => l.reducible);
   if (kind === "account" && reducible.length === 0)
     return `${i.heading("Configure rule")}${i.snapshot}<section class="panel"><h2>No position to reduce</h2><p class="bodycopy">v1 reduces crypto positions (SOL, BTC and ETH) in the cross-margin account. This account has none; its other positions still count toward the buffer on the stress test.</p></section>${i.footer}`;
-  const { ok, error, field: bad } = whileRisksRead(i.form, draft, kind === "account" && i.risksLoading);
+  const cap: CapState = kind !== "account" ? "read" : i.risksLoading ? "reading" : i.risk ? "read" : "missing";
+  const { ok, error, field: bad } = whileRisksRead(i.form, draft, cap);
   const blocker = i.blocker;
   const l = i.legs.find((x) => x.symbol === draft.symbol);
   const symbolUnit = l ? esc(l.symbol) : "";
@@ -264,10 +270,11 @@ export function limitWhenRisksRead(draft: Draft, risks: Map<string, MarketRisk>,
  */
 export function refreshedDraft(old: Draft, typed: ReadonlySet<Field>, legs: Leg[]): Draft {
   let next = accountDraft(legs);
-  if (typed.has("symbol") || typed.has("max") || typed.has("min")) {
-    const l = legs.find((x) => x.symbol === old.symbol && x.reducible);
-    next = l ? draftForLeg(next, l, null) : { ...next, symbol: old.symbol };
-  }
+  // The position shown stays while it is open, even if another one became the largest (the form
+  // resets only for another account); a typed one stays even when it is gone.
+  const shown = legs.find((x) => x.symbol === old.symbol && x.reducible);
+  if (shown) next = draftForLeg(next, shown, null);
+  else if (typed.has("symbol") || typed.has("max") || typed.has("min")) next = { ...next, symbol: old.symbol };
   const out: Draft = { ...next };
   for (const f of typed) (out as unknown as Record<Field, string | number>)[f] = old[f];
   // An untyped price limit of the same position is the default already shown: it stays, so the
@@ -283,5 +290,5 @@ export function refreshedDraft(old: Draft, typed: ReadonlySet<Field>, legs: Leg[
  * Until they are read, that reason says they are being read.
  */
 export function blockerWhileRisksRead(blocker: string, risksLoading: boolean): string {
-  return risksLoading && blocker === "The price cap could not be read from chain." ? READING_CAP : blocker;
+  return risksLoading && blocker === CAP_UNREAD ? READING_CAP : blocker;
 }

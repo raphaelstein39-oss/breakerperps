@@ -109,3 +109,28 @@ test("item 1: while the risk values are read the gate's missing cap says it is b
   expect(blockerWhileRisksRead(gate, false)).toBe(gate);
   expect(blockerWhileRisksRead("Breaker is not deployed on mainnet yet. Arming is disabled.", true)).toBe("Breaker is not deployed on mainnet yet. Arming is disabled.");
 });
+
+// Advisor review of REPORT-H4: the two states the demo account did not reach.
+test("item 1: when the risk values could not be read, the empty price limit names the failed read, not the trader", () => {
+  const legs = [SOL, ETH];
+  const a = acct(legs);
+  const opening = openingScenario(a, accountScenarios(a.positions));
+  const draft = accountDraft(legs);
+  const input: RuleScreenInput = { kind: "account", heading: (n) => `<h1>${n}</h1>`, snapshot: "", footer: "", legs, draft, form: parseWithField(draft, ETH, null), blocker: "", busy: "", risk: null, risksLoading: false, account: a, scenario: opening, opening, opts: {}, accountName: "Fixture", deployment: "" };
+  const html = ruleScreenHtml(input);
+  expect(text(html)).not.toContain("Enter the price limit in percent.");
+  expect(html).not.toMatch(/<label class="bad">Price limit/);
+  expect(text(html)).toContain("The price cap could not be read from chain.");
+  expect(html).toMatch(/<button class="darkbtn" id="arm" disabled>/);
+});
+
+test("item 2: Refresh keeps the position shown while it is still open, even when another one became the largest", () => {
+  // ETH was the largest and shown by default; now SOL is larger.
+  const old = { ...accountDraft([SOL, ETH]), limit: "1.50" };
+  expect(old.symbol).toBe("ETH");
+  const solGrew = leg("SOL", 0, 500n, 2, 67.02);
+  const d = refreshedDraft(old, typed(), [solGrew, ETH]);
+  expect(d.symbol).toBe("ETH");
+  expect(d.limit).toBe("1.50");
+  expect(d.max).toBe(old.max);
+});

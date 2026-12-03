@@ -590,7 +590,7 @@ function readForm(): void {
     return value;
   };
   draft = { threshold: num("threshold"), symbol: get("symbol"), max: num("max"), min: num("min"), limit: num("limit"), days: Number(get("days")) };
-  const { ok, error, field: bad } = whileRisksRead(parseForm(), draft, view.kind === "account" && chain.risks === undefined);
+  const { ok, error, field: bad } = whileRisksRead(parseForm(), draft, view.kind !== "account" ? "read" : chain.risks === undefined ? "reading" : riskFor(draft.symbol) ? "read" : "missing");
   $("summary")!.innerHTML = summaryHtml(ok, draft.days, view.legs);
   $("choices")!.innerHTML = choicesHtml(view.legs, draft.threshold, view.account, openingRuleScenario(), ruleOpts());
   $("limits")!.innerHTML = limitsHtml(ok, accountName(), draft.days, view.kind);
