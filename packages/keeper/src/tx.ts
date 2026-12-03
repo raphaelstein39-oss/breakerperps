@@ -30,6 +30,14 @@ export function computeUnitLimitIx(units: number): IxSpec {
   return { programId: COMPUTE_BUDGET_PROGRAM, accounts: [], data };
 }
 
+/** ComputeBudgetInstruction::SetComputeUnitPrice: tag 3, u64 LE micro-lamports per compute unit. */
+export function computeUnitPriceIx(microLamports: number): IxSpec {
+  const data = new Uint8Array(9);
+  data[0] = 3;
+  new DataView(data.buffer).setBigUint64(1, BigInt(microLamports), true);
+  return { programId: COMPUTE_BUDGET_PROGRAM, accounts: [], data };
+}
+
 function toKit(spec: IxSpec): Instruction {
   return {
     programAddress: spec.programId as Address,
@@ -59,13 +67,13 @@ export function unsignedBase64(feePayer: string, units: number, ixs: IxSpec[], l
   return getBase64EncodedWireTransaction(compileTransaction(message));
 }
 
-/** Signed by the keeper, which pays the fee. */
-export async function signedBase64(signer: KeyPairSigner, units: number, ixs: IxSpec[], lifetime: Lifetime): Promise<string> {
+/** Signed by the keeper, which pays the fee; with a compute unit price after the limit. */
+export async function signedBase64(signer: KeyPairSigner, units: number, microLamports: number, ixs: IxSpec[], lifetime: Lifetime): Promise<string> {
   const message = pipe(
     createTransactionMessage({ version: 0 }),
     (m) => setTransactionMessageFeePayerSigner(signer, m),
     (m) => setTransactionMessageLifetimeUsingBlockhash(lifetimeOf(lifetime), m),
-    (m) => appendTransactionMessageInstructions([computeUnitLimitIx(units), ...ixs].map(toKit), m),
+    (m) => appendTransactionMessageInstructions([computeUnitLimitIx(units), computeUnitPriceIx(microLamports), ...ixs].map(toKit), m),
   );
   return getBase64EncodedWireTransaction(await signTransactionMessageWithSigners(message));
 }

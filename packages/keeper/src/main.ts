@@ -1,6 +1,8 @@
 // bun run src/main.ts [--once] [--send]
 //   HELIUS_RPC_URL       required, never printed
 //   KEEPER_KEYPAIR_PATH  required with --send, never opened without it
+//   KEEPER_PUBLIC_KEY    optional, dry run: the simulation's fee payer (an address)
+//   KEEPER_PRIORITY_FEE_MIN / _MAX  optional, micro-lamports per CU (10,000 / 2,000,000)
 //
 // Default is a dry run: find armed rules, simulate trip, log. No Telegram.
 

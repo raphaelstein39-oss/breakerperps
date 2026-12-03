@@ -13,15 +13,26 @@ KEEPER_KEYPAIR_PATH=/path/keeper.json bun run start -- --send
 - `HELIUS_RPC_URL` (from `../../.env`): required, never printed. Log lines
   are JSON; every line is redacted for the URL and any `api-key=`.
 - Dry run is the default. It never opens a keypair file. The simulation's fee
-  payer is the rule's own wallet (nothing is signed); if that wallet holds no
-  SOL the simulation reports `AccountNotFound`.
+  payer is the address in `KEEPER_PUBLIC_KEY` if set (an address only, never
+  a key), otherwise the rule's own wallet; nothing is signed. If the payer
+  holds no SOL, the `observed` line says so in a sentence.
 - Send mode needs both `--send` and `KEEPER_KEYPAIR_PATH`; with one missing it
   refuses to start. The keeper key holds only SOL for fees.
 - Compute unit limit: simulated use plus 20%, at least 300,000, at most
-  1,400,000. No priority fee is set.
+  1,400,000.
+- Priority fee: `getRecentPrioritizationFees` for the trip's writable
+  accounts, 75th percentile (nearest rank) of the values above zero, clamped
+  to `KEEPER_PRIORITY_FEE_MIN` and `KEEPER_PRIORITY_FEE_MAX` micro-lamports
+  per compute unit (defaults 10,000 and 2,000,000). The simulation carries no
+  price; the sent transaction does. On 3 December the BTC accounts' recent
+  fees gave the floor, 10,000.
 - After a send the keeper waits until the transaction is confirmed, failed,
-  or its blockhash expired, before it touches anything else. At most 3 sends
-  per rule per process (the count resets on restart).
+  or its blockhash expired, before it touches anything else.
+- No rule is stopped for good. A send refused before it went out, or one that
+  never landed, does not count: the next pass simulates again. After a
+  transaction that landed and failed, the rule waits 30 seconds, then 60,
+  doubling up to 10 minutes; it is still simulated meanwhile. A success or a
+  new nonce resets the wait. The wait lives in memory; a restart resets it.
 - Reported outcomes are confirmed ones only: `tripped`, `trip failed`. Each
   pass logs a `status` line per rule with `lastObserved` (the latest
   simulation) and `lastConfirmedExecution` as separate values.

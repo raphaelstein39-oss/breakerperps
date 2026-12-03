@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { generateKeyPairSync, type KeyObject } from "node:crypto";
 import { createLogger, redact } from "../src/log";
 import { parseMode } from "../src/mode";
 import { start } from "../src/start";
@@ -72,4 +73,27 @@ test("a keypair file that is not a JSON byte array is refused without echoing it
     write: () => undefined,
   }).catch((x: Error) => x);
   expect((missing as Error).message).toBe("KEEPER_KEYPAIR_PATH could not be read.");
+});
+
+test("KEEPER_PUBLIC_KEY sets the dry-run fee payer; it must be an address and is ignored in send mode", async () => {
+  const deps = { readFile: async () => "[]", write: () => undefined };
+  const payer = "US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx";
+  expect((await start([], { HELIUS_RPC_URL: URL, KEEPER_PUBLIC_KEY: payer }, deps)).simulationPayer).toBe(payer);
+  expect((await start([], { HELIUS_RPC_URL: URL }, deps)).simulationPayer).toBeNull();
+  await expect(start([], { HELIUS_RPC_URL: URL, KEEPER_PUBLIC_KEY: "not-an-address" }, deps)).rejects.toThrow("KEEPER_PUBLIC_KEY is not a Solana address.");
+  // Send mode: the keeper's own key pays; KEEPER_PUBLIC_KEY plays no part.
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const raw = (k: KeyObject) => Buffer.from(k.export({ format: "jwk" }).d ?? k.export({ format: "jwk" }).x!, "base64url");
+  const keypair = JSON.stringify([...raw(privateKey), ...raw(publicKey)]);
+  const sent = await start(["--send"], { HELIUS_RPC_URL: URL, KEEPER_KEYPAIR_PATH: "/k.json", KEEPER_PUBLIC_KEY: payer }, { readFile: async () => keypair, write: () => undefined });
+  expect(sent.signer).not.toBeNull();
+  expect(sent.simulationPayer).toBeNull();
+});
+
+test("priority fee bounds come from KEEPER_PRIORITY_FEE_MIN and KEEPER_PRIORITY_FEE_MAX (micro-lamports per compute unit)", async () => {
+  const deps = { readFile: async () => "[]", write: () => undefined };
+  expect((await start([], { HELIUS_RPC_URL: URL }, deps)).priorityFee).toEqual({ min: 10_000, max: 2_000_000 });
+  expect((await start([], { HELIUS_RPC_URL: URL, KEEPER_PRIORITY_FEE_MIN: "1", KEEPER_PRIORITY_FEE_MAX: "500000" }, deps)).priorityFee).toEqual({ min: 1, max: 500_000 });
+  for (const [min, max] of [["x", "5"], ["5", "4"], ["-1", "5"], ["1.5", "5"]])
+    await expect(start([], { HELIUS_RPC_URL: URL, KEEPER_PRIORITY_FEE_MIN: min, KEEPER_PRIORITY_FEE_MAX: max }, deps)).rejects.toThrow("KEEPER_PRIORITY_FEE_MIN");
 });

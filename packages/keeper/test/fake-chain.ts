@@ -14,6 +14,8 @@ export interface FakeChainOptions {
   statuses?: (signature: string, poll: number) => { err: unknown; confirmationStatus: string | null } | null;
   blockHeight?: (poll: number) => number;
   lastValidBlockHeight?: number;
+  /** getRecentPrioritizationFees values, one per slot. */
+  fees?: number[];
 }
 
 export function fakeChain(o: FakeChainOptions) {
@@ -52,6 +54,9 @@ export function fakeChain(o: FakeChainOptions) {
           break;
         case "getBlockHeight":
           result = o.blockHeight ? o.blockHeight(heightPolls++) : 50;
+          break;
+        case "getRecentPrioritizationFees":
+          result = (o.fees ?? []).map((f, i) => ({ slot: 1000 + i, prioritizationFee: f }));
           break;
         case "getGenesisHash":
           result = "LocaLGenesis1111111111111111111111111111111";
