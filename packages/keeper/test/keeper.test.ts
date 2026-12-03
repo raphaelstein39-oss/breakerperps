@@ -41,7 +41,7 @@ function inspect(txBase64: string) {
   };
 }
 
-async function setup(o: Omit<FakeChainOptions, "programAccounts">, send: boolean, maxAttempts = 3) {
+async function setup(o: FakeChainOptions, send: boolean, maxAttempts = 3) {
   const lines: string[] = [];
   const chain = fakeChain({ programAccounts: [{ pubkey: armed.rule, data: fromHex(armed.ruleAccountData) }], ...o });
   const signer = send ? await generateKeyPairSigner() : null;
@@ -170,4 +170,28 @@ test("a send rejected by the RPC's preflight is logged, counted, and not reporte
   const ev = s.events();
   expect(ev.find((e) => e.event === "send failed")).toMatchObject({ rule: armed.rule, attempts: 1 });
   expect(ev.some((e) => e.event === "tripped" || e.event === "trip failed")).toBe(false);
+});
+
+test("a rule disarmed and armed again at the same address (new nonce) gets a fresh attempt count", async () => {
+  const accounts = [{ pubkey: armed.rule, data: fromHex(armed.ruleAccountData) }];
+  const s = await setup(
+    {
+      programAccounts: accounts,
+      simulate: () => ({ err: null, logs: [], unitsConsumed: 200_000 }),
+      send: () => `Sig${Math.random()}`,
+      statuses: () => ({ err: { InstructionError: [1, { Custom: 7040 }] }, confirmationStatus: "confirmed" }),
+    },
+    true,
+    1,
+  );
+  await s.keeper.tick();
+  await s.keeper.tick();
+  expect(s.sent().length).toBe(1);
+  // Same rule PDA ["rule", trader_account], new nonce (u64 LE at byte 104).
+  const rearmed = fromHex(armed.ruleAccountData);
+  new DataView(rearmed.buffer, rearmed.byteOffset).setBigUint64(104, rule.nonce + 1n, true);
+  accounts[0] = { pubkey: armed.rule, data: rearmed };
+  await s.keeper.tick();
+  expect(s.sent().length).toBe(2);
+  expect(s.keeper.status().get(armed.rule)!.attempts).toBe(1);
 });

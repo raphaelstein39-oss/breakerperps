@@ -57,3 +57,19 @@ test("send mode refuses to start without HELIUS_RPC_URL or keypair, and opens th
   await expect(start(["--send"], { HELIUS_RPC_URL: URL, KEEPER_KEYPAIR_PATH: "/k.json" }, deps)).rejects.toThrow();
   expect(read).toEqual(["/k.json"]);
 });
+
+test("a keypair file that is not a JSON byte array is refused without echoing its content", async () => {
+  const token = "5Kd3NBUAdUnhyzenEwVLy9pBKxSwXvE9FMPyR4UKZvpe";
+  for (const content of [token, `[${token}]`, `{"secretKey":"${token}"}`, "[1,2,3]"]) {
+    const e = await start(["--send"], { HELIUS_RPC_URL: URL, KEEPER_KEYPAIR_PATH: "/k.json" }, { readFile: async () => content, write: () => undefined }).catch((x: Error) => x);
+    expect(e).toBeInstanceOf(Error);
+    expect((e as Error).message).toBe("KEEPER_KEYPAIR_PATH must hold a 64-byte keypair as a JSON array of numbers.");
+  }
+  const missing = await start(["--send"], { HELIUS_RPC_URL: URL, KEEPER_KEYPAIR_PATH: "/k.json" }, {
+    readFile: async () => {
+      throw new Error("ENOENT: no such file or directory, open '/k.json'");
+    },
+    write: () => undefined,
+  }).catch((x: Error) => x);
+  expect((missing as Error).message).toBe("KEEPER_KEYPAIR_PATH could not be read.");
+});

@@ -35,6 +35,8 @@ export interface ConfirmedExecution {
 }
 
 export interface RuleStatus {
+  /** The armed rule's nonce: a rule disarmed and armed again keeps its address but gets a new nonce. */
+  nonce: bigint;
   lastObserved: Observed | null;
   lastConfirmedExecution: ConfirmedExecution | null;
   attempts: number;
@@ -74,9 +76,12 @@ export class Keeper {
     return this.rules;
   }
 
-  private entry(address: string): RuleStatus {
+  private entry(address: string, nonce: bigint): RuleStatus {
     let s = this.rules.get(address);
-    if (!s) this.rules.set(address, (s = { lastObserved: null, lastConfirmedExecution: null, attempts: 0 }));
+    if (!s || s.nonce !== nonce) {
+      this.rules.set(address, (s = { nonce, lastObserved: null, lastConfirmedExecution: null, attempts: 0 }));
+      this.capLogged.delete(address);
+    }
     return s;
   }
 
@@ -89,13 +94,13 @@ export class Keeper {
       } catch (e) {
         this.o.log.info("rule error", { rule: address, error: (e as Error).message });
       }
-      const s = this.entry(address);
+      const s = this.entry(address, rule.nonce);
       this.o.log.info("status", { rule: address, lastObserved: s.lastObserved, lastConfirmedExecution: s.lastConfirmedExecution, attempts: s.attempts });
     }
   }
 
   private async handle(address: string, rule: RuleAccount): Promise<void> {
-    const s = this.entry(address);
+    const s = this.entry(address, rule.nonce);
     if (s.attempts >= this.maxAttempts) {
       if (!this.capLogged.has(address)) this.o.log.info("attempt cap reached", { rule: address, attempts: s.attempts });
       this.capLogged.add(address);

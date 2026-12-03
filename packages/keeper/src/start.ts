@@ -31,9 +31,22 @@ export async function start(argv: readonly string[], env: Env, deps: StartDeps):
   const rpc = new Rpc(url, deps.transport);
   let signer: KeyPairSigner | null = null;
   if (mode.send) {
-    const bytes = JSON.parse(await deps.readFile(mode.keypairPath)) as number[];
-    if (!Array.isArray(bytes) || bytes.length !== 64) throw new Error("KEEPER_KEYPAIR_PATH must hold a 64-byte keypair as a JSON array.");
-    signer = await createKeyPairSignerFromBytes(new Uint8Array(bytes));
+    // Fixed messages only: a parse error could quote the file's content.
+    let text: string;
+    try {
+      text = await deps.readFile(mode.keypairPath);
+    } catch {
+      throw new Error("KEEPER_KEYPAIR_PATH could not be read.");
+    }
+    let bytes: unknown;
+    try {
+      bytes = JSON.parse(text);
+    } catch {
+      bytes = null;
+    }
+    if (!Array.isArray(bytes) || bytes.length !== 64 || !bytes.every((b) => Number.isInteger(b) && b >= 0 && b <= 255))
+      throw new Error("KEEPER_KEYPAIR_PATH must hold a 64-byte keypair as a JSON array of numbers.");
+    signer = await createKeyPairSignerFromBytes(new Uint8Array(bytes as number[]));
     log.info("start", { mode: "send", keeper: signer.address });
   } else {
     log.info("start", { mode: "dry run", note: "no keypair; simulate and log only" });
