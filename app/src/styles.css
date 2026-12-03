@@ -38,6 +38,13 @@
   --btn-line:#B9C1B3;
   --diff-bg:#E3EEDF;
   --diff-text:#1F5A37;
+  /* Controls answer (SPEC 8, REPORT-H6 H34): hover, pressed and focus on every control. */
+  --primary-press:#0D1710;
+  --hover-bg:#E8ECE2;
+  --press-bg:#D9E0D1;
+  --link-hover:#2F6B45;
+  --tab-hover:#D3DCC8;
+  --tab-press:#C3CFB6;
   --sans:BI,Inter,system-ui,sans-serif;
   --mono:BM,"JetBrains Mono",ui-monospace,monospace;
   --navh:64px;
@@ -52,7 +59,7 @@ small{font-size:14px}
 button,select{cursor:pointer}
 button{background:none;border:0;padding:0}
 button:disabled{opacity:.5;cursor:default}
-:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 .hero :focus-visible,.summary :focus-visible{outline-color:var(--with)}
 h1,h2,h3,p{margin:0}
 h1,h2,h3{font-weight:600;letter-spacing:-.02em}
@@ -74,8 +81,8 @@ a{color:inherit}
 .brand{display:flex;align-items:center;gap:9px;font-size:25px;font-weight:700;letter-spacing:-.06em;min-height:44px}
 .logo{display:inline-grid;place-items:center;width:32px;height:32px;color:var(--logo)}
 .logo svg{width:28px;height:28px}
-.tabs{display:flex;align-self:stretch;gap:26px}
-.tab{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:550;color:var(--on-dark-2);border-bottom:2px solid transparent;min-height:44px}
+.tabs{display:flex;align-self:stretch;gap:6px}
+.tab{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:550;color:var(--on-dark-2);border-bottom:2px solid transparent;min-height:44px;padding:0 10px}
 .tab svg{display:none;width:20px;height:20px}
 .tab[aria-current=page]{color:var(--on-dark);border-color:var(--with)}
 .env{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font-size:14px;color:var(--on-dark-2)}
@@ -386,6 +393,33 @@ a{color:inherit}
 .snapshot.warn .note{color:var(--critical)}
 .loading{color:var(--text-2)}
 
+/* Controls answer (SPEC 8 draft 17, REPORT-H6 H34): every button, link,
+   checkbox, select and slider shows hover, pressed and a 2 px keyboard focus
+   ring (light on dark areas); a change of state takes at most 200 ms, and
+   nothing moves or fades with reduced motion. Checkbox and slider are native
+   controls: Chromium draws their hover and pressed states. */
+.darkbtn,.lightbtn,.ghost,.step,.stepnum,.tab,.brand,.accountlink,a,select,summary{transition:background-color .12s ease,color .12s ease,border-color .12s ease,text-decoration-color .12s ease}
+.darkbtn:active:not(:disabled){background:var(--primary-press)}
+.lightbtn:hover:not(:disabled),.step:not([aria-current]):hover{background:var(--hover-bg)}
+.lightbtn:active:not(:disabled),.step:not([aria-current]):active{background:var(--press-bg)}
+.step[aria-current=step]:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
+.step[aria-current=step]:active{background:var(--primary-press);border-color:var(--primary-press)}
+.ghost:hover{color:var(--text)}
+.ghost:active{color:var(--link-hover)}
+.tab:hover{background:var(--dark-line);color:var(--on-dark)}
+.tab:active{background:var(--primary-press)}
+.brand:hover{color:var(--with)}
+.brand:active{color:var(--on-dark-2)}
+.accountlink:hover,a:hover{color:var(--link-hover);text-decoration-thickness:2px}
+.accountlink:active,a:active{color:var(--diff-text);background:var(--hover-bg)}
+select:hover{border-color:var(--text)}
+select:active{background:var(--hover-bg)}
+summary:hover{text-decoration:underline;text-underline-offset:3px;color:var(--text)}
+summary:active{background:var(--hover-bg)}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+}
+
 /* footer, details, dialog */
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px}
 .foot{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin:18px 0 32px;color:var(--text-2);font-size:14px}
@@ -425,6 +459,9 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
   .tab svg{display:block}
   .tab{color:var(--text-2)}
   .tab[aria-current=page]{background:var(--calm-bg);color:var(--text);border-color:transparent}
+  .tab:hover{background:var(--tab-hover);color:var(--text)}
+  .tab:active{background:var(--tab-press)}
+  .tabs :focus-visible{outline-color:var(--primary)}
   .heading{margin:16px 0 12px;gap:10px}
   .accountbar{width:100%;justify-content:stretch}
   .accountbar .note{text-align:left}

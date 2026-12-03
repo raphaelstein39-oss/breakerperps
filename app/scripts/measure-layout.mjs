@@ -598,6 +598,8 @@ async function liveActivity(page, vp, stateChecks) {
       if (links !== c.links) fail(where, `${links} links to the recorded transaction, expected ${c.links}`);
       await stateChecks(where);
       for (const f of await plainChecks(page)) fail(where, f);
+      // H34: the live page carries the transaction links, which the sample's pages do not have.
+      if ((vp.name === "1260" || vp.name === "390") && state === "executed") for (const f of await controlStates(page, where)) fail(`${where} controls`, f);
       if (vp.name !== "320") await page.screenshot({ path: join(screens, `${vp.name}-live-${state}.png`), fullPage: true });
     }
   }
@@ -736,7 +738,9 @@ for (const vp of VIEWPORTS) {
     const where = `${vp.name} compare ${step}`;
     await open(page, "#compare");
     await page.click(`[data-step=${step}]`);
-    await page.waitForTimeout(100);
+    // Leave the button, so its hover state (H34) has faded before the fill is read.
+    await page.mouse.move(1, 1);
+    await page.waitForTimeout(300);
     for (const f of await compareLayout(page, vp.width, step)) fail(where, f);
     await stateChecks(where);
     for (const f of await plainChecks(page)) fail(where, f);
