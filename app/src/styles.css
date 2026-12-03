@@ -124,14 +124,15 @@ a{color:inherit}
 .l-future{stroke:var(--on-dark-2);stroke-width:1.5;stroke-dasharray:3 4;fill:none}
 .l-with{stroke:var(--with);stroke-width:2.5;fill:none}
 .l-without{stroke:var(--without);stroke-width:2.5;stroke-dasharray:7 5;fill:none}
-.chartpanel .l-without{stroke:var(--on-dark-2);stroke-dasharray:none;stroke-width:2}
+.stresspanel .l-without{stroke:var(--on-dark-2);stroke-dasharray:none;stroke-width:2}
 .l-trigger{stroke:var(--trigger);stroke-width:1.2;stroke-dasharray:5 5}
 .l-liq{stroke:var(--liq);stroke-width:1.2;stroke-dasharray:2 4}
 .l-mark{stroke:var(--on-dark-2);stroke-width:1;stroke-dasharray:2 3}
 .t-trigger{fill:var(--trigger);font-size:14px}
 .t-liq{fill:var(--liq-text);font-size:14px}
 .t-with{fill:var(--with);font-size:14px}
-.t-without{fill:var(--on-dark-2);font-size:14px}
+.t-without{fill:var(--without-text);font-size:14px}
+.stresspanel .t-without{fill:var(--on-dark-2)}
 .t-on{fill:var(--on-dark);font-size:14px;font-weight:600}
 .t-stop{fill:var(--on-dark-2);font-size:14px}
 .t-zone{fill:var(--liq-text);font-size:14px}
@@ -158,8 +159,9 @@ a{color:inherit}
 .stressmain,.stressside{min-width:0;display:flex;flex-direction:column;gap:16px}
 .stresshead{margin:4px 0 0;align-items:flex-start}
 .finding{font-size:clamp(28px,2.6vw,44px);line-height:1.12;letter-spacing:-.03em;max-width:26ch}
-.chartpanel{background:var(--dark-0);color:var(--on-dark);border-radius:12px;padding:22px 28px 24px}
-.chartpanel :focus-visible{outline-color:var(--with)}
+/* The stress chart panel; .chartpanel is the comparison's chart on phones. */
+.stresspanel{background:var(--dark-0);color:var(--on-dark);border-radius:12px;padding:22px 28px 24px}
+.stresspanel :focus-visible{outline-color:var(--with)}
 .charthead{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;flex-wrap:wrap}
 .charthead h2{font-size:18px;letter-spacing:-.01em}
 .effecttoggle{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:16px;cursor:pointer}
@@ -364,7 +366,7 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
 @media (max-width:650px){
   body{padding-bottom:calc(var(--navh) + 16px + env(safe-area-inset-bottom))}
   .shell{width:calc(100% - 48px)}
-  .chartpanel{padding:16px 14px 18px}
+  .stresspanel{padding:16px 14px 18px}
   .card{padding:16px}
   .stopscard .row{grid-template-columns:1fr auto;gap:4px 12px}
   .stopscard .row>div:not(:first-child){text-align:left}
