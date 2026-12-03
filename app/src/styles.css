@@ -165,6 +165,16 @@ a{color:inherit}
 .stopcard .status{margin-top:6px}
 
 /* comparison */
+.accountlink{display:inline-flex;align-items:center;min-height:44px;color:var(--text);text-decoration:underline;text-underline-offset:3px}
+.trail{display:flex;align-items:center;flex-wrap:wrap}
+.cmp-ctx h2{font-size:24px;letter-spacing:-.03em;margin:2px 0 12px}
+.cmp-ctx .context{margin:0}
+.cmp-stops{margin:14px 0 0}
+.cmp-text{margin:14px 0 0}
+.chartbox{display:none}
+.chartpanel{padding:12px 12px 10px;margin-top:8px}
+.foot-details{margin-top:10px}
+.controlleft .moves{margin-top:6px;font-size:13px;color:var(--text-2)}
 .steps{display:inline-flex;gap:4px;background:var(--nav);border:1px solid var(--line);border-radius:12px;padding:4px;margin:0 0 14px}
 .steps button{min-height:44px;padding:8px 18px;border-radius:9px;font-weight:550;color:var(--text-2)}
 .steps button[aria-pressed=true]{background:var(--surface);color:var(--text);outline:1px solid var(--line)}
@@ -277,10 +287,19 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
   .row .mark{display:none}
   .row .cell-move,.row .cell-stop{grid-column:1/-1;font-size:14px;color:var(--text-2)}
   .row>div:last-child{grid-column:1/-1;text-align:left}
-  .actions .darkbtn,.actions .lightbtn,.signrow .darkbtn{width:100%}
+  .actions .darkbtn,.actions .lightbtn,.signrow .darkbtn,.actions .btnrow{width:100%}
   .stopcards{grid-template-columns:1fr;gap:6px}
   .stopcard{padding:8px 12px}
-  .steps{display:flex}
+  .steps{display:flex;margin-bottom:10px}
+  .compare .plotblock{display:none}
+  .chartbox{display:block;margin-top:12px}
+  .compare .heroleft{padding:14px 16px 12px}
+  .compare .effect{display:none}
+  .cmp-ctx h2{font-size:19px;margin:0 0 8px}
+  .cmp-stops{margin-top:10px}
+  .stopcard .status{margin-top:0;margin-left:auto}
+  .stopcard{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .accountlink{font-size:14px}
   .steps button{flex:1;padding:8px}
   .compare .readings{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .compare .reading b{font-size:40px}

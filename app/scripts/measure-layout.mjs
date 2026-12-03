@@ -1,0 +1,195 @@
+// Layout checks in a real headless Chromium (SPEC.md section 8, design
+// handoff "Mobile Zielzustand" and "Abnahme"). Serves a built app/dist,
+// opens every view at 1260x900, 390x844 and 320x640 and fails (exit 1) when:
+//   - the page scrolls sideways (also with one long error text),
+//   - on a phone: the bottom navigation is not fixed at the bottom with text
+//     and icon, a button/input/select/summary is lower than 44 px, input text
+//     is below 16 px, chart text renders below 11 px,
+//   - at 390x844 the comparison's outcome step does not show both stop rows
+//     without scrolling,
+//   - a keyboard pass does not reach the comparison and the slider with a
+//     visible focus ring.
+// Screenshots go to the folder given as the second argument.
+//
+// Usage: node app/scripts/measure-layout.mjs <dist dir> <screens dir>
+// playwright-core comes from PLAYWRIGHT_CORE (path to its index.mjs), by
+// default ~/breaker-tools/node_modules/playwright-core (1.49.1, Chromium 1148).
+
+import { createServer } from "node:http";
+import { readFile, mkdir } from "node:fs/promises";
+import { extname, join } from "node:path";
+import { homedir } from "node:os";
+
+const [dist, screens] = process.argv.slice(2);
+if (!dist || !screens) {
+  console.error("usage: node measure-layout.mjs <dist dir> <screens dir>");
+  process.exit(2);
+}
+const pw = await import(process.env.PLAYWRIGHT_CORE ?? join(homedir(), "breaker-tools/node_modules/playwright-core/index.mjs"));
+await mkdir(screens, { recursive: true });
+
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".txt": "text/plain" };
+const server = createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  for (const p of [path === "/" ? "/index.html" : path, "/index.html"]) {
+    try {
+      const body = await readFile(join(dist, p));
+      res.writeHead(200, { "content-type": types[extname(p)] ?? "application/octet-stream" });
+      return res.end(body);
+    } catch {}
+  }
+  res.writeHead(404).end();
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+const browser = await pw.chromium.launch();
+const failures = [];
+const fail = (where, what) => failures.push(`${where}: ${what}`);
+const external = [];
+
+const VIEWPORTS = [
+  { name: "1260", width: 1260, height: 900 },
+  { name: "390", width: 390, height: 844 },
+  { name: "320", width: 320, height: 640 },
+];
+const PAGES = [
+  { name: "stress", hash: "" },
+  { name: "compare", hash: "#compare" },
+  { name: "rule", hash: "#rule" },
+  { name: "activity", hash: "#activity" },
+];
+
+async function open(page, hash) {
+  // A hash-only change does not reload the app; start from a blank page each time.
+  await page.goto("about:blank");
+  await page.goto(`${base}/${hash}`);
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => document.fonts.ready);
+}
+
+async function sideways(page) {
+  return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+}
+
+for (const vp of VIEWPORTS) {
+  const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on("request", (r) => {
+    if (!r.url().startsWith(base)) external.push(r.url());
+  });
+  const phone = vp.width <= 650;
+  for (const pg of PAGES) {
+    const where = `${vp.name} ${pg.name}`;
+    await open(page, pg.hash);
+    const over = await sideways(page);
+    if (over > 0) fail(where, `scrolls sideways by ${over}px`);
+    if (phone) {
+      const nav = await page.evaluate(() => {
+        const n = document.querySelector(".tabs");
+        if (!n) return null;
+        const r = n.getBoundingClientRect();
+        const tabs = [...n.querySelectorAll(".tab")].map((t) => ({ text: t.textContent.trim(), icon: !!t.querySelector("svg") && getComputedStyle(t.querySelector("svg")).display !== "none" }));
+        return { pos: getComputedStyle(n).position, bottom: r.bottom, tabs };
+      });
+      if (!nav) fail(where, "no .tabs navigation");
+      else {
+        if (nav.pos !== "fixed" || Math.abs(nav.bottom - vp.height) > 1) fail(where, `navigation not fixed at the bottom (${nav.pos}, bottom ${nav.bottom})`);
+        if (nav.tabs.length !== 3 || nav.tabs.some((t) => !t.text || !t.icon)) fail(where, `navigation tabs need text and icon: ${JSON.stringify(nav.tabs)}`);
+      }
+      const small = await page.evaluate(() =>
+        [...document.querySelectorAll("main button, main input, main select, main summary, header button")]
+          .filter((e) => e.offsetParent !== null && !e.closest("dialog"))
+          .map((e) => ({ e: (e.id || e.className || e.tagName) + " " + (e.textContent || "").trim().slice(0, 30), h: e.getBoundingClientRect().height }))
+          .filter((x) => x.h < 44),
+      );
+      for (const s of small) fail(where, `touch target ${s.h.toFixed(0)}px: ${s.e}`);
+      const tiny = await page.evaluate(() =>
+        [...document.querySelectorAll("main input, main select")].filter((e) => e.offsetParent !== null && e.type !== "range" && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => e.id || e.name),
+      );
+      for (const t of tiny) fail(where, `input text below 16px: ${t}`);
+      // Open a collapsed chart before measuring its text.
+      await page.evaluate(() => document.querySelectorAll("details.chartbox").forEach((d) => (d.open = true)));
+      await page.waitForTimeout(150); // the chart is drawn on the toggle event
+      const chartText = await page.evaluate(() =>
+        [...document.querySelectorAll("main svg text")]
+          .filter((t) => t.getBoundingClientRect().width > 0)
+          .map((t) => ({ s: t.textContent, px: parseFloat(getComputedStyle(t).fontSize) * t.getScreenCTM().a }))
+          .filter((x) => x.px < 10.95),
+      );
+      for (const t of chartText) fail(where, `chart text ${t.px.toFixed(1)}px: ${t.s}`);
+      if ((pg.name === "stress" || pg.name === "compare") && !(await page.evaluate(() => [...document.querySelectorAll("main svg text")].some((t) => t.getBoundingClientRect().width > 0))))
+        fail(where, "no chart drawn");
+    }
+    await page.screenshot({ path: join(screens, `${vp.name}-${pg.name}.png`), fullPage: true });
+  }
+
+  // The comparison's outcome step: both stop rows visible without scrolling at 390x844.
+  if (vp.name === "390") {
+    await open(page, "#compare");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const rows = await page.evaluate(() => {
+      const navTop = document.querySelector(".tabs")?.getBoundingClientRect().top ?? innerHeight;
+      return [...document.querySelectorAll(".stopcard")].map((c) => {
+        const r = c.getBoundingClientRect();
+        return { text: c.textContent.trim().slice(0, 40), top: r.top, bottom: r.bottom, navTop };
+      });
+    });
+    if (rows.length !== 2) fail("390 compare", `expected 2 stop rows, found ${rows.length}`);
+    for (const r of rows) if (r.top < 0 || r.bottom > r.navTop) fail("390 compare", `stop row not fully visible above the navigation: ${r.text} (${r.top.toFixed(0)}–${r.bottom.toFixed(0)}, nav at ${r.navTop.toFixed(0)})`);
+    await page.evaluate(() => document.querySelectorAll("details.chartbox").forEach((d) => (d.open = true)));
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: join(screens, "390-compare-chart-open.png"), fullPage: true });
+  }
+
+  // One long error text on the rule screen.
+  await open(page, "#rule");
+  await page.evaluate(() => {
+    const el = document.querySelector("#error") ?? document.querySelector("main").appendChild(Object.assign(document.createElement("div"), { id: "error", className: "error" }));
+    el.textContent =
+      "The transaction failed on chain: " + JSON.stringify({ InstructionError: [2, { Custom: 7031 }] }) + " 3eqmajdh5dD6PdszJYypEgYzSYxVCdmVimRQmevsKp6wxpfXuG7AgMGF7DfvHkLM3wrveyFmmboP2byCEwGfnqLr. The rule stays armed and nothing changed in the account.";
+  });
+  const overErr = await sideways(page);
+  if (overErr > 0) fail(`${vp.name} rule`, `long error text scrolls sideways by ${overErr}px`);
+  await page.screenshot({ path: join(screens, `${vp.name}-rule-long-error.png`), fullPage: true });
+
+  // Keyboard pass on desktop: reach the comparison button and the slider with a visible focus ring.
+  if (vp.name === "1260") {
+    await open(page, "");
+    const seen = [];
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press("Tab");
+      const f = await page.evaluate(() => {
+        const e = document.activeElement;
+        if (!e || e === document.body) return null;
+        const cs = getComputedStyle(e);
+        return { id: e.id, text: (e.textContent || "").trim().slice(0, 40), tag: e.tagName, ring: cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) >= 2 };
+      });
+      if (!f) continue;
+      seen.push(f);
+      if (!f.ring) fail("1260 keyboard", `no visible focus ring on ${f.tag} ${f.id || f.text}`);
+    }
+    if (!seen.some((f) => f.id === "shock")) fail("1260 keyboard", "the slider was not reached with Tab");
+    const target = seen.findIndex((f) => /Compare with and without Breaker/.test(f.text));
+    if (target < 0) fail("1260 keyboard", "the comparison button was not reached with Tab");
+    else {
+      await open(page, "");
+      for (let i = 0; i <= target; i++) await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(200);
+      if (!(await page.evaluate(() => location.hash === "#compare"))) fail("1260 keyboard", "Enter on the comparison button did not open it");
+    }
+    console.log("keyboard order:", seen.map((f) => f.id || f.text).filter(Boolean).slice(0, 20).join(" | "));
+  }
+  await ctx.close();
+}
+
+await browser.close();
+server.close();
+if (external.length) fail("network", `requests outside the app: ${[...new Set(external)].join(", ")}`);
+if (failures.length) {
+  console.log(`FAIL ${failures.length}`);
+  for (const f of failures) console.log("  " + f);
+  process.exit(1);
+}
+console.log("PASS all layout checks");

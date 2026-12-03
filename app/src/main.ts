@@ -6,12 +6,14 @@ import markSvg from "./assets/breaker-mark.svg?raw";
 import { isAddress } from "@solana/kit";
 import { permissionState, type PermissionState } from "../../packages/core/src/permission-state";
 import { defaultPriceLimitBps, highestAcceptedBps, slippageWithinCap } from "../../packages/core/src/cap";
-import { DEMO_ACCOUNT, DEMO_RULE, DEMO_SCENARIOS, DEMO_STOPS } from "../../packages/core/src/demo";
-import { accountScenarios, openingScenario, sliderMax as sliderMaxFor } from "../../packages/core/src/scenarios";
+import { DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
+import { accountScenarios, axisTop, openingScenario, scenarioEffect, sliderMax as sliderMaxFor } from "../../packages/core/src/scenarios";
 import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
-import { crossing, evaluate, tripPoint, withRule, worstAccepted, type Scenario, type StressAccount } from "../../packages/core/src/stress";
+import { evaluate, tripPoint, withRule, worstAccepted, type Scenario, type StressAccount } from "../../packages/core/src/stress";
 import { lotsFromUnits, quoteLotsToUsd, unitsFromLots } from "../../packages/core/src/units";
-import { legsFromTraderState, stopReached, traderIdentity, type Leg, type MarketInfo, type Stop } from "./account";
+import { legsFromTraderState, traderIdentity, type Leg, type MarketInfo } from "./account";
+import { badge, clampShock, DEMO_OPENING_SHOCK, DEMO_SLIDER_MAX, demoLegs, moveLabel, movesLine, scenarioSlider, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
+import { compareSeries, compareSteps, nvdaAtStop } from "./compare-view";
 import { fetchMarkets, fetchTraderState } from "./api";
 import {
   activity,
@@ -39,7 +41,7 @@ import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected 
 // ---------------------------------------------------------------------------
 // State
 
-type Page = "stress" | "rule" | "activity";
+type Page = "stress" | "compare" | "rule" | "activity";
 
 interface View {
   kind: "demo" | "account";
@@ -75,7 +77,7 @@ const MAINNET_SOL_RISK: MarketRisk = { assetId: 0, maxLeverage: 25n, maintenance
 let page: Page = "stress";
 let view: View = demoView();
 let scenarioId = view.scenarios[0]!.id;
-let shock = 0;
+let shock = DEMO_OPENING_SHOCK;
 let ruleLine = false;
 let draft: Draft = demoDraft();
 let chain: Chain = {};
@@ -120,20 +122,7 @@ const icon = (k: string) =>
 const pair = (k: string, v: string) => `<div class="pair"><span>${k}</span><b>${v}</b></div>`;
 
 function demoView(): View {
-  const legs: Leg[] = DEMO_ACCOUNT.positions.map((p) => ({
-    symbol: p.symbol,
-    assetId: p.symbol === "SOL" ? 0 : 39,
-    side: "long",
-    lots: BigInt(p.units),
-    units: p.units,
-    baseLotsDecimals: 0,
-    mark: p.mark,
-    maintenanceRate: p.maintenanceRate,
-    notional: p.units * p.mark,
-    stops: [{ triggerPrice: p.mark * (1 - DEMO_STOPS[p.symbol as keyof typeof DEMO_STOPS] / 100), status: "active", kind: "stop" }],
-    reducible: p.symbol === "SOL",
-  }));
-  return { kind: "demo", account: DEMO_ACCOUNT, legs, scenarios: DEMO_SCENARIOS, sliderMax: 9 };
+  return { kind: "demo", account: DEMO_ACCOUNT, legs: demoLegs(), scenarios: DEMO_SCENARIOS, sliderMax: DEMO_SLIDER_MAX };
 }
 
 function demoDraft(): Draft {
@@ -289,14 +278,14 @@ function accountLabel(): string {
   return view.kind === "demo" ? "Sample cross-margin account (simulated)" : `Account ${short(view.authority!)}`;
 }
 
-function heading(name: string, action = ""): string {
-  return `<div class="heading"><div><div class="trail">Phoenix <span>/</span> <button class="accountlink" id="accountlink">${accountLabel()}</button></div><h1>${name}</h1></div>${action}</div>`;
+function heading(name: string, action = "", lede = ""): string {
+  return `<div class="heading"><div><div class="trail">Phoenix <span>/</span> <button class="accountlink" id="accountlink">${accountLabel()}</button></div><h1>${name}</h1>${lede ? `<p class="lede">${esc(lede)}</p>` : ""}</div>${action}</div>`;
 }
 
 function footer(): string {
   const text =
     view.kind === "demo"
-      ? "Fixed sample, the reference scenario of SPEC.md section 10: 350 NVDA and 400 SOL long, 5,900 USDC collateral, stops at SOL −8.0% and NVDA −5.0%. The model holds positions fixed and moves effective collateral and maintenance margin linearly with price, even beyond liquidation. The rule line assumes one sale at the trip point, at mark plus the 0.035% taker fee. A stop reaching its level does not establish a fill. No network requests."
+      ? "Fixed sample, the reference scenario of SPEC.md section 10: 350 NVDA and 400 SOL long, 5,900 USDC collateral, stops at SOL −8.0% and NVDA −5.0%. The model holds positions fixed and moves effective collateral and maintenance margin linearly with price, even beyond liquidation. The rule line checks the trigger in SOL steps of 0.1 percentage points and assumes one sale at 99.8% of the mark plus the 0.035% taker fee. A stop reaching its level does not establish a fill. No network requests."
       : `Positions and stops from the Phoenix API (slot ${esc(view.apiSlot ?? "")}). Effective collateral and maintenance margin at 0% from a Hawkeye simulation over RPC at load time. Everything to the right of 0% is simulated: positions are held fixed, collateral and margin move linearly with price, the discount on positive unrealized PnL and funding are not modelled. The rule line assumes one sale at the trip point, at mark plus the 0.035% taker fee. A stop reaching its level does not establish a fill.`;
   return `<div class="foot"><details><summary>Model &amp; data</summary><p>${text}</p></details><span>${view.kind === "demo" ? "Sample data · simulated" : "Live snapshot · scenarios simulated"}</span></div>`;
 }
@@ -313,151 +302,223 @@ function snapshotBar(): string {
 }
 
 // ---------------------------------------------------------------------------
+// Chart: one SVG renderer for the stress test and the comparison. The SVG is
+// drawn at its container's width, so 12 units are 12 px on every screen.
+
+interface Pt {
+  s: number;
+  b: number;
+}
+interface ChartSpec {
+  max: number;
+  top: number;
+  cut: string;
+  lines: { pts: Pt[]; cls: string }[];
+  area?: Pt[];
+  hlines: { v: number; cls: string; label: string; lcls: string; left?: boolean }[];
+  vline?: { s: number; label: string };
+  dots: { s: number; b: number; cls: string }[];
+  pill?: { s: number; text: string };
+  xTick: (v: number) => string;
+  xLabel: string;
+  aria: string;
+}
+
+function drawChart(el: HTMLElement | null, c: ChartSpec): void {
+  if (!el) return;
+  const W = Math.max(260, Math.round(el.clientWidth || 600));
+  const H = W < 520 ? 220 : 250;
+  const L = 34, R = W - 6, T = 30, B = H - 44;
+  const x = (v: number) => L + ((R - L) * v) / c.max;
+  const y = (v: number) => T + ((B - T) * (c.top - Math.max(0, Math.min(c.top, v)))) / c.top;
+  const d = (pts: Pt[]) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.s).toFixed(1)} ${y(p.b).toFixed(1)}`).join(" ");
+  const text = (xx: number, yy: number, str: string, cls: string, anchor = "start") => `<text x="${xx.toFixed(1)}" y="${yy.toFixed(1)}" text-anchor="${anchor}" class="${cls}">${str}</text>`;
+  const step = c.top <= 4 ? 1 : c.top <= 8 ? 2 : 3;
+  let svg = "";
+  for (let v = 0; v <= c.top - 0.3; v += step) svg += `<path d="M${L} ${y(v)}H${R}" class="grid"/>${text(L - 6, y(v) + 4, v + "×", "ax", "end")}`;
+  if (c.area && c.area.length > 1) svg += `<path d="${d(c.area)} L${x(c.area.at(-1)!.s)} ${B} L${x(0)} ${B}Z" class="wash"/>`;
+  for (const h of c.hlines) svg += `<path d="M${L} ${y(h.v)}H${R}" class="${h.cls}"/>${h.left ? text(L + 4, y(h.v) + 16, h.label, h.lcls) : text(R - 2, y(h.v) - 6, h.label, h.lcls, "end")}`;
+  if (c.vline) svg += `<path d="M${x(c.vline.s)} ${T - 6}V${B}" class="l-mark"/>${text(x(c.vline.s), T - 12, c.vline.label, "t-on", x(c.vline.s) > W * 0.6 ? "end" : "middle")}`;
+  for (const l of c.lines) if (l.pts.length > 1) svg += `<path d="${d(l.pts)}" class="${l.cls}"/>`;
+  for (const p of c.dots) svg += `<circle cx="${x(p.s).toFixed(1)}" cy="${y(p.b).toFixed(1)}" r="5.5" class="dot ${p.cls}"/>`;
+  if (c.pill) {
+    const px = Math.max(L + 28, Math.min(R - 28, x(c.pill.s)));
+    svg += `<rect x="${px - 28}" y="2" width="56" height="20" rx="4" class="t-bg"/>${text(px, 16, c.pill.text, "t-on", "middle")}`;
+  }
+  if (c.cut) svg += text(L + 4, T + 14, c.cut, "t-on");
+  const ticks = [0, c.max / 3, (2 * c.max) / 3, c.max];
+  svg += ticks.map((v, i) => text(x(v), B + 18, c.xTick(v), "ax", i === 0 ? "start" : i === 3 ? "end" : "middle")).join("");
+  svg += text(R, H - 4, c.xLabel, "ax", "end");
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(c.aria)}">${svg}</svg>`;
+}
+
+const sample = (max: number, f: (s: number) => number, from = 0, to = max, n = 120): Pt[] => {
+  const pts: Pt[] = [];
+  for (let i = 0; i <= n; i++) {
+    const s = from + ((to - from) * i) / n;
+    pts.push({ s, b: f(s) });
+  }
+  return pts;
+};
+
+// ---------------------------------------------------------------------------
 // Stress test
 
-function tourView(): string {
-  return `<div><strong>Show the rule’s effect</strong><small class="note">The buffer with the rule from the Rule page, as a second line from its trip point.</small></div><div class="btnrow"><label class="toggle"><input type="checkbox" id="ruletoggle" ${ruleLine ? "checked" : ""}> Show the rule’s effect</label></div>`;
-}
+const sliderEnd = () => scenarioSlider(view.account, scenario(), view.kind === "demo");
+const primaryFactor = () => scenario().factors[scenario().primary] ?? 1;
+const ruleOpts = () => (view.kind === "demo" ? DEMO_RULE_OPTIONS : {});
 
-/** A neutral badge with the ticker's initials (no imitation logos; real accounts hold up to 115 markets). */
-function assetIcon(symbol: string): string {
-  return `<span class="badge" aria-hidden="true">${esc(symbol.slice(0, 2))}</span>`;
-}
-
-/** The stop that fires first in a fall: the highest trigger for a long, the lowest for a short. */
-function nearestStop(l: Leg): Stop | null {
-  if (l.stops.length === 0) return null;
-  return l.stops.reduce((a, b) => (l.side === "long" ? (b.triggerPrice > a.triggerPrice ? b : a) : b.triggerPrice < a.triggerPrice ? b : a));
-}
-
-function stopSummary(prices: Record<string, number>): { text: string; count: string } {
-  const withStops = view.legs.filter((l) => nearestStop(l));
-  const reached = withStops.filter((l) => stopReached(nearestStop(l)!, l.side, prices[l.symbol]!)).length;
-  const n = withStops.length;
-  const count = `${reached} of ${n} stop level${n === 1 ? "" : "s"} reached`;
-  if (n === 0) return { text: "No position has a stop in the account data.", count: "No stops in the account data" };
-  if (reached === 0) return { text: n === 2 ? "Both position stops are waiting." : n === 1 ? "The position stop is waiting." : `All ${n} position stops are waiting.`, count };
-  if (reached === n) return { text: n === 2 ? "Both stop levels are reached." : n === 1 ? "The stop level is reached." : "All stop levels are reached.", count };
-  return { text: reached === 1 ? "One position stop has reached its level." : `${reached} position stops have reached their level.`, count };
-}
-
-function marketRows(prices: Record<string, number>): string {
-  return [...view.legs]
-    .sort((a, b) => b.notional - a.notional)
-    .map((l) => {
-      const fall = (scenario().factors[l.symbol] ?? 0) * shock;
-      const stop = nearestStop(l);
-      const hit = stop ? stopReached(stop, l.side, prices[l.symbol]!) : false;
-      const status = stop
-        ? `<span class="status ${hit ? "hit" : ""}">${icon(hit ? "check" : "pause")}${hit ? "Level reached" : "Waiting"}</span><span class="mprice">at ${dollar(stop.triggerPrice)}</span>`
-        : '<span class="status none">No stop</span>';
-      return `<div class="row cell" role="row"><div class="asset" role="cell">${assetIcon(l.symbol)}<span><strong>${esc(l.symbol)}</strong><small>${l.side === "long" ? "Long" : "Short"} · ${fmtUnits(l.units, l.baseLotsDecimals)}</small></span></div><div class="mark" role="cell">${dollar(l.mark)}</div><div role="cell"><b>${dollar(prices[l.symbol]!)}</b> <span class="note">${pct(fall)}</span></div><div class="stopprice" role="cell">${stop ? dollar(stop.triggerPrice) : "None"}</div><div role="cell">${status}</div></div>`;
-    })
-    .join("");
-}
-
-function chartTop(): number {
-  const b0 = evaluate(view.account, scenario(), 0).buffer;
-  const want = Math.max(3.45, threshold() * 1.15, Math.min(b0, 12) * 1.08);
-  return Math.min(want, 13);
-}
-
-function yTicks(top: number): number[] {
-  const step = top <= 4 ? 1 : top <= 8 ? 2 : 3;
-  const out: number[] = [];
-  for (let v = 0; v <= top - 0.3; v += step) out.push(v);
-  return out.reverse();
-}
-
-function chart(): string {
-  const small = innerWidth < 651;
-  const W = small ? 400 : 690, H = small ? 172 : 220, L = small ? 35 : 41, R = W - (small ? 10 : 21), T = 24, B = H - 30;
-  const max = view.sliderMax, top = chartTop(), sc = scenario(), acct = view.account;
-  const x = (v: number) => L + ((R - L) * v) / max;
-  const y = (v: number) => T + ((B - T) * (top - Math.max(0, Math.min(top, v)))) / top;
-  const n = 120;
-  const path = (end: number, f: (s: number) => number) => {
-    let d = `M${x(0)} ${y(f(0))}`;
-    for (let i = 1; i <= n && (i * max) / n < end; i++) d += ` L${x((i * max) / n)} ${y(f((i * max) / n))}`;
-    return d + ` L${x(end)} ${y(f(end))}`;
-  };
-  const base = (s: number) => evaluate(acct, sc, s).buffer;
-  const label = (xx: number, yy: number, str: string, cls: string, anchor = "start") => `<text x="${xx}" y="${yy}" text-anchor="${anchor}" class="${cls}">${str}</text>`;
-  let grid = "";
-  for (const v of yTicks(top)) grid += `<path d="M${L} ${y(v)}H${R}" class="grid"/>${label(L - 8, y(v) + 3, v + "×", "ax", "end")}`;
-  const sx = x(shock), b = base(shock), sy = y(b);
-  const labelX = Math.max(L + 32, Math.min(R - 29, sx));
-  const yR = y(threshold());
-  let ruleSvg = "";
-  const sketch = ruleLine ? ruleSketch() : null;
-  if (sketch) {
-    const tp = tripPoint(acct, sc, sketch);
-    if (tp !== null && tp < max) {
-      const ruled = (s: number) => withRule(acct, sc, s, sketch, tp)!.buffer;
-      let d = `M${x(tp)} ${y(base(tp))} L${x(tp)} ${y(ruled(tp))}`;
-      for (let i = Math.ceil((tp / max) * n + 0.001); i <= n; i++) d += ` L${x((i * max) / n)} ${y(ruled((i * max) / n))}`;
-      ruleSvg = `<path d="${d}" class="l-with"/>${label(x(tp) + 8, y(ruled(tp)) - 8, "With rule", "t-with")}${shock >= tp ? `<circle cx="${sx}" cy="${y(ruled(shock))}" r="5" class="dot with"/>` : ""}`;
-    }
-  }
-  const ticks = [0, max / 3, (2 * max) / 3, max];
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Simulated account buffer as ${esc(sc.primary)} declines; selected buffer ${ratio(b)}">${grid}<path d="${path(shock, base)} L${sx} ${B}H${L}Z" class="wash"/><path d="M${L} ${yR}H${R}" class="l-trigger"/>${label(R - 2, yR - 6, "Proposed trigger " + ratio(threshold()), "t-trigger", "end")}<path d="M${L} ${y(1)}H${R}" class="l-liq"/>${label(R - 2, y(1) - 6, "Liquidation 1.00×", "t-liq", "end")}<path d="${path(max, base)}" class="l-future"/>${ruleSvg}<path d="${path(shock, base)}" class="l-base"/><path d="M${sx} ${T - 3}V${B}" class="l-mark"/><circle cx="${sx}" cy="${sy}" r="6" class="dot"/><rect x="${labelX - 30}" y="0" width="60" height="20" rx="4" class="t-bg"/>${label(labelX, 14, pct(shock), "t-on", "middle")}${ticks.map((v, i) => label(x(v), H - 8, v ? "−" + Math.round(v) + "%" : "0%", "ax", i === 3 ? "end" : i === 0 ? "start" : "middle")).join("")}</svg>`;
+/** The rule the chart and chip refer to: the armed rule on chain if there is one, else the draft. */
+function triggerPhase(): { phase: "proposed" | "armed"; threshold: number } {
+  const r = chain.rule && chain.rule !== "error" ? chain.rule.rule : null;
+  if (r && ruleView(r, nowSec()) === "armed") return { phase: "armed", threshold: r.thresholdBps / 10_000 };
+  return { phase: "proposed", threshold: threshold() };
 }
 
 function stress(): string {
-  const sc = scenario();
+  const max = sliderEnd();
+  const demo = view.kind === "demo";
+  const start = evaluate(view.account, scenario(), 0).buffer;
   return (
-    heading("Account stress test", `<button class="darkbtn" data-nav="rule">Configure rule ${icon("arrow")}</button>`) +
+    heading("Account stress test", "", "Your positions share one pool of collateral. Together, their losses can put your account at risk before either stop is reached.") +
     snapshotBar() +
-    `<div class="tour" id="tourbox">${tourView()}</div>` +
-    `<section class="hero" aria-label="Projected account health"><div class="heroleft"><div class="caption">Simulated account buffer</div><div class="reading"><span id="buffer"></span><span class="x">×</span></div><div id="signal" class="signal"></div><div id="stopsignal" class="stopsignal"></div><div id="ruleout" class="ruleout" role="status"></div><div class="baseline">Starting buffer &nbsp;<b>${ratio(evaluate(view.account, sc, 0).buffer)}</b>${view.kind === "account" ? " <span class=\"simlabel\">Hawkeye</span>" : ""}</div></div><div class="plotblock" id="chart"></div></section>` +
-    `<section class="control"><div class="controlleft"><span class="controlicon">${icon("sliders")}</span><div><select id="mode" aria-label="Stress scenario">${view.scenarios.map((s) => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join("")}</select><p class="note" id="coupled"></p></div></div><div><div class="rangehead"><label for="shock" id="rangelabel"></label><output id="out" for="shock"></output></div><input id="shock" class="range" type="range" min="0" max="${view.sliderMax}" step=".1" value="${shock}"><div class="rangeends"><span>0%</span><span>−${view.sliderMax}%</span></div></div></section>` +
-    `<section><div class="sectionhead"><h2>Position stops</h2><p class="stand" id="stopcount"></p></div><div class="tablewrap" role="table" aria-label="Position stop levels"><div class="row thead" role="row"><div role="columnheader">Position</div><div class="mark" role="columnheader">Starting mark</div><div role="columnheader">Scenario price</div><div class="stopprice" role="columnheader">Stop price</div><div role="columnheader">Stop status</div></div><div id="rows" role="rowgroup"></div></div><button class="darkbtn mobileaction" data-nav="rule">Configure rule ${icon("arrow")}</button></section><details class="metrics"><summary>Margin breakdown</summary><dl id="margins"></dl></details>` +
+    `<section class="hero" aria-label="Account buffer"><div class="heroleft"><div class="caption">Account buffer${demo ? " · simulated" : ""}</div><div class="readings"><div class="reading"><b>${ratio(start)}</b><small>Starting${demo ? "" : " · Hawkeye"}</small></div><span class="to" aria-hidden="true">→</span><div class="reading"><b id="b1"></b><small>In this scenario</small></div></div><p class="verdict" id="verdict"></p><p class="chip" id="chip"></p><p class="effect" id="effect"></p><p class="effect" id="ruleout" role="status"></p></div><div class="plotblock"><div class="caption" style="margin-bottom:6px">Buffer vs. market move</div><div id="chart"></div></div></section>` +
+    `<section class="control"><div class="controlleft"><span class="controlicon">${icon("sliders")}</span><div><label class="sr" for="mode">Scenario</label><select id="mode">${view.scenarios.map((s) => `<option value="${esc(s.id)}" ${s.id === scenarioId ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</select><p class="moves" id="moves"></p></div></div><div><div class="rangehead"><label for="shock" id="rangelabel"></label><output id="out" for="shock"></output></div><input id="shock" class="range" type="range" min="0" max="${max}" step=".1" value="${shock}"><div class="rangeends"><span>0%</span><span>${moveLabel(primaryFactor() * max)}</span></div></div></section>` +
+    `<div class="actions"><div class="btnrow">${demo ? `<button class="darkbtn" data-nav="compare">Compare with and without Breaker ${icon("arrow")}</button>` : ""}<button class="lightbtn" id="ruletoggle" aria-pressed="${ruleLine}">${ruleLine ? "Hide the rule’s effect" : "Show the rule’s effect"}</button></div><button class="${demo ? "lightbtn" : "darkbtn"}" data-nav="rule">${demo ? "Preview a one-time reduction" : "Preview a rule"}</button></div>` +
+    `<section><div class="sectionhead"><h2>Position stops</h2><p class="stand" id="stopcount"></p></div><div class="tablewrap" role="table" aria-label="Position stops"><div class="row thead" role="row"><div role="columnheader">Position</div><div class="mark" role="columnheader">Starting mark</div><div role="columnheader">Scenario price</div><div role="columnheader">Stop level</div><div role="columnheader">Stop status</div></div><div id="rows" role="rowgroup"></div></div></section>` +
+    `<details class="metrics"><summary>Margin breakdown</summary><dl id="margins"></dl></details>` +
     footer()
   );
 }
 
-function refreshRisk(): void {
-  if (!$("buffer")) return;
-  const sc = scenario();
-  const s = evaluate(view.account, sc, shock);
-  const b = s.buffer;
-  const t = threshold();
-  $("buffer")!.textContent = !Number.isFinite(b) || b > 999 ? ">999" : b.toFixed(2);
-  const sig = $("signal")!;
-  sig.dataset.level = b >= t ? "normal" : "warn";
-  sig.innerHTML = icon(b >= t ? "check" : "warn") + (b <= 1 ? "Liquidation level reached" : b < t ? "Below rule threshold" : "Above rule threshold");
-  const stops = stopSummary(s.prices);
-  $("stopsignal")!.textContent = stops.text;
+function stopRowHtml(r: StopRow): string {
+  return `<div class="row" role="row"><div class="asset" role="cell">${badge(r.symbol)}<span><strong>${esc(r.symbol)}</strong><small>${r.side === "long" ? "Long" : "Short"} · ${fmtUnits(r.units, r.decimals)}</small></span></div><div class="mark" role="cell">${dollar(r.mark)}</div><div class="cell-move" role="cell"><b>${dollar(r.price)}</b> <span class="note">${r.move}</span></div><div class="cell-stop" role="cell">${r.stopPrice === null ? "None" : `${dollar(r.stopPrice)} · ${r.stopMove}`}</div><div role="cell"><span class="status ${r.reached ? "hit" : ""}">${icon(r.reached ? "warn" : "pause")}${r.status}</span></div></div>`;
+}
+
+function refreshStress(): void {
+  if (!$("b1")) return;
+  const sc = scenario(), acct = view.account, max = sliderEnd();
+  const now = evaluate(acct, sc, shock);
+  const start = evaluate(acct, sc, 0).buffer;
+  const { phase, threshold: t } = triggerPhase();
+  $("b1")!.textContent = ratio(now.buffer);
+  const rows = stopRows(view.legs, sc, shock);
+  $("verdict")!.textContent = stopSentence(rows);
+  const chip = triggerChip(now.buffer, t, phase);
+  $("chip")!.className = `chip ${chip.tone}`;
+  $("chip")!.innerHTML = icon(chip.tone === "with" ? "check" : "warn") + esc(chip.text);
+  $("effect")!.textContent = scenarioEffect(acct, sc);
   const sketch = ruleLine ? ruleSketch() : null;
-  const q = sketch ? withRule(view.account, sc, shock, sketch) : null;
-  $("ruleout")!.textContent = q
-    ? `With rule: ${ratio(q.buffer)} · sold ${fmtUnits(q.soldUnits, leg(sketch!.symbol)?.baseLotsDecimals ?? 4)} ${sketch!.symbol} at ${sc.primary} ${pct(q.tripAt)}`
-    : ruleLine
-      ? sketch
-        ? "With rule: not triggered at this point."
-        : "With rule: no position the rule can reduce."
-      : "";
-  $("out")!.textContent = pct(shock);
+  const tp = sketch ? tripPoint(acct, sc, sketch, ruleOpts().step) : null;
+  const q = sketch && tp !== null ? withRule(acct, sc, shock, sketch, tp, ruleOpts()) : null;
+  $("ruleout")!.textContent = !ruleLine
+    ? ""
+    : !sketch
+      ? "With the rule: no position the rule can reduce."
+      : q
+        ? `With the rule: ${ratio(q.buffer)}, after selling ${fmtUnits(q.soldUnits, leg(sketch.symbol)?.baseLotsDecimals ?? 4)} ${sketch.symbol} at ${sc.primary} ${moveLabel(primaryFactor() * q.tripAt)} (simulated).`
+        : tp === null
+          ? "With the rule: the buffer does not fall below the trigger in this scenario."
+          : `With the rule: trips at ${sc.primary} ${moveLabel(primaryFactor() * tp)}; not reached at this point.`;
+  $("moves")!.textContent = movesLine(view.legs, sc, shock);
   $("rangelabel")!.textContent = `${sc.primary} price move`;
-  const range = $("shock") as HTMLInputElement;
-  range.setAttribute("aria-valuetext", `${sc.primary} down ${shock.toFixed(1)} percent`);
-  range.style.setProperty("--progress", (shock / view.sliderMax) * 100 + "%");
-  ($("mode") as HTMLSelectElement).value = sc.id;
-  $("coupled")!.textContent = view.legs
-    .slice(0, 4)
-    .map((l) => `${l.symbol} ${pct((sc.factors[l.symbol] ?? 0) * shock)}`)
-    .join("   /   ");
-  $("chart")!.innerHTML = chart();
-  $("rows")!.innerHTML = marketRows(s.prices);
-  const sim = shock > 0 || view.kind === "demo" ? ' <span class="simlabel">simulated</span>' : ' <span class="simlabel">Hawkeye</span>';
+  $("out")!.textContent = moveLabel(primaryFactor() * shock);
+  ($("shock") as HTMLInputElement).setAttribute("aria-valuetext", `${sc.primary} ${moveLabel(primaryFactor() * shock)}, buffer ${ratio(now.buffer)}`);
+  const axis = axisTop(start, t);
+  const base = (s: number) => evaluate(acct, sc, s).buffer;
+  const lines = [{ pts: sample(max, base), cls: "l-future" }, { pts: sample(max, base, 0, shock, 60), cls: "l-base" }];
+  if (sketch && tp !== null && tp < max) {
+    const after = (s: number) => withRule(acct, sc, s, sketch, tp, ruleOpts())!.buffer;
+    lines.push({ pts: [{ s: tp, b: base(tp) }, ...sample(max, after, tp, max, 60)], cls: "l-with" });
+  }
+  drawChart($("chart"), {
+    max,
+    top: axis.top,
+    cut: axis.cut ? `Starting buffer ${ratio(start)} · cut off above 12×` : "",
+    lines,
+    area: sample(max, base, 0, shock, 60),
+    hlines: [
+      { v: t, cls: "l-trigger", label: `${phase === "armed" ? "Armed" : "Proposed"} trigger ${ratio(t)}`, lcls: "t-trigger" },
+      { v: 1, cls: "l-liq", label: "Liquidation 1.00×", lcls: "t-liq" },
+    ],
+    dots: [{ s: shock, b: now.buffer, cls: "" }, ...(q ? [{ s: shock, b: q.buffer, cls: "with" }] : [])],
+    pill: { s: shock, text: moveLabel(primaryFactor() * shock) },
+    xTick: (v) => moveLabel(primaryFactor() * v),
+    xLabel: view.kind === "demo" && sc.id === "paired" ? "SOL price move · NVDA moves 5/7 as far" : `${sc.primary} price move`,
+    aria: `Simulated account buffer as ${sc.label.toLowerCase()}; at ${moveLabel(primaryFactor() * shock)} the buffer is ${ratio(now.buffer)}`,
+  });
+  $("rows")!.innerHTML = rows.map(stopRowHtml).join("");
+  const withStops = rows.filter((r) => r.stopPrice !== null);
+  $("stopcount")!.textContent = withStops.length ? `${withStops.filter((r) => r.reached).length} of ${withStops.length} stop levels reached` : "No stops in the account data";
+  const sim = shock > 0 || view.kind === "demo" ? " (simulated)" : " (Hawkeye)";
   $("margins")!.innerHTML = [
-    ["Effective collateral", money(s.ec)],
-    ["Maintenance margin", money(s.mm)],
-    ["Dollar buffer", money(s.ec - s.mm)],
+    ["Effective collateral", money(now.ec)],
+    ["Maintenance margin", money(now.mm)],
+    ["Dollar buffer", money(now.ec - now.mm)],
   ]
     .map(([k, v]) => `<div class="pair"><dt>${k}${sim}</dt><dd>${v}</dd></div>`)
     .join("");
-  $("stopcount")!.textContent = stops.count;
+}
+
+// ---------------------------------------------------------------------------
+// Guided comparison (sample account only)
+
+type Step = "start" | "sale" | "outcome";
+let compareStep: Step = "outcome";
+let nvdaTest = false;
+
+function stopCards(rows: StopRow[]): string {
+  return rows
+    .map((r) => `<div class="stopcard"><b>${esc(r.symbol)}</b> <span>Move <b>${r.move}</b> · Stop <b>${r.stopMove}</b></span> <span class="status ${r.reached ? "hit" : ""}">${r.status}</span></div>`)
+    .join("");
+}
+
+function compare(): string {
+  const steps = compareSteps();
+  const st = steps.find((s) => s.id === compareStep)!;
+  const test = nvdaTest ? nvdaAtStop() : null;
+  const reading = (label: string, side: { value: string; text: string }, cls: string) =>
+    `<div class="reading ${cls}"><small>${label}</small><b>${side.value}</b><small>${side.text}</small></div>`;
+  return (
+    heading("With and without Breaker", "", "The same price path, with and without a one-time sale of 200 SOL.") +
+    `<div class="steps" role="group" aria-label="Comparison step">${steps.map((s) => `<button data-step="${s.id}" aria-pressed="${s.id === compareStep}">${s.label}</button>`).join("")}</div>` +
+    `<div class="cmp">` +
+    `<div class="cmp-ctx"><p class="context">${esc(st.context)} · simulated</p><h2>${esc(st.heading)}</h2></div>` +
+    `<section class="hero compare" aria-label="Account buffer with and without Breaker"><div class="heroleft"><div class="caption">Account buffer</div><div class="readings">${reading("Without Breaker", st.without, "")}${reading("With Breaker", st.with, "with")}</div><p class="effect">Higher is safer. Liquidation threshold 1.00×.</p></div><div class="plotblock"><div class="legend"><span><i></i>With Breaker</span><span><i class="without"></i>Without Breaker</span></div><div id="cchart"></div></div></section>` +
+    `<div class="cmp-stops"><h3 class="sr">Which stop is reached?</h3><div class="stopcards">${stopCards(test ? test.stops : st.stops)}</div></div>` +
+    `<details class="chartbox"><summary>See how the buffer changes</summary><div class="hero chartpanel"><div class="legend"><span><i></i>With Breaker</span><span><i class="without"></i>Without Breaker</span></div><div id="cchart2"></div></div></details>` +
+    `<div class="cmp-text outcome"><p>${esc(test ? test.sentence : st.sentence)}</p>${st.calc && !test ? `<p class="calc">${esc(st.calc)}</p>` : ""}</div>` +
+    `<div class="cmp-more"><div class="actions"><button class="lightbtn" id="nvdatest" aria-pressed="${nvdaTest}">${nvdaTest ? "Back to the comparison path" : "Test NVDA at its stop"}</button><div class="btnrow"><button class="lightbtn" data-nav="stress">Back to stress test</button><button class="darkbtn" data-nav="rule">Preview a rule ${icon("arrow")}</button></div></div>` +
+    `<details class="foot-details"><summary>Simulation assumptions</summary><p class="note">Fixed sample (SPEC.md section 10): 350 NVDA at $150.84 and 400 SOL at $72.07 long, 5,900 USDC collateral, maintenance rates 2.5% and 2%. Both markets fall, NVDA by 5/7 of SOL's move. The trigger is checked in SOL steps of 0.1 percentage points; the one sale fills at 99.8% of the mark plus the 0.035% taker fee. Positions are otherwise held fixed. Stop levels are shown as reached or not; the model does not simulate stop fills. No network requests.</p></details></div>` +
+    `</div>`
+  );
+}
+
+function refreshCompare(): void {
+  const st = compareSteps().find((s) => s.id === compareStep)!;
+  const series = compareSeries(st.sol);
+  const end = compareSteps()[2]!.sol;
+  const spec: ChartSpec = {
+    max: end,
+    top: 3.45,
+    cut: "",
+    lines: [
+      { pts: series.without, cls: "l-without" },
+      { pts: series.withRule, cls: "l-with" },
+    ],
+    hlines: [
+      { v: DEMO_RULE.threshold, cls: "l-trigger", label: `Trigger ${ratio(DEMO_RULE.threshold)}`, lcls: "t-trigger" },
+      { v: 1, cls: "l-liq", label: "Liquidation 1.00×", lcls: "t-liq", left: true },
+    ],
+    vline: st.sol >= series.saleAt ? { s: series.saleAt, label: "Sold 200 of 400 SOL" } : undefined,
+    dots: st.sol > 0 ? [{ ...series.without.at(-1)!, cls: "without" }, { ...series.withRule.at(-1)!, cls: "with" }] : [{ s: 0, b: series.withRule[0]!.b, cls: "" }],
+    xTick: (v) => moveLabel(v),
+    xLabel: "SOL price move · NVDA moves 5/7 as far",
+    aria: `Buffer with and without Breaker up to ${st.context}: without ${st.without.value}, with ${st.with.value}`,
+  };
+  drawChart($("cchart"), spec);
+  const box = document.querySelector<HTMLDetailsElement>("details.chartbox");
+  if (box?.open) drawChart($("cchart2"), spec);
 }
 
 // ---------------------------------------------------------------------------
@@ -908,7 +969,7 @@ function openAccount(): void {
 function useSample(): void {
   view = demoView();
   scenarioId = view.scenarios[0]!.id;
-  shock = 0;
+  shock = DEMO_OPENING_SHOCK;
   ruleLine = false;
   draft = demoDraft();
   chain = {};
@@ -953,9 +1014,9 @@ function bind(id: string, name: string, fn: (e: Event) => void): void {
 }
 
 function navigate(p: Page): void {
-  page = p;
+  page = p === "compare" && view.kind !== "demo" ? "stress" : p;
   const url = new URL(location.href);
-  url.hash = p === "stress" ? "" : p;
+  url.hash = page === "stress" ? "" : page;
   history.replaceState(null, "", url);
   render();
   window.scrollTo(0, 0);
@@ -968,26 +1029,51 @@ function envLabel(): string {
 
 function render(): void {
   document.querySelectorAll<HTMLElement>("nav .tab").forEach((t) => {
-    if (t.dataset.nav === page) t.setAttribute("aria-current", "page");
+    if (t.dataset.nav === (page === "compare" ? "stress" : page)) t.setAttribute("aria-current", "page");
     else t.removeAttribute("aria-current");
   });
   $("envlabel")!.textContent = envLabel();
-  $("main")!.innerHTML = page === "stress" ? stress() : page === "rule" ? rule() : activityPage();
-  document.title = "Breaker — " + (page === "stress" ? "Stress test" : page === "rule" ? "Rule" : "Activity");
+  $("main")!.innerHTML = page === "stress" ? stress() : page === "compare" ? compare() : page === "rule" ? rule() : activityPage();
+  document.title = "Breaker — " + (page === "stress" ? "Stress test" : page === "compare" ? "With and without Breaker" : page === "rule" ? "Rule" : "Activity");
   bind("accountlink", "click", openAccount);
   bind("openaccount", "click", openAccount);
   bind("refresh", "click", () => view.authority && void loadAccount(view.authority));
   bind("connect", "click", () => void connect());
   if (page === "stress") {
-    refreshRisk();
+    refreshStress();
     bind("shock", "input", (e) => {
       shock = Number((e.target as HTMLInputElement).value);
-      refreshRisk();
+      refreshStress();
     });
     bind("mode", "change", (e) => {
       scenarioId = (e.target as HTMLSelectElement).value;
-      refreshRisk();
+      // Each scenario has its own range; keep the move inside it (SPEC 8.1).
+      shock = clampShock(shock, sliderEnd());
+      render();
+      $("mode")?.focus();
     });
+    bind("ruletoggle", "click", () => {
+      ruleLine = !ruleLine;
+      render();
+      $("ruletoggle")?.focus();
+    });
+  }
+  if (page === "compare") {
+    refreshCompare();
+    document.querySelectorAll<HTMLButtonElement>("[data-step]").forEach((b) =>
+      b.addEventListener("click", () => {
+        compareStep = b.dataset.step as Step;
+        nvdaTest = false;
+        render();
+        document.querySelector<HTMLButtonElement>(`[data-step="${compareStep}"]`)?.focus();
+      }),
+    );
+    bind("nvdatest", "click", () => {
+      nvdaTest = !nvdaTest;
+      render();
+      $("nvdatest")?.focus();
+    });
+    document.querySelector("details.chartbox")?.addEventListener("toggle", refreshCompare);
   }
   if (page === "rule" && $("ruleform")) {
     bind("symbol", "change", changeSymbol);
@@ -1015,20 +1101,15 @@ function boot(): void {
     const t = target.closest<HTMLElement>("[data-nav]");
     if (t) navigate(t.dataset.nav as Page);
   });
-  document.addEventListener("change", (e) => {
-    if ((e.target as HTMLElement).id === "ruletoggle") {
-      ruleLine = (e.target as HTMLInputElement).checked;
-      refreshRisk();
-    }
-  });
   window.addEventListener("resize", () => {
-    if (page === "stress" && $("chart")) $("chart")!.innerHTML = chart();
+    if (page === "stress") refreshStress();
+    if (page === "compare") refreshCompare();
   });
   setInterval(() => {
     if (view.kind === "account" && page !== "stress" && snapshotStale() && !document.querySelector(".snapshot.warn")) render();
   }, 15_000);
   const hash = location.hash.slice(1);
-  page = hash === "rule" || hash === "activity" ? hash : "stress";
+  page = hash === "rule" || hash === "activity" || hash === "compare" ? hash : "stress";
   const account = new URL(location.href).searchParams.get("account");
   render();
   if (account) void loadAccount(account);
