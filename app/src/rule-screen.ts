@@ -1,0 +1,116 @@
+// The rule screen's markup (SPEC.md 8.2) as functions of their input, so
+// main.ts and the measurement's account fixture render the same page. No
+// state: main.ts passes what it holds (form, gate result, chain reads).
+
+import { highestAcceptedBps } from "../../packages/core/src/cap";
+import type { RuleOptions, Scenario, StressAccount } from "../../packages/core/src/stress";
+import type { Leg } from "./account";
+import type { MarketRisk } from "./chain";
+import type { Draft, Parsed } from "./rule-form";
+import { breakerLimits, consequence, PHOENIX_GRANTS, priceLimitLine, utc, worstOutcome, type Field } from "./rule-view";
+import { esc, icon, pair } from "./html";
+
+export const expiryUnix = (days: number) => Math.floor(Date.now() / 1000) + days * 86_400;
+
+export function summaryHtml(p: Parsed | null, days: number): string {
+  if (!p) return `<p class="phrase">Complete the form to see the rule.</p>`;
+  const [first, ...rest] = consequence(p);
+  return `<p class="phrase">${esc(first!)}</p><p class="consequence">${rest.map((s) => (s.startsWith("This rule can close") ? `<b>${esc(s)}</b>` : esc(s))).join(" ")}</p><p class="consequence"><b>${esc(priceLimitLine(p.leg.side, p.limitBps))}</b> Until ${esc(utc(expiryUnix(days)))}.</p>`;
+}
+
+export function worstHtml(p: Parsed | null, account: StressAccount, scenario: Scenario, opts: RuleOptions, kind: "demo" | "account"): string {
+  if (!p) return "";
+  const w = worstOutcome(account, scenario, p, opts);
+  return `<p class="big">${w.value}</p><p>${esc(w.text)}${kind === "demo" ? "" : ` Scenario: “${esc(scenario.label)}”.`}</p>`;
+}
+
+/** The help text under the form. `risksLoading`: a real account whose market risks are still being read. */
+export function capNote(l: Leg | undefined, r: MarketRisk | null, kind: "demo" | "account", risksLoading: boolean): string {
+  if (!l) return "";
+  const reopen = `The rule applies to whatever ${esc(l.symbol)} ${l.side} position is open when it executes, until it expires, including one you close and open again.`;
+  if (!r) return `Only crypto positions (SOL, BTC, ETH) can be reduced in v1; other positions still count toward the buffer. ${kind === "account" && risksLoading ? "Reading the price cap from chain…" : "The price cap could not be read from chain; arming is disabled."} ${reopen}`;
+  const h = highestAcceptedBps(r.maxLeverage, r.maintenanceFactorBps);
+  const src = kind === "demo" ? "mainnet values, read from chain on 2 December 2026" : "read from the perp asset map on chain";
+  return `Only crypto positions (SOL, BTC, ETH) can be reduced in v1; other positions still count toward the buffer. For ${esc(l.symbol)} the price limit must stay below the cap: at most ${h === null ? "—" : (h / 100).toFixed(2) + "%"} (${r.maxLeverage}× leverage, maintenance factor ${(r.maintenanceFactorBps / 100).toFixed(0)}%, ${src}), so every accepted fill raises the dollar buffer. ${reopen}`;
+}
+
+export function limitsHtml(p: Parsed | null, accountName: string, days: number, kind: "demo" | "account"): string {
+  if (!p) return `<p class="note">Complete the form to see the limits.</p>`;
+  return breakerLimits(p, accountName, expiryUnix(days))
+    .map(([k, v]) => pair(k, k === "Account" && kind === "account" ? `<span class="addr">${esc(v)}</span>` : esc(v)))
+    .join("");
+}
+
+function permissions(symbol: string | undefined, limits: string, deployment: string): string {
+  return `<section class="panel permission"><div class="phead">${icon("key")}<h2>Permission you grant on Phoenix</h2></div><ul>${PHOENIX_GRANTS(symbol ?? "this market").map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p class="note">Position authority for a one-time delegate address, one order, until the rule expires.</p></section><section class="panel permission"><div class="phead">${icon("check")}<h2>Limits enforced by Breaker</h2></div><div id="limits">${limits}</div><h3>Deployment</h3>${deployment}</section>`;
+}
+
+export interface RuleScreenInput {
+  kind: "demo" | "account";
+  /** main.ts's page head: trail with the account name, h1, optional lede. */
+  heading: (name: string, action?: string, lede?: string) => string;
+  snapshot: string;
+  footer: string;
+  legs: Leg[];
+  draft: Draft;
+  form: { ok: Parsed | null; error: string; field?: Field };
+  /** The gate's reason (empty for the demo or when the form has an error). */
+  blocker: string;
+  busy: string;
+  /** Risk of the selected market; null if unknown. */
+  risk: MarketRisk | null;
+  risksLoading: boolean;
+  account: StressAccount;
+  /** The scenario of the worst accepted outcome. */
+  scenario: Scenario;
+  opts: RuleOptions;
+  accountName: string;
+  /** Deployment rows (pair markup). */
+  deployment: string;
+}
+
+export const ruleHint = (kind: "demo" | "account") => (kind === "demo" ? "A local example: nothing is signed or sent." : "Your wallet is asked only when you confirm.");
+
+export function ruleScreenHtml(i: RuleScreenInput): string {
+  const { kind, draft } = i;
+  const reducible = i.legs.filter((l) => l.reducible);
+  if (kind === "account" && reducible.length === 0)
+    return `${i.heading("Configure rule")}${i.snapshot}<section class="panel"><h2>No position to reduce</h2><p class="bodycopy">v1 reduces crypto positions (SOL, BTC and ETH) in the cross-margin account. This account has none; its other positions still count toward the buffer on the stress test.</p></section>${i.footer}`;
+  const { ok, error, field: bad } = i.form;
+  const blocker = i.blocker;
+  const l = i.legs.find((x) => x.symbol === draft.symbol);
+  const symbolUnit = l ? esc(l.symbol) : "";
+  const label = (key: Field, text: string, control: string) =>
+    `<label class="${bad === key ? "bad" : ""}">${text}${control}<span class="fielderror" id="err-${key}" role="status">${bad === key ? esc(error) : ""}</span></label>`;
+  const num = (key: keyof Draft, step: string, min: string) =>
+    `<input id="${key}" name="${key}" type="number" inputmode="decimal" step="${step}" min="${min}" required value="${esc(String(draft[key]))}" aria-describedby="err-${key}">`;
+  const limitText = l?.side === "short" ? "Price limit · % above the mark" : "Price limit · % below the mark";
+  const demo = kind === "demo";
+  const action = demo
+    ? `<button class="darkbtn" id="arm" ${error ? "disabled" : ""}>Arm demo rule ${icon("arrow")}</button>`
+    : `<button class="darkbtn" id="arm" ${blocker || error || i.busy ? "disabled" : ""}>Review rule ${icon("arrow")}</button>`;
+  const hint = ruleHint(kind);
+  return (
+    i.heading("Configure rule", "", demo ? "A preview with the sample account. Load your own account to arm a rule on chain." : "") +
+    i.snapshot +
+    `<div class="split"><div><section class="panel"><div class="phead">${icon("sliders")}<h2>Execution limits</h2></div><form id="ruleform" novalidate><div class="fields">` +
+    label("threshold", "Trigger · buffer below × maintenance", num("threshold", ".01", "1.01")) +
+    label(
+      "symbol",
+      "Position to reduce",
+      `<select name="symbol" id="symbol" aria-describedby="err-symbol">${i.legs
+        .map((x) => `<option value="${esc(x.symbol)}" ${x.symbol === draft.symbol ? "selected" : ""} ${x.reducible ? "" : "disabled"}>${esc(x.symbol)} ${x.side}${x.reducible ? "" : " · not crypto, not reducible in v1"}</option>`)
+        .join("")}</select>`,
+    ) +
+    label("max", `Maximum sale${symbolUnit ? " · " + symbolUnit : ""}`, num("max", "any", "0")) +
+    label("min", `Minimum fill${symbolUnit ? " · " + symbolUnit : ""}`, num("min", "any", "0")) +
+    label("limit", limitText, num("limit", ".01", "0")) +
+    label("days", "Expires after", `<select name="days" id="days">${[1, 3, 7].map((n) => `<option value="${n}" ${n === draft.days ? "selected" : ""}>${n}${n === 1 ? " day" : " days"}</option>`).join("")}</select>`) +
+    `</div><p class="fieldnote">${capNote(l, i.risk, kind, i.risksLoading)}</p></form></section></div>` +
+    `<aside><section class="summary"><div class="caption">Consequence</div><div id="summary">${summaryHtml(ok, draft.days)}</div></section>` +
+    `<div class="warning"><b>Worst accepted outcome</b><div id="worst">${worstHtml(ok, i.account, i.scenario, i.opts, kind)}</div></div>` +
+    permissions(l?.symbol, limitsHtml(ok, i.accountName, draft.days, kind), i.deployment) +
+    `<div class="signrow"><small class="reason" id="reason">${esc(error || blocker || i.busy || hint)}</small><div class="btnrow">${action}</div></div><div id="error" class="error" role="status"></div></aside></div>` +
+    i.footer
+  );
+}
