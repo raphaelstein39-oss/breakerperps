@@ -797,6 +797,18 @@ function envLabel(): string {
   return view.kind === "demo" ? "Sample account, simulated" : "Mainnet, read-only";
 }
 
+/** REPORT-H6 H36: the header stays on one line; the line in it goes first when the room runs out. */
+function fitHeader(): void {
+  const head = document.querySelector<HTMLElement>("header .head");
+  if (!head) return;
+  head.classList.remove("nomotto");
+  const motto = head.querySelector<HTMLElement>(".motto");
+  if (!motto || getComputedStyle(motto).display === "none") return;
+  const env = head.querySelector<HTMLElement>(".env");
+  const tight = head.scrollWidth > head.clientWidth + 1 || motto.scrollWidth > motto.clientWidth + 1 || (env !== null && motto.getBoundingClientRect().right > env.getBoundingClientRect().left - 16);
+  if (tight) head.classList.add("nomotto");
+}
+
 function render(): void {
   // Review H18: the comparison runs the scenarios; without a position there are none.
   if (page === "compare" && noPosition()) page = "stress";
@@ -807,6 +819,7 @@ function render(): void {
     else t.removeAttribute("aria-current");
   });
   $("envlabel")!.textContent = envLabel();
+  fitHeader();
   $("main")!.innerHTML = page === "stress" ? stress() : page === "compare" ? compare() : page === "rule" ? rule() : activityPage();
   document.title = "Breaker — " + (page === "stress" ? "Stress test" : page === "compare" ? "With and without Breaker" : page === "rule" ? "Rule" : "Activity");
   bind("accountlink", "click", openAccount);
@@ -885,6 +898,7 @@ function boot(): void {
     if (t) navigate(t.dataset.nav as Page);
   });
   window.addEventListener("resize", () => {
+    fitHeader();
     if (page === "stress") refreshStress();
     if (page === "compare") refreshCompare();
   });

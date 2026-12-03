@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#EDF0E6" />
     <title>Breaker — Stress test</title>
-    <meta name="description" content="Stress-test a Phoenix cross-margin account and arm one account-level rule: when the buffer falls below your threshold, reduce one position once, at a bounded price." />
+    <meta name="description" content="Stops watch one price. Breaker watches the whole account." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -30,10 +30,12 @@
           <button class="tab" data-nav="rule"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h6m4 0h4M3 14h2m4 0h8"/><circle cx="11" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg><span>Rule</span></button>
           <button class="tab" data-nav="activity"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2h7l4 4v12H5zM8 10h5m-5 3h5"/></svg><span>Activity</span></button>
         </nav>
+        <div class="motto">Stops watch one price. Breaker watches the whole account.</div>
         <span class="env"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="4" width="16" height="12" rx="3" /><path d="M5 8h4m-4 3h7" /></svg> <span id="envlabel"></span></span>
       </div>
     </header>
     <main id="main" class="shell"></main>
+    <div class="shell"><div class="motto-foot">Stops watch one price. Breaker watches the whole account.</div></div>
     <dialog id="dialog" aria-labelledby="dialogtitle"></dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>

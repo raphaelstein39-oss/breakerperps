@@ -85,6 +85,15 @@ a{color:inherit}
 .tab{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:550;color:var(--on-dark-2);border-bottom:2px solid transparent;min-height:44px;padding:0 10px}
 .tab svg{display:none;width:20px;height:20px}
 .tab[aria-current=page]{color:var(--on-dark);border-color:var(--with)}
+/* The line (SPEC 8 draft 17, REPORT-H6 H36): in the header from 1200 px, at the foot below that.
+   It goes first when the header needs the room (main.ts fitHeader adds .nomotto). */
+.motto{display:none;font-size:14px;color:var(--on-dark-2);white-space:nowrap;min-width:0}
+.motto-foot{font-size:14px;color:var(--text-2);margin:8px 0 28px}
+@media (min-width:1200px){
+  .motto{display:block}
+  .head.nomotto .motto{display:none}
+  .motto-foot{display:none}
+}
 .env{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font-size:14px;color:var(--on-dark-2)}
 .env svg{width:16px;height:16px}
 

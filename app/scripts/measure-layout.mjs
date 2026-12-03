@@ -569,6 +569,48 @@ async function reducedMotion(page) {
   });
 }
 
+/**
+ * REPORT-H6 H36 (SPEC 8 draft 17): from 1200 px the line stands in the header
+ * between the navigation and the account indicator, 14 px, secondary colour on
+ * dark, and the header stays on one line; below 1200 px it stands at the foot
+ * of the page instead. Returns failures.
+ */
+const MOTTO = "Stops watch one price. Breaker watches the whole account.";
+async function mottoChecks(page, w) {
+  return page.evaluate(([w, MOTTO]) => {
+    const out = [];
+    const vis = (e) => !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden";
+    const head = document.querySelector("header .head");
+    const motto = document.querySelector("header .motto");
+    const foot = document.querySelector(".motto-foot");
+    const nav = document.querySelector("header .tabs");
+    const env = document.querySelector("header .env");
+    // One line: no two children of the header bar stand above each other.
+    const kids = [...head.children].filter(vis).map((e) => e.getBoundingClientRect());
+    const fixedNav = getComputedStyle(nav).position === "fixed";
+    const row = kids.filter((r, i) => !(fixedNav && head.children[i] === nav));
+    const mid = (r) => (r.top + r.bottom) / 2;
+    if (row.some((r) => Math.abs(mid(r) - mid(row[0])) > 4)) out.push("the header is not on one line");
+    if (w >= 1200) {
+      if (!vis(motto)) out.push("from 1200 px the line is not in the header");
+      else {
+        if (motto.textContent.trim() !== MOTTO) out.push(`the header line reads "${motto.textContent.trim()}"`);
+        const m = motto.getBoundingClientRect();
+        if (m.left < nav.getBoundingClientRect().right - 1 || m.right > env.getBoundingClientRect().left + 1) out.push("the line does not stand between the navigation and the account indicator");
+        const cs = getComputedStyle(motto);
+        if (cs.fontSize !== "14px" || cs.color !== "rgb(180, 194, 182)") out.push(`the line is ${cs.fontSize} in ${cs.color}, not 14px in #B4C2B6`);
+        if (motto.scrollWidth > motto.clientWidth + 1) out.push("the header line is cut");
+      }
+      if (vis(foot)) out.push("from 1200 px the line also stands at the foot");
+    } else {
+      if (vis(motto)) out.push("below 1200 px the line is still in the header");
+      if (!vis(foot) || foot.textContent.trim() !== MOTTO) out.push("below 1200 px the line is not at the foot of the page");
+      else if (foot.getBoundingClientRect().top < document.querySelector("main").getBoundingClientRect().bottom - 1) out.push("the foot line is not below the page's content");
+    }
+    return out;
+  }, [w, MOTTO]);
+}
+
 async function sideways(page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
@@ -690,6 +732,7 @@ for (const vp of VIEWPORTS) {
       if (!(await page.locator("#accountlink").isVisible())) fail(where, "the account name link is gone");
     }
     for (const f of await plainChecks(page)) fail(where, f);
+    for (const f of await mottoChecks(page, vp.width)) fail(where, f);
     if (pg.name === "stress") {
       for (const f of await stressLayout(page, vp.width)) fail(where, f);
       for (const f of await valueFit(page)) fail(where, f);
@@ -865,6 +908,25 @@ for (const vp of VIEWPORTS) {
   const overErr = await sideways(page);
   if (overErr > 0) fail(`${vp.name} rule`, `long error text scrolls sideways by ${overErr}px`);
   await page.screenshot({ path: join(screens, `${vp.name}-rule-long-error.png`), fullPage: true });
+
+  // REPORT-H6 H36: with a long account indicator the header stays on one line; the line goes first.
+  if (vp.width >= 1200) {
+    await open(page, "");
+    await page.evaluate(() => {
+      document.getElementById("envlabel").textContent = "Account Cy2kRRYbLWnBN6bwgTbwk5xJ7tim8561xD8fAreMYETU";
+      window.dispatchEvent(new Event("resize"));
+    });
+    await page.waitForTimeout(150);
+    const long = await page.evaluate(() => {
+      const head = document.querySelector("header .head");
+      const kids = [...head.children].filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none");
+      const mids = kids.map((e) => (e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 2);
+      const motto = document.querySelector("header .motto");
+      return { oneLine: mids.every((m) => Math.abs(m - mids[0]) <= 4), overflow: head.scrollWidth > head.clientWidth + 1, motto: !!motto && getComputedStyle(motto).display !== "none" };
+    });
+    if (!long.oneLine || long.overflow) fail(`${vp.name} header long account`, "the header does not stay on one line");
+    if (long.motto && vp.width <= 1440) fail(`${vp.name} header long account`, "the line stays although the account indicator needs the room");
+  }
 
   // REPORT-H6 H34: every kind of control answers hover, press and keyboard focus, on every page.
   if (vp.name === "1260" || vp.name === "390") {
