@@ -319,12 +319,9 @@ function tourView(): string {
   return `<div><strong>Show the rule’s effect</strong><small class="note">The buffer with the rule from the Rule page, as a second line from its trip point.</small></div><div class="btnrow"><label class="toggle"><input type="checkbox" id="ruletoggle" ${ruleLine ? "checked" : ""}> Show the rule’s effect</label></div>`;
 }
 
+/** A neutral badge with the ticker's initials (no imitation logos; real accounts hold up to 115 markets). */
 function assetIcon(symbol: string): string {
-  if (symbol === "SOL")
-    return '<span class="asseticon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="#b9bbff"><path d="M5 3h13l-3 3H2zM2 8.5h13l3 3H5zM5 14h13l-3 3H2z"/></svg></span>';
-  if (symbol === "NVDA")
-    return '<span class="asseticon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="#badd80" stroke-width="1.65"><path d="M1 10s4-6 10-5c4 0 7 5 7 5s-4 5-8 5-7-3-7-3"/><circle cx="10" cy="10" r="2.5"/></svg></span>';
-  return `<span class="asseticon" aria-hidden="true"><svg viewBox="0 0 20 20"><text x="10" y="14" text-anchor="middle" font-size="10" font-weight="600" fill="#dfe3d8" font-family="BI, sans-serif">${esc(symbol.slice(0, 3))}</text></svg></span>`;
+  return `<span class="badge" aria-hidden="true">${esc(symbol.slice(0, 2))}</span>`;
 }
 
 /** The stop that fires first in a fall: the highest trigger for a long, the lowest for a short. */
@@ -385,11 +382,9 @@ function chart(): string {
     return d + ` L${x(end)} ${y(f(end))}`;
   };
   const base = (s: number) => evaluate(acct, sc, s).buffer;
-  const font = small ? 11 : 12;
-  const label = (xx: number, yy: number, str: string, color: string, anchor = "start") =>
-    `<text x="${xx}" y="${yy}" text-anchor="${anchor}" fill="${color}" font-size="${font}">${str}</text>`;
+  const label = (xx: number, yy: number, str: string, cls: string, anchor = "start") => `<text x="${xx}" y="${yy}" text-anchor="${anchor}" class="${cls}">${str}</text>`;
   let grid = "";
-  for (const v of yTicks(top)) grid += `<path d="M${L} ${y(v)}H${R}" stroke="#424c42" stroke-width=".8"/>${label(L - 8, y(v) + 3, v + "×", "#c1cbbd", "end")}`;
+  for (const v of yTicks(top)) grid += `<path d="M${L} ${y(v)}H${R}" class="grid"/>${label(L - 8, y(v) + 3, v + "×", "ax", "end")}`;
   const sx = x(shock), b = base(shock), sy = y(b);
   const labelX = Math.max(L + 32, Math.min(R - 29, sx));
   const yR = y(threshold());
@@ -401,11 +396,11 @@ function chart(): string {
       const ruled = (s: number) => withRule(acct, sc, s, sketch, tp)!.buffer;
       let d = `M${x(tp)} ${y(base(tp))} L${x(tp)} ${y(ruled(tp))}`;
       for (let i = Math.ceil((tp / max) * n + 0.001); i <= n; i++) d += ` L${x((i * max) / n)} ${y(ruled((i * max) / n))}`;
-      ruleSvg = `<path d="${d}" stroke="#bbe3c1" stroke-width="2.5" fill="none" stroke-linejoin="round"/>${label(x(tp) + 8, y(ruled(tp)) - 8, "With rule", "#bbe3c1")}${shock >= tp ? `<circle cx="${sx}" cy="${y(ruled(shock))}" r="5" fill="#bbe3c1" stroke="#202722" stroke-width="2.5"/>` : ""}`;
+      ruleSvg = `<path d="${d}" class="l-with"/>${label(x(tp) + 8, y(ruled(tp)) - 8, "With rule", "t-with")}${shock >= tp ? `<circle cx="${sx}" cy="${y(ruled(shock))}" r="5" class="dot with"/>` : ""}`;
     }
   }
   const ticks = [0, max / 3, (2 * max) / 3, max];
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Simulated account buffer as ${esc(sc.primary)} declines; selected buffer ${ratio(b)}"><defs><linearGradient id="wash" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#ff995e" stop-opacity=".23"/><stop offset="1" stop-color="#ff995e" stop-opacity=".015"/></linearGradient></defs>${grid}<path d="${path(shock, base)} L${sx} ${B}H${L}Z" fill="url(#wash)"/><path d="M${L} ${yR}H${R}" stroke="#bcc3ab" stroke-dasharray="4 5" stroke-width=".9"/>${label(R - 2, yR - 6, "Rule " + ratio(threshold()), "#d5d9c9", "end")}<path d="M${L} ${y(1)}H${R}" stroke="#bb8570" stroke-dasharray="2 5"/>${label(R - 2, y(1) - 6, "Liquidation", "#deb8a7", "end")}<path d="${path(max, base)}" stroke="#a9b5a7" stroke-width="2" stroke-dasharray="4 4" fill="none"/>${ruleSvg}<path d="${path(shock, base)}" stroke="#ff995e" stroke-width="3" fill="none"/><path d="M${sx} ${T - 3}V${B}" stroke="#c1b6a4" stroke-dasharray="2 4"/><circle cx="${sx}" cy="${sy}" r="7" fill="#ff995e" stroke="#202722" stroke-width="3"/><rect x="${labelX - 30}" y="0" width="60" height="20" rx="4" fill="#ff975f"/>${label(labelX, 14, pct(shock), "#24281f", "middle")}${ticks.map((v, i) => label(x(v), H - 8, v ? "−" + Math.round(v) + "%" : "Now", "#bac4b7", i === 3 ? "end" : i === 0 ? "start" : "middle")).join("")}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Simulated account buffer as ${esc(sc.primary)} declines; selected buffer ${ratio(b)}">${grid}<path d="${path(shock, base)} L${sx} ${B}H${L}Z" class="wash"/><path d="M${L} ${yR}H${R}" class="l-trigger"/>${label(R - 2, yR - 6, "Proposed trigger " + ratio(threshold()), "t-trigger", "end")}<path d="M${L} ${y(1)}H${R}" class="l-liq"/>${label(R - 2, y(1) - 6, "Liquidation 1.00×", "t-liq", "end")}<path d="${path(max, base)}" class="l-future"/>${ruleSvg}<path d="${path(shock, base)}" class="l-base"/><path d="M${sx} ${T - 3}V${B}" class="l-mark"/><circle cx="${sx}" cy="${sy}" r="6" class="dot"/><rect x="${labelX - 30}" y="0" width="60" height="20" rx="4" class="t-bg"/>${label(labelX, 14, pct(shock), "t-on", "middle")}${ticks.map((v, i) => label(x(v), H - 8, v ? "−" + Math.round(v) + "%" : "0%", "ax", i === 3 ? "end" : i === 0 ? "start" : "middle")).join("")}</svg>`;
 }
 
 function stress(): string {
