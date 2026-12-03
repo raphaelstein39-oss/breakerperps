@@ -1,10 +1,6 @@
 // The `trip` instruction (SPEC.md sections 5 and 7), as the keeper sends it.
 // Account order and flags follow `trip_ix` in programs/breaker/tests/support,
 // which every LiteSVM trip test sends; test/trip.test.ts compares the bytes.
-//
-// Note: programs/breaker/src/trip.rs lists global_config without "writable"
-// in its header comment, but the tested helper passes it writable. This
-// follows the helper (REPORT-A).
 
 import { getProgramDerivedAddress, type Address } from "@solana/kit";
 import { discriminator } from "./discriminator";

@@ -6,15 +6,15 @@
 //! 1. phoenix_program
 //! 2. hawkeye_program
 //! 3. log_authority   Phoenix log authority
-//! 4. global_config   Phoenix global configuration
+//! 4. global_config   writable (rise-public `rust/ix/src/cpi.rs` line 1119)
 //! 5. delegate        PDA `["delegate", trader_account, nonce]`
 //! 6. permission      writable, Phoenix `["permission", authority, delegate]`
 //! 7. trader_account  writable, the rule's trader account
 //! 8. perp_asset_map  writable
 //! 9. orderbook       writable, the rule's market
 //! 10. spline         writable, the orderbook's spline collection
-//! 11.. global trader index accounts (header first, count from the header),
-//!      then active trader buffer accounts (header first, count from the header)
+//! 11.. writable (`cpi.rs` 1122-1129): global trader index accounts (header
+//!      first, then by count), then active trader buffer accounts (likewise)
 
 use phoenix_rise::accounts::PhoenixAccount;
 use phoenix_rise::accounts::multi_arena::MultiArenaHeader;
