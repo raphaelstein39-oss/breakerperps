@@ -1,8 +1,10 @@
 //! Read-only mainnet facts for Breaker (REVIEW-programm.md M2): for every
 //! market in Phoenix's perp asset map the symbol, asset ID, tier-0 max
 //! leverage, risk factors and isolated_only flag, and the arena counts of the
-//! global trader index and active trader buffer. No transaction is built or
-//! sent. Accounts are decoded with the same rise-public decoders the program
+//! global trader index and active trader buffer, and Phoenix's liquidation
+//! fee (REPORT-H6 H35): the global default and exchange portion from the
+//! global configuration, and per market the override flag and rate. No
+//! transaction is built or sent. Accounts are decoded with the same rise-public decoders the program
 //! uses.
 //!
 //! Needs HELIUS_RPC_URL in the environment. The URL holds an API key: it is
@@ -123,9 +125,18 @@ fn main() {
     .num_arenas();
 
     let mut rows = Vec::new();
+    // Liquidation fee per market (rise-public 930d600: perp_asset_map/metadata.rs
+    // lines 75, 76 and 125, read through `risk_params()` and `asset_flags()`).
+    let mut fees = Vec::new();
     for entry in map.iter() {
         let entry = entry.expect("perp asset map entry decodes");
         let risk = entry.metadata.risk_params();
+        fees.push((
+            entry.symbol.as_str().to_string(),
+            entry.metadata.static_market_params().asset_id(),
+            entry.metadata.asset_flags().has_liquidation_fee_override,
+            risk.liquidation_fee_bps,
+        ));
         rows.push((
             entry.metadata.static_market_params().asset_id(),
             entry.symbol.as_str().to_string(),
@@ -166,6 +177,37 @@ fn main() {
                 rf[0]
             )),
             None => md.push_str(&format!("- {id}: NOT FOUND among active perp markets\n")),
+        }
+    }
+    // Global configuration, rise-public 930d600 global_config.rs line 249 and the accessor after it.
+    let global_fee = config.global_liquidation_fee_bps();
+    let exchange_portion = config.liquidation_fee_exchange_portion_bps();
+    md.push_str("
+## Liquidation fee
+
+");
+    md.push_str(&format!(
+        "Global configuration at slot {config_slot}, perp asset map at slot {slot} (the same reads as above). Fields as rise-public `930d600` names them: `rust/accounts/src/global_config.rs` line 249 and the accessor after it, `rust/accounts/src/perp_asset_map/metadata.rs` lines 75, 76 and 125. A market's `liquidation_fee_bps` applies only if its `has_liquidation_fee_override` flag is set; otherwise the global default applies.
+
+"
+    ));
+    md.push_str(&format!("- `global_liquidation_fee_bps`: {global_fee}
+"));
+    md.push_str(&format!("- `liquidation_fee_exchange_portion_bps`: {exchange_portion} (the share of each liquidation fee routed to the exchange fee pool)
+
+"));
+    md.push_str("| Symbol | asset_id | has_liquidation_fee_override | liquidation_fee_bps | Effective rate (bps) |
+|---|---|---|---|---|
+");
+    for want in ["SOL", "BTC", "ETH", "NVDA"] {
+        match fees.iter().find(|f| f.0 == want) {
+            Some((symbol, id, has, bps)) => md.push_str(&format!(
+                "| {symbol} | {id} | {has} | {bps} | {} |
+",
+                if *has { *bps } else { global_fee }
+            )),
+            None => md.push_str(&format!("| {want} | not found | | | |
+")),
         }
     }
     print!("{md}");
