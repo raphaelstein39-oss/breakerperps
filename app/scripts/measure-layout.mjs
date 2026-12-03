@@ -180,6 +180,8 @@ for (const vp of VIEWPORTS) {
     });
     if (rows.length !== 2) fail("390 compare", `expected 2 stop rows, found ${rows.length}`);
     for (const r of rows) if (r.top < 0 || r.bottom > r.navTop) fail("390 compare", `stop row not fully visible above the navigation: ${r.text} (${r.top.toFixed(0)}–${r.bottom.toFixed(0)}, nav at ${r.navTop.toFixed(0)})`);
+    // What the phone shows without scrolling.
+    await page.screenshot({ path: join(screens, "390-compare-viewport.png") });
     await page.evaluate(() => document.querySelectorAll("details.chartbox").forEach((d) => (d.open = true)));
     await page.waitForTimeout(150);
     await page.screenshot({ path: join(screens, "390-compare-chart-open.png"), fullPage: true });
