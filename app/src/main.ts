@@ -41,6 +41,7 @@ import { breakerLimits, gateInputFor, parseWithField, PHOENIX_GRANTS, reviewBloc
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
 import { esc, fmtUnits, icon, money, pair, ratio, short, statusLines } from "./html";
 import { liveActivityHtml } from "./live-activity";
+import { decimalField } from "./decimal";
 import { accountDraft, deploymentRowsHtml, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 
 // ---------------------------------------------------------------------------
@@ -558,7 +559,18 @@ function readForm(): void {
   const f = $("ruleform") as HTMLFormElement | null;
   if (!f) return;
   const get = (k: string) => (f.elements.namedItem(k) as HTMLInputElement | HTMLSelectElement).value;
-  draft = { threshold: get("threshold"), symbol: get("symbol"), max: get("max"), min: get("min"), limit: get("limit"), days: Number(get("days")) };
+  // Number fields: a comma becomes a dot in the field, the caret stays (review H11).
+  const num = (k: string) => {
+    const el = f.elements.namedItem(k) as HTMLInputElement;
+    const { shown, value } = decimalField(el.value);
+    if (shown !== el.value) {
+      const at = el.selectionStart;
+      el.value = shown;
+      if (at !== null) el.setSelectionRange(at, at);
+    }
+    return value;
+  };
+  draft = { threshold: num("threshold"), symbol: get("symbol"), max: num("max"), min: num("min"), limit: num("limit"), days: Number(get("days")) };
   const { ok, error, field: bad } = parseForm();
   $("summary")!.innerHTML = summaryHtml(ok, draft.days);
   $("limits")!.innerHTML = limitsHtml(ok, accountName(), draft.days, view.kind);

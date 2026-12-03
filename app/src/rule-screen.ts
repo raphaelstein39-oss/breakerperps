@@ -85,8 +85,9 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
   const symbolUnit = l ? esc(l.symbol) : "";
   const label = (key: Field, text: string, control: string) =>
     `<label class="${bad === key ? "bad" : ""}">${text}${control}<span class="fielderror" id="err-${key}" role="status">${bad === key ? esc(error) : ""}</span></label>`;
-  const num = (key: keyof Draft, step: string, min: string) =>
-    `<input id="${key}" name="${key}" type="number" inputmode="decimal" step="${step}" min="${min}" required value="${esc(String(draft[key]))}" aria-describedby="err-${key}">`;
+  // Text, not type="number": a number field shows the browser's own decimal separator (review H11).
+  const num = (key: keyof Draft) =>
+    `<input id="${key}" name="${key}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" required value="${esc(String(draft[key]))}" aria-describedby="err-${key}">`;
   const limitText = l?.side === "short" ? "Price limit · % above the mark" : "Price limit · % below the mark";
   const demo = kind === "demo";
   const action = demo
@@ -97,7 +98,7 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
     i.heading("Configure rule", "", demo ? "A preview with the sample account. Load your own account to arm a rule on chain." : "") +
     i.snapshot +
     `<div class="split"><div><section class="panel"><div class="phead">${icon("sliders")}<h2>Execution limits</h2></div><form id="ruleform" novalidate><div class="fields">` +
-    label("threshold", "Trigger · buffer below × maintenance", num("threshold", ".01", "1.01")) +
+    label("threshold", "Trigger · buffer below × maintenance", num("threshold")) +
     label(
       "symbol",
       "Position to reduce",
@@ -105,9 +106,9 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
         .map((x) => `<option value="${esc(x.symbol)}" ${x.symbol === draft.symbol ? "selected" : ""} ${x.reducible ? "" : "disabled"}>${esc(x.symbol)} ${x.side}${x.reducible ? "" : " · not crypto, not reducible in v1"}</option>`)
         .join("")}</select>`,
     ) +
-    label("max", `Maximum sale${symbolUnit ? " · " + symbolUnit : ""}`, num("max", "any", "0")) +
-    label("min", `Minimum fill${symbolUnit ? " · " + symbolUnit : ""}`, num("min", "any", "0")) +
-    label("limit", limitText, num("limit", ".01", "0")) +
+    label("max", `Maximum sale${symbolUnit ? " · " + symbolUnit : ""}`, num("max")) +
+    label("min", `Minimum fill${symbolUnit ? " · " + symbolUnit : ""}`, num("min")) +
+    label("limit", limitText, num("limit")) +
     label("days", "Expires after", `<select name="days" id="days">${[1, 3, 7].map((n) => `<option value="${n}" ${n === draft.days ? "selected" : ""}>${n}${n === 1 ? " day" : " days"}</option>`).join("")}</select>`) +
     `</div><p class="fieldnote">${capNote(l, i.risk, kind, i.risksLoading)}</p></form></section></div>` +
     `<aside><section class="summary"><div class="caption">Consequence</div><div id="summary">${summaryHtml(ok, draft.days)}</div></section>` +

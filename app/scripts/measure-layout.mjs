@@ -449,6 +449,36 @@ for (const vp of VIEWPORTS) {
   await ctx.close();
 }
 
+// Review H11: the rule form's number fields show a dot and accept a comma,
+// in an English and a German browser. Typed with the keyboard.
+for (const locale of ["en-US", "de-DE"]) {
+  const where = `1260 rule ${locale}`;
+  const ctx = await browser.newContext({ viewport: { width: 1260, height: 900 }, deviceScaleFactor: 1, locale });
+  const page = await ctx.newPage();
+  await open(page, "#rule");
+  const fields = ["threshold", "max", "min", "limit"];
+  const shown = await page.evaluate((ids) => ids.map((id) => [id, document.getElementById(id)?.type, document.getElementById(id)?.value]), fields);
+  for (const [id, type] of shown) if (type === "number") fail(where, `#${id} is a number field: the browser shows its own decimal separator`);
+  for (const [field, typed, want, text] of [
+    ["threshold", "2,5", "2.5", "below 2.50×"],
+    ["limit", "1,25", "1.25", "98.75% of the mark"],
+  ]) {
+    try {
+      await page.click(`#${field}`, { clickCount: 3 });
+      await page.keyboard.press("Control+A");
+      await page.keyboard.type(typed);
+      await page.waitForTimeout(100);
+      const v = await page.evaluate((id) => document.getElementById(id).value, field);
+      if (v !== want) fail(where, `typed "${typed}" into #${field}, the field shows "${v}" (want "${want}")`);
+      const summary = await page.evaluate(() => document.querySelector("#summary")?.textContent ?? "");
+      if (!summary.includes(text)) fail(where, `typed "${typed}" into #${field}, the consequence does not say "${text}"`);
+    } catch (e) {
+      fail(where, `typing "${typed}" into #${field} failed: ${String(e.message).split(String.fromCharCode(10))[0]}`);
+    }
+  }
+  await ctx.close();
+}
+
 await browser.close();
 server.close();
 if (external.length) fail("network", `requests outside the app: ${[...new Set(external)].join(", ")}`);
