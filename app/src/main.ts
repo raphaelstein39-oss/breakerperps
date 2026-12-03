@@ -8,7 +8,8 @@ import { isAddress } from "@solana/kit";
 import { permissionState, type PermissionState } from "../../packages/core/src/permission-state";
 import { slippageWithinCap } from "../../packages/core/src/cap";
 import { DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
-import { accountScenarios, axisTop, openingScenario, scenarioEffect, sliderMax as sliderMaxFor } from "../../packages/core/src/scenarios";
+import { axisTop, openingScenario, scenarioEffect } from "../../packages/core/src/scenarios";
+import { accountModel } from "./account-model";
 import { evaluate, tripPoint, withRule, worstAccepted, type Scenario, type StressAccount } from "../../packages/core/src/stress";
 import { lotsFromUnits, unitsFromLots } from "../../packages/core/src/units";
 import { legsFromTraderState, traderIdentity, type Leg, type MarketInfo } from "./account";
@@ -160,19 +161,13 @@ async function loadAccount(authority: string): Promise<void> {
     const { legs, skipped } = legsFromTraderState(state, markets);
     if (legs.length === 0) throw new Error("This account has no open positions in its cross-margin subaccount.");
     const [margin, traderCheck] = await Promise.all([hawkeyeMargin(rpcUrl, authority), traderAccountCheck(authority, traderIdentity(state))]);
-    const account: StressAccount = {
-      ec: margin.ec,
-      mm: margin.mm,
-      positions: legs.map((l) => ({ symbol: l.symbol, units: l.units, mark: l.mark, maintenanceRate: l.maintenanceRate })),
-    };
-    const scenarios = accountScenarios(account.positions);
-    const opening = openingScenario(account, scenarios);
+    const { account, scenarios, opening, sliderMax } = accountModel(legs, margin);
     view = {
       kind: "account",
       account,
       legs,
       scenarios,
-      sliderMax: sliderMaxFor(account, opening),
+      sliderMax,
       authority,
       loadedAt: Date.now(),
       apiSlot: String((state as { slot?: unknown }).slot ?? ""),
