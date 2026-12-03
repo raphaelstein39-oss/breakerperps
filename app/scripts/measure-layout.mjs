@@ -11,16 +11,23 @@
 //     visible focus ring.
 // Screenshots go to the folder given as the second argument.
 //
+// Live activity (SPEC 8.3, review H1 to H3, H7): if the dist holds
+// measure/live-activity.html, the activity page for a real account is
+// rendered from the recorded trip (a fixture, see that page) in five states
+// and checked the same way, with screenshots <width>-live-<state>.png.
+//
 // Usage: node app/scripts/measure-layout.mjs <dist dir> <screens dir>
-// Build the dist with a placeholder RPC, so no real RPC URL is bundled and
+// Build the dist with the measurement config (it reads no env file and adds
+// the fixture page) and a placeholder RPC, so no real RPC URL is bundled and
 // the page makes no request outside the app (any such request fails the run):
-//   cd app && VITE_RPC_URL=http://127.0.0.1:9 bunx vite build --outDir /tmp/breaker-dist --emptyOutDir
+//   cd app && VITE_RPC_URL=http://127.0.0.1:9 bunx vite build --config measure/vite.config.ts --outDir /tmp/breaker-dist --emptyOutDir
 //   node scripts/measure-layout.mjs /tmp/breaker-dist /tmp/breaker-screens
 // playwright-core comes from PLAYWRIGHT_CORE (path to its index.mjs), by
 // default ~/breaker-tools/node_modules/playwright-core (1.49.1, Chromium 1148).
 
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { extname, join } from "node:path";
 import { homedir } from "node:os";
 
@@ -277,6 +284,33 @@ for (const vp of VIEWPORTS) {
     if (await page.$("#demofill")) fail(`${vp.name} flow revoke`, "Simulate fill still offered after revoke");
     await stateChecks(`${vp.name} flow revoked`);
     await page.screenshot({ path: join(screens, `${vp.name}-flow-revoked.png`), fullPage: true });
+  }
+
+  // The live activity page from the recorded trip (measure/live-activity.ts).
+  if (existsSync(join(dist, "measure/live-activity.html"))) {
+    const SIG = "3eqmajdh5dD6PdszJYypEgYzSYxVCdmVimRQmevsKp6wxpfXuG7AgMGF7DfvHkLM3wrveyFmmboP2byCEwGfnqLr";
+    const LIVE = {
+      armed: { want: ["Rule armed", "Armed", "Granted · 1 order", "buy back up to 0.5405 BTC", "Minimum fill0.0001 BTC", "Maximum buy price101% of the mark at execution", "Shown in the keeper's own log", "Fixture, not a live account"], links: 0 },
+      executed: { want: ["Executed once", "Used up", "Bought back 0.5405 BTC", "0.5405 BTC short → flat", "0.0001–0.5405 BTC", "Buffer immediately after execution", "Position reduced"], links: 3 },
+      expired: { want: ["Rule expired", "Expired", "can no longer execute", "Arm a new rule"], links: 0 },
+      leftover: { want: ["No rule armed", "Granted · rule disarmed (arming nonce 7)", "Connect wallet"], links: 0 },
+      unreadable: { want: ["Executed once", "Details could not be read from the transaction log.", "Account buffer now"], links: 3 },
+    };
+    for (const [state, c] of Object.entries(LIVE)) {
+      const where = `${vp.name} live ${state}`;
+      await page.goto("about:blank");
+      await page.goto(`${base}/measure/live-activity.html#${state}`);
+      await page.waitForFunction((s) => document.body.dataset.ready === s, state, { timeout: 5000 }).catch(() => fail(where, "the fixture page did not render"));
+      const t = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
+      for (const w of c.want) if (!t.includes(w)) fail(where, `lacks "${w}"`);
+      if (/\blots\b/.test(t)) fail(where, "shows raw lots although the market's decimals are known");
+      if (/Asset \d/.test(t)) fail(where, "names the market by its asset id");
+      if (/not running|is running/.test(t)) fail(where, "states whether the keeper runs");
+      const links = await page.evaluate((sig) => document.querySelectorAll(`main a[href="https://explorer.solana.com/tx/${sig}"]`).length, SIG);
+      if (links !== c.links) fail(where, `${links} links to the recorded transaction, expected ${c.links}`);
+      await stateChecks(where);
+      if (vp.name !== "320") await page.screenshot({ path: join(screens, `${vp.name}-live-${state}.png`), fullPage: true });
+    }
   }
 
   // One long error text on the rule screen.

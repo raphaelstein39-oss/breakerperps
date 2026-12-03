@@ -208,6 +208,7 @@ a{color:inherit}
 .pair b{text-align:right;font-weight:600;overflow-wrap:anywhere}
 .summary .pair{border-color:var(--dark-line)}
 .summary .pair span{color:var(--on-dark-2)}
+.summary .bodycopy{color:var(--on-dark)}
 .warning{background:var(--critical-bg);color:var(--critical);border-left:3px solid var(--critical);border-radius:0 8px 8px 0;padding:12px 16px;margin-top:12px;font-size:14px}
 .warning b{display:block}
 .warning .big{font-size:22px;font-weight:650}
