@@ -61,13 +61,22 @@ test("item 2: Refresh keeps every value the trader typed, in all fields", () => 
   expect(refreshedDraft(old, typed("threshold", "symbol", "max", "min", "limit", "days"), [SOL, ETH])).toEqual(old);
 });
 
-test("item 2: fields the trader did not type get the new defaults; the price limit waits for the risk values", () => {
+test("item 2: fields the trader did not type get the new defaults", () => {
   const legs = [SOL, leg("ETH", 2, 200n, 3, 1600.2)];
   const old = { ...accountDraft([SOL, ETH]), limit: "1.50" };
-  expect(refreshedDraft(old, typed(), legs)).toEqual(accountDraft(legs));
-  expect(refreshedDraft(old, typed(), legs).limit).toBe("");
+  // Same position (ETH): the price limit default already shown stays, so Refresh does not
+  // blank it and fill it again (item 1); limitWhenRisksRead sets it again once read.
+  expect(refreshedDraft(old, typed(), legs)).toEqual({ ...accountDraft(legs), limit: "1.50" });
   const kept = refreshedDraft({ ...old, limit: "0.7" }, typed("limit"), legs);
   expect(kept).toEqual({ ...accountDraft(legs), limit: "0.7" });
+});
+
+test("item 2: another position by default after Refresh: its price limit waits for the risk values", () => {
+  const old = { ...accountDraft([SOL, ETH]), limit: "1.50" };
+  // ETH closed in the meantime, SOL is now the default position.
+  const d = refreshedDraft(old, typed(), [SOL]);
+  expect(d.symbol).toBe("SOL");
+  expect(d.limit).toBe("");
 });
 
 test("item 2: typed sizes keep their position; a position that is gone is reported by the normal validation", () => {
@@ -85,4 +94,18 @@ test("item 2: typed sizes keep their position; a position that is gone is report
   // Only a size typed, the position gone: the size still belongs to SOL, not to the new default.
   const sizeOnly = refreshedDraft(old, typed("max"), [ETH]);
   expect(sizeOnly.symbol).toBe("SOL");
+});
+
+// Seen in the running app (REPORT-H4): during Refresh the kept price limit is
+// valid, and the gate said "could not be read" while the cap was still being read.
+import { blockerWhileRisksRead, READING_CAP } from "../src/rule-screen";
+import { gateInputFor, reviewBlocker } from "../src/rule-view";
+
+test("item 1: while the risk values are read the gate's missing cap says it is being read, not that it failed", () => {
+  const p = parseWithField({ ...accountDraft([SOL, ETH]), limit: "1.50" }, ETH, null).ok!;
+  const gate = reviewBlocker(gateInputFor({ kind: "account", stale: false, parsed: p, record: null, deployment: undefined, rule: null, now: 1_800_000_000n, walletAddress: null, authority: "W", traderCheck: { ok: true, displayed: null, armed: "", reason: "" } }));
+  expect(gate).toBe("The price cap could not be read from chain.");
+  expect(blockerWhileRisksRead(gate, true)).toBe(READING_CAP);
+  expect(blockerWhileRisksRead(gate, false)).toBe(gate);
+  expect(blockerWhileRisksRead("Breaker is not deployed on mainnet yet. Arming is disabled.", true)).toBe("Breaker is not deployed on mainnet yet. Arming is disabled.");
 });

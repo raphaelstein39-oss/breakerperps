@@ -257,8 +257,8 @@ export function limitWhenRisksRead(draft: Draft, risks: Map<string, MarketRisk>,
 
 /**
  * REPORT-H4 item 2, SPEC 8.2: Refresh keeps every value the trader typed
- * (`typed`); the other fields get the defaults of the new snapshot, the price
- * limit again once the risk values are read. Sizes are in the units of their
+ * (`typed`); the other fields get the defaults of the new snapshot (the price
+ * limit of the same position stays as shown until the risk values are read). Sizes are in the units of their
  * position, so typed sizes keep that position chosen. A kept value that no
  * longer fits is reported by the normal validation.
  */
@@ -270,5 +270,18 @@ export function refreshedDraft(old: Draft, typed: ReadonlySet<Field>, legs: Leg[
   }
   const out: Draft = { ...next };
   for (const f of typed) (out as unknown as Record<Field, string | number>)[f] = old[f];
+  // An untyped price limit of the same position is the default already shown: it stays, so the
+  // field is not blanked and filled again (item 1); limitWhenRisksRead sets it once more when read.
+  if (!typed.has("limit") && out.symbol === old.symbol) out.limit = old.limit;
   return out;
+}
+
+/**
+ * REPORT-H4 item 1, seen in the running app: during Refresh the kept price
+ * limit is valid, so the gate (rule-form.ts, unchanged) runs while the market's
+ * risk values are still being read and reports the missing cap as a failure.
+ * Until they are read, that reason says they are being read.
+ */
+export function blockerWhileRisksRead(blocker: string, risksLoading: boolean): string {
+  return risksLoading && blocker === "The price cap could not be read from chain." ? READING_CAP : blocker;
 }

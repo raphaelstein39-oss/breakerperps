@@ -44,7 +44,7 @@ import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected 
 import { esc, fmtUnits, icon, money, pair, ratio, short, statusLines } from "./html";
 import { liveActivityHtml } from "./live-activity";
 import { decimalField } from "./decimal";
-import { accountDraft, choicesHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, refreshedDraft, whileRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
+import { accountDraft, choicesHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, refreshedDraft, whileRisksRead, blockerWhileRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 
 // ---------------------------------------------------------------------------
 // State
@@ -545,7 +545,7 @@ function gateState(p: Parsed | null): GateInput {
 }
 
 /** The demo needs no gate: its button arms a local example. */
-const ruleBlocker = (p: Parsed | null) => (view.kind === "demo" ? "" : reviewBlocker(gateState(p)));
+const ruleBlocker = (p: Parsed | null) => (view.kind === "demo" ? "" : blockerWhileRisksRead(reviewBlocker(gateState(p)), chain.risks === undefined));
 
 const FIELD_KEYS: Field[] = ["threshold", "symbol", "max", "min", "limit", "days"];
 
