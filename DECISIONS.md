@@ -35,3 +35,8 @@ One line per decision: date, decision, reason. Newest at the bottom. See `CLAUDE
 | 2026-12-02 | Deployment rows: program ID from `program-id.ts`, deployed state and upgrade authority from the program and programdata accounts on chain; build commit shown as "Not recorded on chain" | No on-chain source for the commit; owner to decide where it should come from |
 | 2026-12-02 | Favicon widens the mark's cut to 10 units (of 100); header and share image keep the traced 5.66 | At 16 px the traced gap closes; 8 was barely visible, 12 too heavy |
 | 2026-12-03 | Web app written in plain TypeScript with Vite, without React | Agent's choice while porting the reference (plain HTML/JS). SPEC section 3 lists React: not decided, owner asked |
+| 2026-12-03 | The web app stays plain TypeScript with Vite, no React (replaces the open row of the same day) | Owner's decision; SPEC draft 8 section 3 says "TypeScript without a UI framework" |
+| 2026-12-03 | Real-account scenarios: markets fall, markets rise, largest position moves against the trader; the page opens on whichever of the first two lowers the buffer more (replaces the agent's choice of 2 December) | Owner's decision, SPEC draft 8 section 8.1 |
+| 2026-12-03 | The build commit comes from `deployments/mainnet.json` (commit, SHA-256 of the deployed program file, date, slot), labelled as recorded in the repo | Owner's decision, SPEC draft 8 section 11b |
+| 2026-12-03 | The app shows chain state only; "last observed" lives in the keeper log | Owner's decision, SPEC draft 8 section 8.3 |
+| 2026-12-03 | Design: Moss Light (`design/Breaker-Claude-Design-Handoff.md`), no Shadow mode | Owner's decision, SPEC draft 8 section 8 |

@@ -1,6 +1,6 @@
 # Breaker v1 specification
 
-Status: draft 6, 2 December 2026, after the gate test (`GATE-RESULT.md`), the first program review and its follow-up (`REVIEW-programm.md`). This file is the single source of truth. Change it first, then the code.
+Status: draft 8, 3 December 2026, after the gate test (`GATE-RESULT.md`), the program review (`REVIEW-programm.md`), the first build of the web app and the Moss Light design handoff. This file is the single source of truth. Change it first, then the code.
 
 ## 1. Problem and user
 
@@ -21,7 +21,7 @@ Breaker lets the trader sign one account-level rule: when the account's collater
 
 | Component | Tech | Job |
 |---|---|---|
-| Web app | Vite, React, TypeScript, `@ellipsis-labs/rise`, `@solana/kit` | Read-only stress test, rule setup, signing, monitoring |
+| Web app | Vite, TypeScript without a UI framework, `@ellipsis-labs/rise`, `@solana/kit` | Read-only stress test, rule setup, signing, monitoring |
 | Program | Rust, Pinocchio, fork of `programs/close-position-and-withdraw` in rise-public | `arm`, `disarm`, `trip` |
 | Keeper | Bun, TypeScript | Watch armed accounts, call `trip`, report confirmed outcomes |
 
@@ -128,11 +128,17 @@ Gate result, 2 December: this path works for orders. The single action survives 
 
 ## 8. Web app
 
-Screens. Visual reference: `design/Breaker-Vorschau-v2.html` (warm light workspace, dark risk chart, orange scenario point). Desktop first; the same layout collapses to one column on phones. Where the reference and this file differ, this file wins.
+Screens. Visual reference: `design/Breaker-Claude-Design-Handoff.md` (Moss Light, 3 December: light green-grey workspace, one dark green result area per view, pale green line with the rule, dashed salmon line without). It replaces `design/Breaker-Vorschau-v2.html` for colours, type and layout. Desktop up to about 1180 px wide; on phones one column with a fixed bottom navigation (Stress test, Rule, Activity). Where the handoff and this file differ, this file wins. Known differences:
 
-1. **Stress test** (no wallet): enter an address, see account load and margin, apply one of three fixed scenarios with a scale slider, see each position's stop and whether it was reached. The demo link opens in a four-step walkthrough of the reference scenario: both markets fall a little, no stop fires, the account reaches the liquidation level, the same day with the rule. Each step is a fixed slider position with one sentence of text. After the last step the slider is free. The chart can draw the buffer with the rule as a second line, starting at the trip point.
+- The handoff's "Shadow" mode is not built. Shadow is the fallback in section 12 and only the owner activates it. While the program is not deployed, the rule screen works as a preview and arming is blocked with the reason shown.
+- After a successful trip the Phoenix permission is used up. The activity screen never shows it as still active in that state.
+- A refused trip writes nothing, so the live activity list cannot show it from the rule account. Refused attempts appear in the offline demo data and in the keeper's log.
+- The sample account uses 5,900 USDC collateral (section 10), not 5,899. The displayed values are the same.
+- Text on the dark area has a contrast of at least 4.5:1 against the colour directly behind it, and input borders at least 3:1. Measured on 3 December: `#FFB6A1` and `#F3B29B` on `#415D44` give 4.3:1 and 4.1:1, and `#C7CFC0` as an input border on `#F9FAF5` gives 1.5:1.
+
+1. **Stress test** (no wallet): enter an address, see account load and margin, apply one of three fixed scenarios with a scale slider, see each position's stop and whether it was reached. For the sample account the scenarios are: both markets fall (SOL by the slider value, NVDA by 5/7 of it), SOL only, NVDA only. For a real account they are: markets fall (every market by the slider value), markets rise (every market by the slider value), and the largest position moves against the trader. The page opens on whichever of the first two lowers the buffer more. A scenario that raises the buffer says so in words. The slider runs to the move that reaches the liquidation level plus a quarter, at least 9% and at most 50%. The chart's vertical axis follows the starting buffer up to 12×; above that the line is cut off and labelled. The sample account offers a guided comparison of the reference scenario (section 10): the same price path with and without the rule, in three steps the visitor can pick at any time: start, sale, outcome. Both lines run together up to the sale. The line without the rule is dashed and ends at 1.00×; the value beyond it is labelled as a calculated continuation with unchanged positions. The outcome step also says where the account with the rule would reach the liquidation level. A separate button sets NVDA to its stop with SOL unchanged and shows exactly one stop level reached. A reached stop level and a confirmed fill are shown as different things; the model does not simulate stop fills. Outside the comparison the slider is free, and the chart can draw the buffer with the rule as a second line, starting at the trip point.
 2. **Set up breaker**: threshold, position, maximum quantity, minimum fill, price limit, expiry. One screen states in plain words: which account, which market, which direction, how much at most, at what price limit, until when. Below it, separately: what Phoenix's permission allows, and what Breaker's code narrows it to. It also shows the worst accepted outcome: the buffer after a fill of exactly the minimum quantity at exactly the price limit. Only crypto positions can be chosen as the leg to reduce. The form refuses a price limit at or above the cap in section 9. The default price limit is 1.5%, or the market's cap rounded down to 0.1% where that is lower (BTC on mainnet: 1.2%).
-3. **Monitor**: state (armed, tripped), before and after values (effective collateral, maintenance margin, ratio, dollar buffer, position in lots, signed minimum and maximum, actual fill), activity log with transaction links, keeper status, revoke. The Phoenix permission is shown as its own state: granted (1 order), used up, revoked or expired. After a successful trip it is used up.
+3. **Monitor**: state (armed, tripped), before and after values (effective collateral, maintenance margin, ratio, dollar buffer, position in lots, signed minimum and maximum, actual fill), activity log with transaction links, revoke. The app has no backend, so it shows what the chain shows: rule state, permission state and the last confirmed execution with its link. "Last observed" is a value in the keeper's own log; it appears in the app only if the keeper publishes a status file, which is optional and cut first. The Phoenix permission is shown as its own state: granted (1 order), used up, revoked or expired. After a successful trip it is used up.
 
 A stop is shown as "waiting" only if it exists in the account data. Anything simulated is labelled as simulated. UI copy is English.
 
@@ -162,20 +168,24 @@ The formula assumes maintenance margin is 50% of initial margin. Phoenix stores 
 
 ## 10. Reference scenario
 
-Demo account: 350 NVDA long at 150.84 (20× max), 400 SOL long at 72.07 (25× max), 5,900 USDC collateral. At rest: IM 3,793, MM 1,896, buffer 3.11×, score 321.
+Demo account: 350 NVDA long at 150.84 (20× max), 400 SOL long at 72.07 (25× max), 5,900 USDC collateral. At rest: IM 3,793, MM 1,896, buffer 3.11×, score 321. Stops in the sample data: SOL at −8.0% (66.30), NVDA at −5.0% (143.30).
 
-Scenario "risk-off day": NVDA −5%, SOL −7%. Both positions have stops at −8%. This scenario is simulated.
+Scenario: both markets fall, NVDA by 5/7 of SOL's move. The comparison ends at SOL −6.4%, NVDA −4.6%, where neither stop level is reached. This scenario is simulated. Maintenance rates are 2% for SOL and 2.5% for NVDA (section 9), taker fee 0.035%. The model checks the trigger in SOL steps of 0.1 percentage points; the exact crossing of 2.20× is at SOL −2.73%.
 
-| | Without Breaker | With rule: below 2.2×, sell up to 175 NVDA |
+Rule: below 2.20×, sell up to 200 SOL, minimum fill 160, price limit 1.5%.
+
+| | Without Breaker | With the rule |
 |---|---|---|
-| Trip point | none | NVDA −2.0%, SOL −2.7% (NVDA mark 147.89) |
-| Buffer after trip | | 3.4× |
-| Liquidatable at | NVDA −4.4%, SOL −6.2% | NVDA −6.3%, SOL −8.9% |
-| At the full scenario | EC 1,242, MM 1,790, score 1441 | EC 2,038, MM 1,163, score 571 |
+| Trip point | none | SOL −2.8%, NVDA −2.0% (SOL mark 70.05), buffer 2.18× |
+| Buffer after the sale | | 2.54× (200 SOL at 99.8% of the mark, 69.91, fee 4.89) |
+| At SOL −6.4%, NVDA −4.6% | EC 1,642, MM 1,799, buffer 0.91× | EC 2,128, MM 1,529, buffer 1.39× |
+| Liquidatable at | SOL −6.2%, NVDA −4.4% | SOL −7.6%, NVDA −5.4% |
 
-Taker fee used: 0.035%. Price limit at trip: 145.68.
+Worst accepted fill: 160 SOL at exactly the price limit (69.00) gives 2.37× after the sale and moves the liquidation point to SOL −6.96%, NVDA −4.97%.
 
-The table reduces the NVDA leg and serves the read-only stress test. Under the v1 allowlist a live rule on this account would reduce the SOL leg instead. Selling all 400 SOL at the same trip point gives a buffer of 3.15× and moves the liquidation point to NVDA −7.3%, SOL −10.3%.
+The rule buys room, here about 1.4 percentage points of further SOL fall. It does not rule out liquidation, and the app says so. With the rule, NVDA's stop level (reached at SOL −7.0%) comes before the liquidation point.
+
+Until 3 December this section reduced the NVDA leg (sell up to 175 NVDA, both stops at −8%). Under the v1 allowlist a live rule can only reduce a crypto leg, so the reference now reduces SOL, as the design handoff does. Numbers recomputed by Claude on 3 December; the handoff's values match to two decimals.
 
 Finding from the numbers: reducing a leg that is not moving only lowers the margin requirement. Selling 118 NVDA while only SOL falls moves the liquidation point from SOL −14.2% to −15.7%. The stress test must show this effect so the trader picks the leg and quantity knowingly.
 
@@ -204,7 +214,7 @@ Consequence for v1: the reduced leg must be a crypto market (section 2). Equity 
 
 ## 11b. Upgrade authority
 
-Recommendation for the hackathon build: keep the upgrade authority and disclose it. Show program ID, build commit, upgrade authority, permission expiry and a working revoke. Removing the authority would freeze today's bugs, and before the submission only a dedicated demo wallet delegates to this unaudited build. Owner decides before the mainnet deploy.
+Recommendation for the hackathon build: keep the upgrade authority and disclose it. Show program ID, build commit, upgrade authority, permission expiry and a working revoke. Program address and upgrade authority are read from chain. The build commit is not on chain: at deploy time the owner records commit, SHA-256 of the deployed program file, date and slot in `deployments/mainnet.json`, and the app shows the commit from that file, labelled as recorded in the repo. `docs/DEPLOY.md` gives the command that compares the hash with the program on chain. Removing the authority would freeze today's bugs, and before the submission only a dedicated demo wallet delegates to this unaudited build. Owner decides before the mainnet deploy.
 
 ## 12. Fallback: Breaker Shadow
 
