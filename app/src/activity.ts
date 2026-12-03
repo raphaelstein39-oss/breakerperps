@@ -33,6 +33,12 @@ export function currentReceipt(events: BoundEvent[], rule: RuleAccount | null): 
   return events.find((e) => !e.failed && e.log.kind === "trip" && isCurrent(e, rule)) ?? null;
 }
 
+/** The newest successful trip of any arming (SPEC 8.3, "last confirmed execution"); `earlier` when it is not the rule on chain's. */
+export function lastExecution(events: BoundEvent[], rule: RuleAccount | null): { event: BoundEvent; earlier: boolean } | null {
+  const e = events.find((x) => !x.failed && x.instruction === "trip");
+  return e ? { event: e, earlier: !isCurrent(e, rule) } : null;
+}
+
 export const MAX_FAILED_SHOWN = 5;
 
 export interface LogRow {

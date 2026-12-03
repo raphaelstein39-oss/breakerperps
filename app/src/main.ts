@@ -30,7 +30,7 @@ import {
 import { appRpcUrl } from "./env";
 import { confirmSignature, getLatestBlockhash } from "./rpc";
 import { buildArmTransaction, buildRevokeTransaction } from "./actions";
-import { currentReceipt, gateRuleStatus, logEntries, readActivity, revokeDecision, ruleView, type LogRow } from "./activity";
+import { currentReceipt, gateRuleStatus, lastExecution, logEntries, readActivity, revokeDecision, ruleView, type LogRow } from "./activity";
 import { buildPermissionRevokeTransaction } from "./revoke";
 import { deploymentRecord } from "./deployment-record";
 import { armBlocker as gate, deploymentStatus, lotUnits, parseDraft, traderAccountCheck, type Draft, type Parsed, type TraderCheck } from "./rule-form";
@@ -783,7 +783,12 @@ function activityPage(): string {
       ? `<p class="bodycopy">Rule disarmed, permission still granted (arming nonce ${chain.leftover}).</p>${owner === "owner" ? `<button class="lightbtn" id="revokeleft" ${busy ? "disabled" : ""}>Revoke permission</button>` : walletGate}`
       : "";
   const permText = !rr && chain.leftover != null ? "Granted · rule disarmed" : permLabel(chain.permission);
-  const lastExec = receipt ? `<a class="txlink" href="${explorer(receipt.signature)}" target="_blank" rel="noopener">${receipt.blockTime ? utc(receipt.blockTime) : short(receipt.signature)}</a>` : chain.loadingActivity ? "Reading…" : "None";
+  const last = lastExecution(events, rr);
+  const lastExec = last
+    ? `<a class="txlink" href="${explorer(last.event.signature)}" target="_blank" rel="noopener">${last.event.blockTime ? utc(last.event.blockTime) : short(last.event.signature)}</a>${last.earlier ? " · earlier arming" : ""}`
+    : chain.loadingActivity
+      ? "Reading…"
+      : "None";
   const keeper = `<div class="sectionhead"><h2>Keeper</h2></div>${pair("Last observed", "Not available: the keeper is not running yet")}${pair("Last confirmed execution", lastExec)}`;
   const authority = `<div class="sectionhead"><h2>Permission</h2><span class="stand">${permText}</span></div><div class="btnrow">${revokeBlock}</div><p class="reason" style="margin-top:6px">${esc(busy)}</p><div id="error" class="error" role="status">${esc(revokeNotice)}</div>`;
   const log =

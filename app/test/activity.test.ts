@@ -3,7 +3,7 @@ import type { RuleAccount } from "../../packages/core/src/accounts";
 import { POSITION_AUTHORITY_PERMISSION } from "../../packages/core/src/phoenix";
 import type { BoundEvent } from "../src/chain";
 import { armBlocker, type GateInput } from "../src/rule-form";
-import { currentReceipt, gateRuleStatus, leftoverNonces, logEntries, readActivity, revokeDecision, ruleView, type ActivityDeps } from "../src/activity";
+import { currentReceipt, gateRuleStatus, lastExecution, leftoverNonces, logEntries, readActivity, revokeDecision, ruleView, type ActivityDeps } from "../src/activity";
 
 const rule = (nonce: bigint, over: Partial<RuleAccount> = {}): RuleAccount =>
   ({
@@ -166,4 +166,13 @@ test("activity read: no rule, a granted permission left from an earlier arming i
   let out: unknown = null;
   await readActivity(deps, "A", () => true, (r) => (out = r));
   expect(out).toMatchObject({ kind: "ok", leftover: 7n, permission: "none" });
+});
+
+test("last confirmed execution: the newest successful trip of any arming, marked when it is not the rule on chain's (SPEC 8.3)", () => {
+  // Trip, then disarm: no rule, the execution still shows.
+  const events = [arm("arm9", 9n), trip("f", 9n, true), trip("trip7", 7n), arm("arm7", 7n)];
+  expect(lastExecution(events, rule(9n))).toEqual({ event: events[2], earlier: true });
+  expect(lastExecution(events, null)).toEqual({ event: events[2], earlier: true });
+  expect(lastExecution(events, rule(7n, { status: "tripped" }))).toEqual({ event: events[2], earlier: false });
+  expect(lastExecution([arm("a", 1n)], null)).toBeNull();
 });

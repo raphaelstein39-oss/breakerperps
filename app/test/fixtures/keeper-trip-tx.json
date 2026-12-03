@@ -1,0 +1,119 @@
+{
+ "source": "review/s8-trip-tx.txt: keeper trip on the local validator with a cloned mainnet trader and BTC book, 3 December 2026 (solana confirm -v output)",
+ "accountKeys": [
+  "GJFsGBMJZLyG1FsSPED7oppBfYpFgM51gBXdQ2zKLQfP",
+  "2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC",
+  "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok",
+  "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+  "6bVLQVv3CQ3KbJ37p153cFNkcLq7JkLnvY333VXpTqKs",
+  "AXFz1MuzMUBHi5UKJuK3FDCQ73o3rSzubGU2mPr4LLU7",
+  "Dh9NrYjzzdvcYgFSbrkATQ1rPkPjDovXWnFVhfWmD2ZF",
+  "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK",
+  "HRK6BHXZt8xSDQe8U1MqvTe9k48kzXHBcgYGLQNTH2nF",
+  "HrZX3cnxEUUXnRKXqvz7USqauKnRNaAtsDtF9qR11fX4",
+  "2kYc38vShdFyfpiLGkfjbUDtLDfvKdHXBbEUUe8BnWXX",
+  "ComputeBudget111111111111111111111111111111",
+  "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+  "FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro",
+  "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS",
+  "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj"
+ ],
+ "instructions": [
+  {
+   "programIdIndex": 11,
+   "accounts": [],
+   "data": [
+    2,
+    197,
+    136,
+    5,
+    0
+   ]
+  },
+  {
+   "programIdIndex": 11,
+   "accounts": [],
+   "data": [
+    3,
+    16,
+    39,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "programIdIndex": 13,
+   "accounts": [
+    4,
+    12,
+    15,
+    14,
+    3,
+    10,
+    8,
+    9,
+    1,
+    5,
+    6,
+    7,
+    2
+   ],
+   "data": [
+    163,
+    14,
+    68,
+    246,
+    94,
+    75,
+    45,
+    56
+   ]
+  }
+ ],
+ "logs": [
+  "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+  "Program ComputeBudget111111111111111111111111111111 success",
+  "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+  "Program ComputeBudget111111111111111111111111111111 success",
+  "Program FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro invoke [1]",
+  "Program RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj invoke [2]",
+  "Program RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj consumed 13440 of 324607 compute units",
+  "Program return: RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj PyX/PZ1bX5UBAAEAAAAAAL+OgS4AAAAARVQk0QAAAACrmICnAAAAABmHvnYAAAAAmrujKQAAAADN3dEUAAAAAB/QJR0AAAAAUvJTCAAAAAAp+SkEAAAAADzlhqIAAAAAPOWGogAAAABK4BsAAAAAAA==",
+  "Program RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj success",
+  "Program RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj invoke [2]",
+  "Program RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj consumed 7896 of 302038 compute units",
+  "Program return: RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj uR1eKPj/WNsBAAAAAQABAAAAAAAAAAAA4+r///////9MNRwkBwAAAPTJAAAAAAAA9pVWAAAAAADwr2p++f///zzlhqIAAAAAPOWGogAAAABK4BsAAAAAAJq7oykAAAAAzd3RFAAAAAAf0CUdAAAAAFLyUwgAAAAAKfkpBAAAAAA=",
+  "Program RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj success",
+  "Program log: breaker: trip before ec=3508819013 mm=349298125 base_lots=-5405 mark_ticks=51700 order_lots=5405 min_fill=1 limit_ticks=52217",
+  "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih invoke [2]",
+  "Program log: Phoenix Eternal: Place Market Order",
+  "Program log: Attempting to add position to trader",
+  "Program log: HrZX3cnxEUUXnRKXqvz7USqauKnRNaAtsDtF9qR11fX4",
+  "Program log: Successfully added position to selected trader",
+  "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih invoke [3]",
+  "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih consumed 620 of 95022 compute units",
+  "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih success",
+  "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih invoke [3]",
+  "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih consumed 466 of 93392 compute units",
+  "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih success",
+  "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih consumed 184345 of 277035 compute units",
+  "Program return: EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih AAAAAAAAAAAAAAAAAAAAAOT/uoIGAAAAAAAAAAAAAAAAAAAAAAAAAB0VAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+  "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih success",
+  "Program RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj invoke [2]",
+  "Program RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj consumed 7604 of 83619 compute units",
+  "Program return: RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj PyX/PZ1bX5UBAAAAAAAAAHGk/s8AAAAAcaT+zwAAAABxpP7PAAAAAHGk/s8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+  "Program RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj success",
+  "Program RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj invoke [2]",
+  "Program RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj consumed 5368 of 66980 compute units",
+  "Program return: RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj uR1eKPj/WNsBAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPTJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  "Program RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj success",
+  "Program log: breaker: tripped after ec=3489571953 mm=0 base_lots=0",
+  "Program FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro consumed 302094 of 362393 compute units",
+  "Program return: FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro uR1eKPj/WNsBAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPTJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  "Program FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro success"
+ ]
+}

@@ -6,6 +6,7 @@ import { discriminator } from "../../packages/core/src/discriminator";
 import { delegateAddress } from "../../packages/core/src/instructions";
 import vectors from "../../packages/core/test/vectors.json";
 import tripLogs from "../../packages/core/test/trip-logs.json";
+import keeperTrip from "./fixtures/keeper-trip-tx.json";
 import { BPF_UPGRADEABLE_LOADER } from "../../packages/core/src/loader";
 import { PHOENIX_PERP_ASSET_MAP } from "../../packages/core/src/phoenix";
 import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
@@ -217,4 +218,30 @@ test("activity: each entry is bound to one arming, a trip by its delegate, an ar
     // An arming not among the entries read: unknown, never the current rule's.
     ["tripX", null],
   ]);
+});
+
+test("activity: the keeper's real trip on the validator (two ComputeBudget instructions first) is read from the third frame", async () => {
+  const msg: FakeMessage = {
+    accountKeys: keeperTrip.accountKeys,
+    instructions: keeperTrip.instructions.map((ix) => ({ programIdIndex: ix.programIdIndex, accounts: ix.accounts, data: getBase58Decoder().decode(new Uint8Array(ix.data)) })),
+  };
+  const trip = keeperTrip.instructions[2]!;
+  const rule = keeperTrip.accountKeys[trip.accounts[0]!]!;
+  const rpc = fakeRpc({
+    signatures: [{ signature: "real", confirmationStatus: "confirmed" }, { signature: "truncated", confirmationStatus: "confirmed" }],
+    transactions: {
+      real: { err: null, logs: keeperTrip.logs, message: msg },
+      // Logs cut before Breaker's frame: still Breaker's trip, but no receipt values.
+      truncated: { err: null, logs: [...keeperTrip.logs.slice(0, 4), "Log truncated"], message: msg },
+    },
+  });
+  const events = await activity(URL, rule, 12, rpc);
+  expect(events.map((e) => [e.signature, e.instruction, e.log.kind])).toEqual([
+    ["real", "trip", "trip"],
+    ["truncated", "trip", "other"],
+  ]);
+  const log = events[0]!.log;
+  if (log.kind !== "trip") throw new Error("not a trip");
+  expect([log.before.baseLots, log.after.baseLots, log.after.mmQuoteLots, log.after.ecQuoteLots]).toEqual([-5405n, 0n, 0n, 3_489_571_953n]);
+  expect(events[0]!.delegate).toBe(keeperTrip.accountKeys[trip.accounts[5]!]!);
 });
