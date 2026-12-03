@@ -214,6 +214,18 @@ a{color:inherit}
 .warning b{display:block}
 .warning .big{font-size:22px;font-weight:650}
 .signrow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0}
+/* Rule screen (review H12): two columns, then permission and deployment, then the bar. */
+.rulegrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.rulecol{display:flex;flex-direction:column;gap:14px;min-width:0}
+.rulegrid .panel+.panel,.rulegrid .warning{margin-top:0}
+.rulegrid>.permission{align-self:stretch}
+.rulegrid>.signbar{grid-column:1/-1;margin:0;padding:12px 18px;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+.rulegrid>.error{grid-column:1/-1}
+.rulegrid>.error:empty{display:none}
+.fieldhint{display:block;font-size:13px;color:var(--text-2);margin-top:5px}
+.about{margin-top:12px;font-size:13px;color:var(--text-2)}
+.about summary{cursor:pointer;display:list-item;line-height:44px;font-size:14px;color:var(--text)}
+.about p{margin:2px 0 0}
 .reason{font-size:14px;color:var(--text-2)}
 .error{color:var(--critical);font-size:14px;overflow-wrap:anywhere}
 .addr{font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
@@ -264,6 +276,7 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
   .heroleft{padding:24px 24px 6px}
   .plotblock{padding:0 20px 18px}
   .split{grid-template-columns:1fr}
+  .rulegrid{grid-template-columns:1fr}
 }
 
 /* phones: one column, fixed bottom navigation with text and icon */

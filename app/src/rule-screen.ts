@@ -27,14 +27,24 @@ export function worstHtml(p: Parsed | null, account: StressAccount, scenario: Sc
   return `<p class="big">${w.value}</p><p>${esc(w.text)}${kind === "demo" ? "" : ` Scenario: “${esc(scenario.label)}”.`}</p>`;
 }
 
-/** The help text under the form. `risksLoading`: a real account whose market risks are still being read. */
-export function capNote(l: Leg | undefined, r: MarketRisk | null, kind: "demo" | "account", risksLoading: boolean): string {
-  if (!l) return "";
-  const reopen = `The rule applies to whatever ${esc(l.symbol)} ${l.side} position is open when it executes, until it expires, including one you close and open again.`;
-  if (!r) return `Only crypto positions (SOL, BTC, ETH) can be reduced in v1; other positions still count toward the buffer. ${kind === "account" && risksLoading ? "Reading the price cap from chain…" : "The price cap could not be read from chain; arming is disabled."} ${reopen}`;
+/**
+ * The help text of the form, split by where it stands (review H12): the
+ * markets at "Position to reduce", the cap at "Price limit", the rest folded
+ * under "About these limits". `risksLoading`: a real account whose market
+ * risks are still being read.
+ */
+export function helpNotes(l: Leg | undefined, r: MarketRisk | null, kind: "demo" | "account", risksLoading: boolean): { markets: string; cap: string; rest: string } {
+  const markets = "Only crypto positions (SOL, BTC, ETH) can be reduced in v1; other positions still count toward the buffer.";
+  if (!l) return { markets, cap: "", rest: "" };
+  const rest = `The rule applies to whatever ${esc(l.symbol)} ${l.side} position is open when it executes, until it expires, including one you close and open again.`;
+  if (!r) return { markets, cap: kind === "account" && risksLoading ? "Reading the price cap from chain…" : "The price cap could not be read from chain; arming is disabled.", rest };
   const h = highestAcceptedBps(r.maxLeverage, r.maintenanceFactorBps);
   const src = kind === "demo" ? "mainnet values, read from chain on 2 December 2026" : "read from the perp asset map on chain";
-  return `Only crypto positions (SOL, BTC, ETH) can be reduced in v1; other positions still count toward the buffer. For ${esc(l.symbol)} the price limit must stay below the cap: at most ${h === null ? "—" : (h / 100).toFixed(2) + "%"} (${r.maxLeverage}× leverage, maintenance factor ${(r.maintenanceFactorBps / 100).toFixed(0)}%, ${src}), so every accepted fill raises the dollar buffer. ${reopen}`;
+  return {
+    markets,
+    cap: `For ${esc(l.symbol)} the price limit must stay below the cap: at most ${h === null ? "—" : (h / 100).toFixed(2) + "%"} (${r.maxLeverage}× leverage, maintenance factor ${(r.maintenanceFactorBps / 100).toFixed(0)}%, ${src}), so every accepted fill raises the dollar buffer.`,
+    rest,
+  };
 }
 
 export function limitsHtml(p: Parsed | null, accountName: string, days: number, kind: "demo" | "account"): string {
@@ -44,9 +54,10 @@ export function limitsHtml(p: Parsed | null, accountName: string, days: number, 
     .join("");
 }
 
-function permissions(symbol: string | undefined, limits: string, deployment: string): string {
-  return `<section class="panel permission"><div class="phead">${icon("key")}<h2>Permission you grant on Phoenix</h2></div><ul>${PHOENIX_GRANTS(symbol ?? "this market").map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p class="note">Position authority for a one-time delegate address, one order, until the rule expires.</p></section><section class="panel permission"><div class="phead">${icon("check")}<h2>Limits enforced by Breaker</h2></div><div id="limits">${limits}</div><h3>Deployment</h3>${deployment}</section>`;
-}
+const permission = (symbol: string | undefined) =>
+  `<section class="panel permission"><div class="phead">${icon("key")}<h2>Permission you grant on Phoenix</h2></div><ul>${PHOENIX_GRANTS(symbol ?? "this market").map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p class="note">Position authority for a one-time delegate address, one order, until the rule expires.</p></section>`;
+const signedLimits = (limits: string) => `<section class="panel permission"><div class="phead">${icon("check")}<h2>Limits enforced by Breaker</h2></div><div id="limits">${limits}</div></section>`;
+const deploymentBlock = (rows: string) => `<section class="panel permission"><div class="phead">${icon("doc")}<h2>Deployment</h2></div>${rows}</section>`;
 
 export interface RuleScreenInput {
   kind: "demo" | "account";
@@ -83,11 +94,14 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
   const blocker = i.blocker;
   const l = i.legs.find((x) => x.symbol === draft.symbol);
   const symbolUnit = l ? esc(l.symbol) : "";
+  const notes = helpNotes(l, i.risk, kind, i.risksLoading);
+  const hints: Partial<Record<Field, string>> = { symbol: notes.markets, limit: notes.cap };
+  const described = (key: Field) => (hints[key] ? `hint-${key} err-${key}` : `err-${key}`);
   const label = (key: Field, text: string, control: string) =>
-    `<label class="${bad === key ? "bad" : ""}">${text}${control}<span class="fielderror" id="err-${key}" role="status">${bad === key ? esc(error) : ""}</span></label>`;
+    `<label class="${bad === key ? "bad" : ""}">${text}${control}${hints[key] ? `<small class="fieldhint" id="hint-${key}">${hints[key]}</small>` : ""}<span class="fielderror" id="err-${key}" role="status">${bad === key ? esc(error) : ""}</span></label>`;
   // Text, not type="number": a number field shows the browser's own decimal separator (review H11).
-  const num = (key: keyof Draft) =>
-    `<input id="${key}" name="${key}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" required value="${esc(String(draft[key]))}" aria-describedby="err-${key}">`;
+  const num = (key: Field & keyof Draft) =>
+    `<input id="${key}" name="${key}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" required value="${esc(String(draft[key]))}" aria-describedby="${described(key)}">`;
   const limitText = l?.side === "short" ? "Price limit · % above the mark" : "Price limit · % below the mark";
   const demo = kind === "demo";
   const action = demo
@@ -97,12 +111,14 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
   return (
     i.heading("Configure rule", "", demo ? "A preview with the sample account. Load your own account to arm a rule on chain." : "") +
     i.snapshot +
-    `<div class="split"><div><section class="panel"><div class="phead">${icon("sliders")}<h2>Execution limits</h2></div><form id="ruleform" novalidate><div class="fields">` +
+    // Review H12: limits with the signed values below; beside them the consequence and the worst
+    // case; then permission and deployment side by side; last the reason and the button.
+    `<div class="rulegrid"><div class="rulecol"><section class="panel"><div class="phead">${icon("sliders")}<h2>Execution limits</h2></div><form id="ruleform" novalidate><div class="fields">` +
     label("threshold", "Trigger · buffer below × maintenance", num("threshold")) +
     label(
       "symbol",
       "Position to reduce",
-      `<select name="symbol" id="symbol" aria-describedby="err-symbol">${i.legs
+      `<select name="symbol" id="symbol" aria-describedby="${described("symbol")}">${i.legs
         .map((x) => `<option value="${esc(x.symbol)}" ${x.symbol === draft.symbol ? "selected" : ""} ${x.reducible ? "" : "disabled"}>${esc(x.symbol)} ${x.side}${x.reducible ? "" : " · not crypto, not reducible in v1"}</option>`)
         .join("")}</select>`,
     ) +
@@ -110,11 +126,13 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
     label("min", `Minimum fill${symbolUnit ? " · " + symbolUnit : ""}`, num("min")) +
     label("limit", limitText, num("limit")) +
     label("days", "Expires after", `<select name="days" id="days">${[1, 3, 7].map((n) => `<option value="${n}" ${n === draft.days ? "selected" : ""}>${n}${n === 1 ? " day" : " days"}</option>`).join("")}</select>`) +
-    `</div><p class="fieldnote">${capNote(l, i.risk, kind, i.risksLoading)}</p></form></section></div>` +
-    `<aside><section class="summary"><div class="caption">Consequence</div><div id="summary">${summaryHtml(ok, draft.days)}</div></section>` +
-    `<div class="warning"><b>Worst accepted outcome</b><div id="worst">${worstHtml(ok, i.account, i.scenario, i.opts, kind)}</div></div>` +
-    permissions(l?.symbol, limitsHtml(ok, i.accountName, draft.days, kind), i.deployment) +
-    `<div class="signrow"><small class="reason" id="reason">${esc(error || blocker || i.busy || hint)}</small><div class="btnrow">${action}</div></div><div id="error" class="error" role="status"></div></aside></div>` +
+    `</div>${notes.rest ? `<details class="about"><summary>About these limits</summary><p>${notes.rest}</p></details>` : ""}</form></section>` +
+    signedLimits(limitsHtml(ok, i.accountName, draft.days, kind)) +
+    `</div><div class="rulecol"><section class="summary"><div class="caption">Consequence</div><div id="summary">${summaryHtml(ok, draft.days)}</div></section>` +
+    `<div class="warning"><b>Worst accepted outcome</b><div id="worst">${worstHtml(ok, i.account, i.scenario, i.opts, kind)}</div></div></div>` +
+    permission(l?.symbol) +
+    deploymentBlock(i.deployment) +
+    `<div class="signrow signbar"><small class="reason" id="reason">${esc(error || blocker || i.busy || hint)}</small><div class="btnrow">${action}</div></div><div id="error" class="error" role="status"></div></div>` +
     i.footer
   );
 }

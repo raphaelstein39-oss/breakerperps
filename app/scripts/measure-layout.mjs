@@ -79,12 +79,45 @@ const PAGES = [
 
 /** The rule screen (SPEC 8.2, review H11 to H14). Returns failures. */
 async function ruleScreenChecks(page, vp) {
-  return page.evaluate(() => {
+  return page.evaluate((w) => {
     const out = [];
-    const reason = document.querySelector("#reason")?.textContent ?? "";
-    if (!reason) out.push("no reason line next to the button");
+    const block = (title) => {
+      const h = [...document.querySelectorAll("main h2, main .caption, main .warning > b")].find((e) => e.textContent.trim() === title);
+      const b = h?.closest(".panel, .summary, .warning");
+      if (!b) out.push(`no block "${title}"`);
+      return b ? b.getBoundingClientRect() : null;
+    };
+    const exec = block("Execution limits"), lim = block("Limits enforced by Breaker"), cons = block("Consequence"), worst = block("Worst accepted outcome");
+    const perm = block("Permission you grant on Phoenix"), dep = block("Deployment");
+    const reasonEl = document.querySelector("#reason"), arm = document.querySelector("#arm");
+    const bar = reasonEl?.parentElement?.getBoundingClientRect();
+    if (!reasonEl?.textContent || !arm || !bar) out.push("no reason line with the button");
+    // Help text at the fields (H12): price limit, markets, the rest folded.
+    const labelText = (id) => document.getElementById(id)?.closest("label")?.textContent ?? "";
+    if (!/price (limit must stay below the cap|cap)/.test(labelText("limit"))) out.push('the price limit note is not at the field "Price limit"');
+    if (!labelText("symbol").includes("can be reduced in v1")) out.push('the markets note is not at the field "Position to reduce"');
+    const about = [...document.querySelectorAll("main details")].find((d) => d.querySelector("summary")?.textContent.trim() === "About these limits");
+    if (!about || !about.textContent.includes("The rule applies to whatever")) out.push('no folded "About these limits" with the rest of the help text');
+    if (!exec || !lim || !cons || !worst || !perm || !bar || !arm) return out;
+    const near = (a, b, tol = 26) => Math.abs(a - b) <= tol;
+    const btn = arm.getBoundingClientRect(), reason = reasonEl.getBoundingClientRect();
+    // Before H12 the deployment rows sat inside "Limits enforced by Breaker": measure that block then, so the other checks still run.
+    const depAt = dep ?? lim;
+    if (w >= 1024) {
+      if (!(near(lim.top, exec.bottom) && near(lim.left, exec.left, 2))) out.push('"Limits enforced by Breaker" is not directly below "Execution limits"');
+      if (!(cons.left >= exec.right && near(cons.top, exec.top))) out.push('"Consequence" is not to the right of "Execution limits"');
+      if (!(near(worst.top, cons.bottom) && near(worst.left, cons.left, 2))) out.push('"Worst accepted outcome" is not directly below "Consequence"');
+      if (!(near(perm.top, depAt.top, 2) && depAt.left >= perm.right && near(perm.width, depAt.width, 2))) out.push("Permission and Deployment are not two equal columns in one row");
+      if (perm.top < Math.max(lim.bottom, worst.bottom)) out.push("Permission and Deployment are not below the limits and the consequence");
+      if (!(near(bar.left, exec.left, 2) && near(bar.right, cons.right, 2) && bar.top >= Math.max(perm.bottom, depAt.bottom))) out.push("the reason and button bar does not span the page below Permission and Deployment");
+      if (!(reason.left < btn.left && near(btn.right, bar.right, 24))) out.push("the bar does not have the reason on the left and the button on the right");
+    }
+    if (w <= 650) {
+      const order = [["Execution limits", exec], ["Limits enforced by Breaker", lim], ["Consequence", cons], ["Worst accepted outcome", worst], ["Permission you grant on Phoenix", perm], ["Deployment", depAt], ["the button", btn]];
+      for (let k = 1; k < order.length; k++) if (order[k][1].top < order[k - 1][1].bottom - 1) out.push(`on a phone, ${order[k][0]} is not below ${order[k - 1][0]}`);
+    }
     return out;
-  });
+  }, vp.width);
 }
 
 /** Review H10: the buffer values of a hero (and the arrow between them) stand in one row, in order. */
@@ -270,6 +303,7 @@ for (const vp of VIEWPORTS) {
       }
       if (!(await page.locator("#accountlink").isVisible())) fail(where, "the account name link is gone");
     }
+    if (pg.name === "rule") for (const f of await ruleScreenChecks(page, vp)) fail(where, f);
     if (pg.name === "rule") {
       const t = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
       if (!t.includes("mainnet values, read from chain on 2 December 2026")) fail(where, 'price cap source is not "mainnet values, read from chain on 2 December 2026"');
