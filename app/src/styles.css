@@ -360,11 +360,12 @@ a{color:inherit}
 .warning b{display:block}
 .warning .big{font-size:22px;font-weight:650}
 .signrow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0}
-/* Rule screen (review H12): two columns, then permission and deployment, then the bar. */
+/* Rule screen (review H12, REPORT-H6 H31): two columns, permission and deployment in the right one, then the bar. */
 .rulegrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
 .rulecol{display:flex;flex-direction:column;gap:14px;min-width:0}
 .rulegrid .panel+.panel,.rulegrid .warning{margin-top:0}
-.rulegrid>.permission{align-self:stretch}
+/* H31: no red left edge on the worst accepted outcome. */
+.rulegrid .warning{border-left:0;border-radius:8px}
 .rulegrid>.signbar{grid-column:1/-1;margin:0;padding:12px 18px;background:var(--surface);border:1px solid var(--line);border-radius:14px}
 .rulegrid>.error{grid-column:1/-1}
 .rulegrid>.error:empty{display:none}

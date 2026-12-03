@@ -138,8 +138,8 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
   return (
     i.heading("Configure rule", "", demo ? "A preview with the sample account. Load your own account to arm a rule on chain." : "") +
     i.snapshot +
-    // Review H12: limits with the signed values below; beside them the consequence and the worst
-    // case; then permission and deployment side by side; last the reason and the button.
+    // Review H12, REPORT-H6 H31: limits with the signed values below; beside them the consequence,
+    // the worst case, then permission and deployment; last the reason and the button across both.
     `<div class="rulegrid"><div class="rulecol"><section class="panel"><div class="phead">${icon("sliders")}<h2>Execution limits</h2></div><form id="ruleform" novalidate><div class="fields">` +
     label("threshold", "Trigger (buffer below, × maintenance)", num("threshold")) +
     label(
@@ -158,10 +158,10 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
     `</div>${notes.rest ? `<details class="about"><summary>About these limits</summary><p>${notes.rest}</p></details>` : ""}</form></section>` +
     signedLimits(limitsHtml(ok, i.accountName, draft.days, kind)) +
     `</div><div class="rulecol"><section class="summary"><div class="caption">Consequence</div><div id="summary">${summaryHtml(ok, draft.days, i.legs)}</div></section>` +
-    `<div class="warning"><b>Worst accepted outcome</b><div id="worst">${worstHtml(ok, i.account, i.scenario, i.opts, kind)}</div></div></div>` +
+    `<div class="warning"><b>Worst accepted outcome</b><div id="worst">${worstHtml(ok, i.account, i.scenario, i.opts, kind)}</div></div>` +
     permission(l?.symbol) +
     deploymentBlock(i.deployment) +
-    `<div class="signrow signbar"><small class="reason" id="reason">${esc(error || blocker || i.busy || hint)}</small><div class="btnrow">${action}</div></div><div id="error" class="error" role="status"></div></div>` +
+    `</div><div class="signrow signbar"><small class="reason" id="reason">${esc(error || blocker || i.busy || hint)}</small><div class="btnrow">${action}</div></div><div id="error" class="error" role="status"></div></div>` +
     i.footer
   );
 }

@@ -144,9 +144,12 @@ async function ruleScreenChecks(page, vp) {
       if (!(near(lim.top, exec.bottom) && near(lim.left, exec.left, 2))) out.push('"Limits enforced by Breaker" is not directly below "Execution limits"');
       if (!(cons.left >= exec.right && near(cons.top, exec.top))) out.push('"Consequence" is not to the right of "Execution limits"');
       if (!(near(worst.top, cons.bottom) && near(worst.left, cons.left, 2))) out.push('"Worst accepted outcome" is not directly below "Consequence"');
-      if (!(near(perm.top, depAt.top, 2) && depAt.left >= perm.right && near(perm.width, depAt.width, 2))) out.push("Permission and Deployment are not two equal columns in one row");
-      if (perm.top < Math.max(lim.bottom, worst.bottom)) out.push("Permission and Deployment are not below the limits and the consequence");
-      if (!(near(bar.left, exec.left, 2) && near(bar.right, cons.right, 2) && bar.top >= Math.max(perm.bottom, depAt.bottom))) out.push("the reason and button bar does not span the page below Permission and Deployment");
+      // REPORT-H6 H31 (SPEC 8.2 draft 17) replaces H12's row of two: Permission and Deployment stand in the
+      // right column under "Worst accepted outcome", one below the other.
+      for (const [name, r] of [["Permission", perm], ["Deployment", depAt]])
+        if (!(near(r.left, worst.left, 1) && near(r.right, worst.right, 1))) out.push(`${name} is not in the right column under "Worst accepted outcome"`);
+      if (!(perm.top >= worst.bottom - 1 && depAt.top >= perm.bottom - 1)) out.push('Permission and Deployment do not stand below "Worst accepted outcome", in that order');
+      if (!(near(bar.left, exec.left, 2) && near(bar.right, cons.right, 2) && bar.top >= Math.max(lim.bottom, depAt.bottom))) out.push("the reason and button bar does not span the page below both columns");
       if (!(reason.left < btn.left && near(btn.right, bar.right, 24))) out.push("the bar does not have the reason on the left and the button on the right");
     }
     if (w <= 650) {
@@ -645,6 +648,16 @@ async function chartOverlaps(page) {
   });
 }
 
+/** REPORT-H6 H31 (SPEC 8.2 draft 17): the worst accepted outcome has no red left edge. Returns failures. */
+async function worstEdge(page) {
+  return page.evaluate(() => {
+    const worst = [...document.querySelectorAll("main .warning > b")].find((e) => e.textContent.trim() === "Worst accepted outcome")?.parentElement;
+    if (!worst) return ['no block "Worst accepted outcome"'];
+    const cs = getComputedStyle(worst);
+    return parseFloat(cs.borderLeftWidth) > 0 && cs.borderLeftStyle !== "none" ? [`"Worst accepted outcome" has a ${cs.borderLeftWidth} left edge`] : [];
+  });
+}
+
 async function sideways(page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
@@ -768,6 +781,7 @@ for (const vp of VIEWPORTS) {
     }
     for (const f of await plainChecks(page)) fail(where, f);
     for (const f of await mottoChecks(page, vp.width)) fail(where, f);
+    if (pg.name === "rule") for (const f of await worstEdge(page)) fail(where, f);
     for (const o of await chartOverlaps(page)) fail(where, o);
     if (pg.name === "stress") {
       for (const f of await stressLayout(page, vp.width)) fail(where, f);

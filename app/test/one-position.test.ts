@@ -126,3 +126,32 @@ test("H17: at Position to reduce, still count toward the buffer appears once; th
   expect(t.split("still count toward the buffer").length - 1).toBe(1);
   expect(t).toContain("Only crypto positions (SOL, BTC, ETH) can be reduced in v1.");
 });
+
+// REPORT-H6 H31, SPEC 8.2 draft 17: Permission and Deployment stand in the right
+// column under "Worst accepted outcome"; the bar with the button spans both.
+/** The element that opens at `from`, up to its own closing tag (div nesting counted). */
+const element = (html: string, from: number): string => {
+  const re = /<(\/?)div\b[^>]*>/g;
+  re.lastIndex = from;
+  let depth = 0;
+  for (let m = re.exec(html); m; m = re.exec(html)) {
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return html.slice(from, m.index + m[0].length);
+  }
+  throw new Error("unclosed element");
+};
+test("H31: Permission and Deployment in the right column, under the worst accepted outcome", () => {
+  const { html } = screen([SOL, ETH], "2.2");
+  const first = html.indexOf('<div class="rulecol">');
+  const second = html.indexOf('<div class="rulecol">', first + 1);
+  expect(second).toBeGreaterThan(first);
+  const left = element(html, first);
+  const right = element(html, second);
+  const worst = right.indexOf("Worst accepted outcome");
+  const perm = right.indexOf("<h2>Permission you grant on Phoenix</h2>");
+  const dep = right.indexOf("<h2>Deployment</h2>");
+  expect(worst).toBeGreaterThan(-1);
+  expect(perm).toBeGreaterThan(worst);
+  expect(dep).toBeGreaterThan(perm);
+  expect(left).not.toContain("<h2>Permission you grant on Phoenix</h2>");
+});
