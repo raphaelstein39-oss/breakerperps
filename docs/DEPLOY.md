@@ -72,6 +72,11 @@ platform-tools v1.54:
 | Compute units, arm transaction (create permission, set permission, arm) | 43,170 | 43,178 |
 | Compute units, trip with two / three positions | 176,836 / 193,065 | 176,865 / 193,094 |
 | Compute units, trip that cancels an own resting bid | 203,527 | 203,556 |
+| Compute units, trip on a local validator with mainnet's BTC book and a real trader account (3 December) | 302,394 | not measured |
+
+The fixture numbers understate a real book: the keeper's trip against a cloned
+mainnet account and order book used 302,394 compute units. The keeper sets
+the limit from a simulation (plus 20%), so this needs no change.
 
 The deploy first writes a buffer account of the same size and then moves
 its lamports into the programdata account, so about 1.16 SOL plus fees is

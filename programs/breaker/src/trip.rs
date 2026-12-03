@@ -13,7 +13,7 @@
 //! 8. perp_asset_map  writable
 //! 9. orderbook       writable, the rule's market
 //! 10. spline         writable, the orderbook's spline collection
-//! 11.. writable (`cpi.rs` 1122-1129): global trader index accounts (header
+//! 11.. writable (`cpi.rs` 1125-1132): global trader index accounts (header
 //!      first, then by count), then active trader buffer accounts (likewise)
 
 use phoenix_rise::accounts::PhoenixAccount;
