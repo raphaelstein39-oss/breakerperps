@@ -658,6 +658,32 @@ async function worstEdge(page) {
   });
 }
 
+/**
+ * REPORT-H6 H27 (SPEC 8.1 draft 17): the numbered events stand in one row where
+ * the width allows (180 px each, 24 px apart), otherwise spread evenly: rows
+ * differ by at most one event. Returns failures.
+ */
+async function eventRows(page) {
+  return page.evaluate(() => {
+    const list = document.querySelector("#events");
+    if (!list || list.getBoundingClientRect().width === 0) return [];
+    const items = [...list.children].map((li) => li.getBoundingClientRect());
+    if (items.length < 2) return [];
+    const rows = [];
+    for (const r of items) {
+      const row = rows.find((x) => Math.abs(x.top - r.top) < 4);
+      if (row) row.n++;
+      else rows.push({ top: r.top, n: 1 });
+    }
+    const counts = rows.map((r) => r.n);
+    const w = list.clientWidth;
+    const out = [];
+    if (items.length * 180 + (items.length - 1) * 24 <= w && rows.length > 1) out.push(`${items.length} events fit in one row of ${w} px but stand as ${counts.join(" + ")}`);
+    if (Math.max(...counts) - Math.min(...counts) > 1) out.push(`the events stand as ${counts.join(" + ")}, not spread evenly`);
+    return out;
+  });
+}
+
 async function sideways(page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
@@ -718,6 +744,7 @@ for (const vp of VIEWPORTS) {
     for (const c of await lowContrast(page)) fail(where, `text contrast ${c.ratio.toFixed(2)}:1 (needs ${c.need}): "${c.text}"`);
     for (const w of await wordFindings(page)) fail(where, w);
     for (const o of await chartOverlaps(page)) fail(where, o);
+    for (const e of await eventRows(page)) fail(where, e);
   };
   for (const pg of PAGES) {
     const where = `${vp.name} ${pg.name}`;
@@ -783,6 +810,7 @@ for (const vp of VIEWPORTS) {
     for (const f of await mottoChecks(page, vp.width)) fail(where, f);
     if (pg.name === "rule") for (const f of await worstEdge(page)) fail(where, f);
     for (const o of await chartOverlaps(page)) fail(where, o);
+    for (const e of await eventRows(page)) fail(where, e);
     if (pg.name === "stress") {
       for (const f of await stressLayout(page, vp.width)) fail(where, f);
       for (const f of await valueFit(page)) fail(where, f);

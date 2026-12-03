@@ -48,6 +48,7 @@ import { esc, fmtUnits, icon, money, pair, ratio, short, statusLines } from "./h
 import { liveActivityHtml } from "./live-activity";
 import { decimalField } from "./decimal";
 import { blockerWhileLoading, loadingPageHtml, pageWhenOpening, showsLoading } from "./loading";
+import { layoutEvents } from "./events-layout";
 import { accountDraft, minFollowingMax, choicesHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, refreshedDraft, whileRisksRead, blockerWhileRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 
 // ---------------------------------------------------------------------------
@@ -340,6 +341,7 @@ function stress(): string {
 
 function refreshStress(): void {
   refreshStressPage(stressInput(), $);
+  layoutEvents($("events"));
 }
 
 // ---------------------------------------------------------------------------
@@ -359,6 +361,7 @@ function compare(): string {
 
 function refreshCompare(): void {
   if (!nvdaTest) drawChart($("cchart"), compareChart(compareStep));
+  layoutEvents($("events"));
 }
 
 // ---------------------------------------------------------------------------
