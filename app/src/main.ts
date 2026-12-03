@@ -15,13 +15,14 @@ import { legsFromTraderState, stopReached, traderIdentity, type Leg, type Market
 import { fetchMarkets, fetchTraderState } from "./api";
 import {
   activity,
+  bindArmings,
   deployment,
   hawkeyeMargin,
   marketRisks,
   permissionExists,
   permissionFor,
   ruleOnChain,
-  type ActivityEvent,
+  type BoundEvent,
   type Deployment,
   type MarketRisk,
   type RuleOnChain,
@@ -29,6 +30,8 @@ import {
 import { appRpcUrl } from "./env";
 import { confirmSignature, getLatestBlockhash } from "./rpc";
 import { buildArmTransaction, buildRevokeTransaction } from "./actions";
+import { currentReceipt, gateRuleStatus, logEntries, readActivity, revokeDecision, ruleView, type LogRow } from "./activity";
+import { buildPermissionRevokeTransaction } from "./revoke";
 import { deploymentRecord } from "./deployment-record";
 import { armBlocker as gate, deploymentStatus, lotUnits, parseDraft, traderAccountCheck, type Draft, type Parsed, type TraderCheck } from "./rule-form";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
@@ -57,14 +60,16 @@ interface Chain {
   deployment?: Deployment | "error";
   risks?: Map<string, MarketRisk> | "error";
   rule?: RuleOnChain | "error";
-  events?: ActivityEvent[] | "error";
+  events?: BoundEvent[] | "error";
   permission?: PermissionState;
   permissionExpiresAt?: bigint;
-  armNonce?: bigint;
+  /** No rule on chain, but this earlier arming's permission is still granted. */
+  leftover?: bigint | null;
   loadingActivity?: boolean;
 }
 
 const SNAPSHOT_TTL_MS = 120_000;
+const nowSec = () => BigInt(Math.floor(Date.now() / 1000));
 const MAINNET_SOL_RISK: MarketRisk = { assetId: 0, maxLeverage: 25n, maintenanceFactorBps: 5000 }; // docs/MAINNET-FACTS.md
 
 let page: Page = "stress";
@@ -246,34 +251,35 @@ async function loadChain(): Promise<void> {
 async function loadActivity(): Promise<void> {
   if (view.kind !== "account" || !view.authority || chain.loadingActivity) return;
   const authority = view.authority;
-  chain.loadingActivity = true;
+  const target = chain;
+  target.loadingActivity = true;
   render();
-  try {
-    const rule = await ruleOnChain(rpcUrl, authority);
-    chain.rule = rule;
-    const events = await activity(rpcUrl, rule.ruleAddress);
-    chain.events = events;
-    const lastArm = events.find((e) => !e.failed && e.log.kind === "arm");
-    const nonce = rule.rule?.nonce ?? (lastArm?.log.kind === "arm" ? lastArm.log.nonce : undefined);
-    chain.armNonce = nonce;
-    if (nonce !== undefined) {
-      const permission = await permissionFor(rpcUrl, authority, rule.traderAccount, nonce);
-      chain.permissionExpiresAt = permission?.expiresAt;
-      chain.permission = permissionState({
-        permission,
-        rule: rule.rule ? rule.rule.status : "closed",
-        now: BigInt(Math.floor(Date.now() / 1000)),
-      });
-    } else {
-      chain.permission = "none";
-    }
-  } catch (e) {
-    chain.events = "error";
-    pageError = (e as Error).message;
-  } finally {
-    chain.loadingActivity = false;
-    if (view.authority === authority) render();
-  }
+  // SPEC 8.3: results are applied only if the account on screen is still this one.
+  await readActivity(
+    {
+      ruleOnChain: (a) => ruleOnChain(rpcUrl, a),
+      activity: (rule) => activity(rpcUrl, rule),
+      bind: bindArmings,
+      permissionFor: (a, t, n) => permissionFor(rpcUrl, a, t, n),
+      now: nowSec,
+    },
+    authority,
+    () => view.authority === authority && chain === target,
+    (r) => {
+      if (r.kind === "error") {
+        chain.events = "error";
+        pageError = r.message;
+        return;
+      }
+      chain.rule = r.rule;
+      chain.events = r.events;
+      chain.permission = r.permission;
+      chain.permissionExpiresAt = r.permissionExpiresAt;
+      chain.leftover = r.leftover;
+    },
+  );
+  target.loadingActivity = false;
+  if (view.authority === authority && chain === target) render();
 }
 
 // ---------------------------------------------------------------------------
@@ -551,7 +557,7 @@ function armBlocker(p: Parsed | null): string {
     parsed: p,
     record: deploymentRecord,
     chain: chain.deployment,
-    ruleStatus: r === undefined || r === "error" ? undefined : (r.rule?.status ?? null),
+    ruleStatus: r === undefined || r === "error" ? undefined : gateRuleStatus(r.rule, nowSec()),
     walletAddress: wallet?.account.address ?? null,
     authority: view.authority,
     traderCheck: view.traderCheck ?? null,
@@ -685,6 +691,7 @@ async function armRule(p: Parsed, expiresAt: bigint): Promise<void> {
     render();
     await confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight);
     busy = "";
+    if (view.authority !== authority) return;
     chain.events = undefined;
     navigate("activity");
   } catch (e) {
@@ -701,7 +708,7 @@ async function armRule(p: Parsed, expiresAt: bigint): Promise<void> {
 const permLabel = (s: PermissionState | undefined) =>
   s === "granted" ? "Granted · 1 order" : s === "used-up" ? "Used up · 0 of 1 orders left" : s === "revoked" ? "Revoked" : s === "expired" ? "Expired" : s === "none" ? "None" : "Reading…";
 
-function receiptView(e: ActivityEvent, symbolDecimals: { symbol: string; decimals: number }, signed: { min: bigint; max: bigint } | null): string {
+function receiptView(e: BoundEvent, symbolDecimals: { symbol: string; decimals: number }, signed: { min: bigint; max: bigint } | null): string {
   if (e.log.kind !== "trip") return "";
   const t = e.log;
   const usd = (q: bigint) => quoteLotsToUsd(q);
@@ -712,56 +719,73 @@ function receiptView(e: ActivityEvent, symbolDecimals: { symbol: string; decimal
   return `<section class="panel receipt"><div class="caption muted">Execution receipt · Rule used</div><h2 style="margin-top:8px">Reduced ${esc(symbolDecimals.symbol)} by ${lots(fill)}</h2><div class="receiptvals"><div><small>Before</small><b>${ratio(before.ec / before.mm)}</b></div><div><small>After</small><b>${ratio(after.ec / after.mm)}</b></div></div>${pair("Actual fill / signed range", `${fill} / ${signed ? `${signed.min}–${signed.max}` : "—"} lots`)}${pair("Position", `${t.before.baseLots} → ${t.after.baseLots} lots`)}${pair("Effective collateral", `${money(before.ec)} → ${money(after.ec)}`)}${pair("Maintenance margin", `${money(before.mm)} → ${money(after.mm)}`)}${pair("Dollar buffer", `${money(before.ec - before.mm)} → ${money(after.ec - after.mm)}`)}${pair("Transaction", `<a class="txlink" href="${explorer(e.signature)}" target="_blank" rel="noopener">${short(e.signature)}</a>${e.blockTime ? " · " + utc(e.blockTime) : ""}`)}</section>`;
 }
 
-function eventRow(e: ActivityEvent): string {
+function eventRow(row: LogRow): string {
+  const e = row.event;
   const l = e.log;
-  const name =
-    l.kind === "arm" ? "Rule armed" : l.kind === "trip" ? "Position reduced" : l.kind === "disarm" ? "Rule disarmed, permission revoked" : l.kind === "refused" ? (e.failed ? "Execution refused" : "Refused") : "Transaction";
+  const name = e.failed
+    ? row.label
+    : l.kind === "arm"
+      ? "Rule armed"
+      : l.kind === "trip"
+        ? "Position reduced"
+        : l.kind === "disarm"
+          ? "Rule disarmed, permission revoked"
+          : e.instruction === "arm"
+            ? "Rule armed"
+            : e.instruction === "trip"
+              ? "Position reduced"
+              : "Rule disarmed";
   const detail =
     l.kind === "arm"
       ? `Asset ${l.assetId} ${l.side}, below ${ratio(l.thresholdBps / 10_000)}, ${l.minBaseLots}–${l.maxBaseLots} lots, price limit ${(l.maxSlippageBps / 100).toFixed(2)}%, expires ${utc(Number(l.expiresAt))}.`
       : l.kind === "trip"
-        ? `${l.before.baseLots} → ${l.after.baseLots} lots. Buffer ${ratio(Number(l.before.ecQuoteLots) / Number(l.before.mmQuoteLots))} → ${ratio(Number(l.after.ecQuoteLots) / Number(l.after.mmQuoteLots))}.`
+        ? `${l.before.baseLots} → ${l.after.baseLots} lots. Buffer ${ratio(Number(l.before.ecQuoteLots) / Number(l.before.mmQuoteLots))} → ${ratio(Number(l.after.ecQuoteLots) / Number(l.after.mmQuoteLots))}, recorded at execution.`
         : l.kind === "refused"
-          ? `${esc(l.reason)} (error ${l.code}). Rule stays as it was.`
+          ? `${esc(l.reason)} (error ${l.code}).`
           : l.kind === "disarm"
             ? "Rule account closed."
             : "";
-  return `<div class="event"><i></i><div><b>${name}</b><small>${detail}</small><small class="mono"><a class="txlink" href="${explorer(e.signature)}" target="_blank" rel="noopener">${short(e.signature)}</a>${e.blockTime ? " · " + utc(e.blockTime) : ""}</small></div></div>`;
+  const earlier = row.earlier ? `<small class="tag">Earlier arming${e.arming !== null ? ` · nonce ${e.arming}` : ""}</small>` : "";
+  return `<div class="event${e.failed ? " failed" : ""}"><i></i><div><b>${name}</b>${earlier}<small>${detail}</small><small class="mono"><a class="txlink" href="${explorer(e.signature)}" target="_blank" rel="noopener">${short(e.signature)}</a>${e.blockTime ? " · " + utc(e.blockTime) : ""}</small></div></div>`;
 }
+
+const RULE_LABEL = { armed: "Armed", tripped: "Tripped", expired: "Expired", none: "None" } as const;
 
 function activityPage(): string {
   if (view.kind === "demo")
     return `${heading("Rule activity")}<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">This is the sample account. Load your own account to see its rule, its Phoenix permission and confirmed receipts from chain.</p><div class="actionlist"><button class="darkbtn" id="openaccount">Open account ${icon("arrow")}</button></div></section>${footer()}`;
   if (chain.events === undefined && !chain.loadingActivity) queueMicrotask(() => void loadActivity());
   const r = chain.rule && chain.rule !== "error" ? chain.rule : null;
+  const rr = r?.rule ?? null;
   const events = Array.isArray(chain.events) ? chain.events : [];
-  const trips = events.filter((e) => !e.failed && e.log.kind === "trip");
-  const lastTrip = trips[0];
-  const lastArm = events.find((e) => !e.failed && e.log.kind === "arm");
-  const assetId = r?.rule?.assetId ?? (lastArm?.log.kind === "arm" ? lastArm.log.assetId : undefined);
-  const market = view.legs.find((l) => l.assetId === assetId);
-  const symbol = market?.symbol ?? (assetId === 0 ? "SOL" : assetId === 1 ? "BTC" : assetId === 2 ? "ETH" : "");
-  const signed = r?.rule ? { min: r.rule.minBaseLots, max: r.rule.maxBaseLots } : lastArm?.log.kind === "arm" ? { min: lastArm.log.minBaseLots, max: lastArm.log.maxBaseLots } : null;
-  const ruleState = chain.loadingActivity && !r ? "Reading…" : r?.rule ? (r.rule.status === "armed" ? "Armed" : "Tripped") : "None";
+  const state = ruleView(rr, nowSec());
+  const receipt = currentReceipt(events, rr);
+  const market = view.legs.find((l) => l.assetId === rr?.assetId);
+  const symbol = market?.symbol ?? (rr?.assetId === 0 ? "SOL" : rr?.assetId === 1 ? "BTC" : rr?.assetId === 2 ? "ETH" : "");
+  const signed = rr ? { min: rr.minBaseLots, max: rr.maxBaseLots } : null;
+  const ruleState = chain.loadingActivity && !r ? "Reading…" : RULE_LABEL[state];
   const now = evaluate(view.account, view.scenarios[0]!, 0).buffer;
   let main = "";
-  if (lastTrip && r?.rule?.status !== "armed") main = receiptView(lastTrip, { symbol, decimals: market?.baseLotsDecimals ?? 0 }, signed);
-  else if (r?.rule) {
-    const rr = r.rule;
-    main = `<section class="summary"><div class="state">${rr.status === "armed" ? "Rule armed" : "Rule tripped"}</div><p class="phrase">If the buffer falls below <b>${ratio(rr.thresholdBps / 10_000)}</b>, ${rr.side === "long" ? "sell" : "buy back"} up to <b>${rr.maxBaseLots} lots ${esc(symbol)}</b>. Once.</p>${pair("Account buffer now", ratio(now))}${pair("Minimum fill", `${rr.minBaseLots} lots`)}${pair("Price limit", `${(rr.maxSlippageBps / 100).toFixed(2)}%`)}${pair("Expires", utc(Number(rr.expiresAt)))}</section>`;
+  if (receipt && state !== "armed") main = receiptView(receipt, { symbol, decimals: market?.baseLotsDecimals ?? 0 }, signed);
+  else if (rr) {
+    const head = state === "armed" ? "Rule armed" : state === "expired" ? "Rule expired" : "Rule tripped";
+    const expiredNote = state === "expired" ? `<p class="bodycopy">This rule is past its expiry: it can no longer trip, and arming a new rule replaces it.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Arm a new rule ${icon("arrow")}</button></div>` : "";
+    main = `<section class="summary"><div class="state">${head}</div><p class="phrase">If the buffer falls below <b>${ratio(rr.thresholdBps / 10_000)}</b>, ${rr.side === "long" ? "sell" : "buy back"} up to <b>${rr.maxBaseLots} lots ${esc(symbol)}</b>. Once.</p>${pair("Account buffer now", ratio(now))}${pair("Minimum fill", `${rr.minBaseLots} lots`)}${pair("Price limit", `${(rr.maxSlippageBps / 100).toFixed(2)}%`)}${pair("Expires", utc(Number(rr.expiresAt)))}${expiredNote}</section>`;
   } else
     main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">There is no Breaker rule for this account on chain.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">Configure rule ${icon("arrow")}</button></div></section>`;
-  const canRevoke = !!r?.rule;
-  const revokeBlock = canRevoke
-    ? !wallet
-      ? `<button class="lightbtn" id="connect">Connect wallet</button>`
-      : wallet.account.address !== view.authority
-        ? `<span class="reason">The connected wallet does not own this account.</span>`
-        : `<button class="lightbtn" id="revoke" ${busy ? "disabled" : ""}>Disarm and revoke</button>`
-    : "";
-  const lastExec = lastTrip ? `<a class="txlink" href="${explorer(lastTrip.signature)}" target="_blank" rel="noopener">${lastTrip.blockTime ? utc(lastTrip.blockTime) : short(lastTrip.signature)}</a>` : chain.loadingActivity ? "Reading…" : "None";
+  const owner = !wallet ? "none" : wallet.account.address !== view.authority ? "other" : "owner";
+  const walletGate = owner === "none" ? `<button class="lightbtn" id="connect">Connect wallet</button>` : owner === "other" ? `<span class="reason">The connected wallet does not own this account.</span>` : "";
+  const revokeBlock = rr
+    ? owner === "owner"
+      ? `<button class="lightbtn" id="revoke" ${busy ? "disabled" : ""}>Disarm and revoke</button>`
+      : walletGate
+    : chain.leftover != null
+      ? `<p class="bodycopy">Rule disarmed, permission still granted (arming nonce ${chain.leftover}).</p>${owner === "owner" ? `<button class="lightbtn" id="revokeleft" ${busy ? "disabled" : ""}>Revoke permission</button>` : walletGate}`
+      : "";
+  const permText = !rr && chain.leftover != null ? "Granted · rule disarmed" : permLabel(chain.permission);
+  const lastExec = receipt ? `<a class="txlink" href="${explorer(receipt.signature)}" target="_blank" rel="noopener">${receipt.blockTime ? utc(receipt.blockTime) : short(receipt.signature)}</a>` : chain.loadingActivity ? "Reading…" : "None";
   const keeper = `<div class="sectionhead"><h2>Keeper</h2></div>${pair("Last observed", "Not available: the keeper is not running yet")}${pair("Last confirmed execution", lastExec)}`;
-  const authority = `<div class="sectionhead"><h2>Permission</h2><span class="stand">${permLabel(chain.permission)}</span></div><div class="btnrow">${revokeBlock}</div><p class="reason" style="margin-top:6px">${esc(busy)}</p><div id="error" class="error" role="status"></div>`;
+  const authority = `<div class="sectionhead"><h2>Permission</h2><span class="stand">${permText}</span></div><div class="btnrow">${revokeBlock}</div><p class="reason" style="margin-top:6px">${esc(busy)}</p><div id="error" class="error" role="status">${esc(revokeNotice)}</div>`;
   const log =
     chain.events === "error"
       ? '<p class="bodycopy">Could not read the activity from chain.</p>'
@@ -769,30 +793,82 @@ function activityPage(): string {
         ? '<p class="loading">Reading confirmed transactions…</p>'
         : events.length === 0
           ? '<p class="bodycopy">No confirmed Breaker transactions for this account.</p>'
-          : events.map(eventRow).join("");
-  return `${heading("Rule activity")}${snapshotBar()}<div class="state-line"><div><small>Rule</small><b>${ruleState}</b></div><div><small>${lastTrip && r?.rule?.status !== "armed" ? "Buffer after execution" : "Account buffer now"}</small><b>${lastTrip && r?.rule?.status !== "armed" && lastTrip.log.kind === "trip" ? ratio(Number(lastTrip.log.after.ecQuoteLots) / Number(lastTrip.log.after.mmQuoteLots)) : ratio(now)}</b></div><div><small>Phoenix permission</small><b>${permLabel(chain.permission)}</b></div></div><div class="split"><div>${main}${authority}${keeper}</div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}<p class="note" style="margin-top:10px">Confirmed transactions only.</p></section></div>${footer()}`;
+          : logEntries(events, rr).map(eventRow).join("");
+  const showAfter = receipt && state !== "armed" && receipt.log.kind === "trip";
+  const bufferValue = showAfter && receipt.log.kind === "trip" ? ratio(Number(receipt.log.after.ecQuoteLots) / Number(receipt.log.after.mmQuoteLots)) : ratio(now);
+  return `${heading("Rule activity")}${snapshotBar()}<div class="state-line"><div><small>Rule</small><b>${ruleState}</b></div><div><small>${showAfter ? "Buffer after execution" : "Account buffer now"}</small><b>${bufferValue}</b></div><div><small>Phoenix permission</small><b>${permText}</b></div></div><div class="split"><div>${main}${authority}${keeper}</div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}<p class="note" style="margin-top:10px">Confirmed transactions that call Breaker with this account's rule. Failed ones: the five most recent.</p></section></div>${footer()}`;
 }
 
+let revokeNotice = "";
+
+/** SPEC 5 (disarm): read the rule again and build for the nonce found on chain. */
 async function revokeRule(): Promise<void> {
-  const r = chain.rule && chain.rule !== "error" ? chain.rule.rule : null;
-  if (!r || !wallet || wallet.account.address !== view.authority) return;
+  const authority = view.authority;
+  const shown = chain.rule && chain.rule !== "error" ? (chain.rule.rule?.nonce ?? null) : null;
+  if (!authority || !wallet || wallet.account.address !== authority) return;
+  const target = chain;
+  const current = () => view.authority === authority && chain === target;
   try {
+    busy = "Reading the rule from chain…";
+    revokeNotice = "";
+    render();
+    const fresh = await ruleOnChain(rpcUrl, authority);
+    if (!current()) return;
+    const d = revokeDecision(shown, fresh.rule);
+    if (d.kind !== "revoke") {
+      busy = "";
+      revokeNotice = d.message;
+      chain.rule = fresh;
+      chain.events = undefined;
+      render();
+      return;
+    }
     busy = "Waiting for the wallet…";
     render();
     const lifetime = await getLatestBlockhash(rpcUrl);
-    const tx = await buildRevokeTransaction({ authority: view.authority!, nonce: r.nonce, blockhash: lifetime });
+    const tx = await buildRevokeTransaction({ authority, nonce: d.nonce, blockhash: lifetime });
     const signature = await signAndSend(wallet, tx);
     busy = "Waiting for confirmation…";
     render();
     await confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight);
     busy = "";
+    if (!current()) return;
     chain.events = undefined;
     render();
   } catch (e) {
     busy = "";
+    if (!current()) return;
+    revokeNotice = (e as Error).message;
     render();
-    const el = $("error");
-    if (el) el.textContent = (e as Error).message;
+  }
+}
+
+/** SPEC 5 (disarm): no rule left, but an earlier arming's permission is still granted. */
+async function revokeLeftover(): Promise<void> {
+  const authority = view.authority;
+  const nonce = chain.leftover;
+  if (!authority || nonce == null || !wallet || wallet.account.address !== authority) return;
+  const target = chain;
+  const current = () => view.authority === authority && chain === target;
+  try {
+    busy = "Waiting for the wallet…";
+    revokeNotice = "";
+    render();
+    const lifetime = await getLatestBlockhash(rpcUrl);
+    const tx = await buildPermissionRevokeTransaction({ authority, nonce, blockhash: lifetime });
+    const signature = await signAndSend(wallet, tx);
+    busy = "Waiting for confirmation…";
+    render();
+    await confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight);
+    busy = "";
+    if (!current()) return;
+    chain.events = undefined;
+    render();
+  } catch (e) {
+    busy = "";
+    if (!current()) return;
+    revokeNotice = (e as Error).message;
+    render();
   }
 }
 
@@ -925,7 +1001,10 @@ function render(): void {
     });
     bind("arm", "click", reviewSignature);
   }
-  if (page === "activity") bind("revoke", "click", () => void revokeRule());
+  if (page === "activity") {
+    bind("revoke", "click", () => void revokeRule());
+    bind("revokeleft", "click", () => void revokeLeftover());
+  }
 }
 
 function boot(): void {

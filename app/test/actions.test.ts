@@ -9,6 +9,7 @@ import {
 import vectors from "../../packages/core/test/vectors.json";
 import { PHOENIX_PERP_ASSET_MAP } from "../../packages/core/src/phoenix";
 import { buildArmTransaction, buildRevokeTransaction } from "../src/actions";
+import { buildPermissionRevokeTransaction } from "../src/revoke";
 
 // vectors.json is written by programs/breaker/tests/ts_vectors.rs from the
 // helpers the LiteSVM program tests send. These tests decode the unsigned
@@ -87,5 +88,12 @@ for (const c of vectors.cases) {
   test(`${c.name}: revoke transaction = disarm, then permission set to nothing`, async () => {
     const bytes = await buildRevokeTransaction({ authority: c.wallet, nonce: params.nonce, blockhash });
     check(bytes, c.wallet, c.revokeInstructions as VIx[]);
+  });
+
+  test(`${c.name}: revoke on its own (no rule left) = only the permission set to nothing, as in the program tests`, async () => {
+    const bytes = await buildPermissionRevokeTransaction({ authority: c.wallet, nonce: params.nonce, blockhash });
+    const setPermission = (c.revokeInstructions as VIx[])[1]!;
+    expect(setPermission.programId).toBe(vectors.phoenixProgramId);
+    check(bytes, c.wallet, [setPermission]);
   });
 }
