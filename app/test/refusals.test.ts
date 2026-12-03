@@ -73,3 +73,23 @@ test("H19: the activity page shows the app's sentence for a known code, not the 
   const shrank = text(liveActivityHtml(input([refused(7046, "position shrank less than the minimum")])));
   expect(shrank).not.toContain("position shrank less than the minimum");
 });
+
+// REPORT-H4 item 3: codes 7000 to 7029 read against programs/breaker/src. A
+// code raised by several checks names each of them (file and line in REPORT-H4).
+test("H4: sentences for 7000 to 7029 cover every check that raises the code", () => {
+  const has = (code: number, ...words: string[]) => {
+    const s = refusalText(code, "").toLowerCase();
+    for (const w of words) expect(s, `${code}: ${w}`).toContain(w);
+  };
+  has(7000, "number of accounts"); // arm.rs:53, 58; disarm.rs:22; trip.rs:155, 218, 311, 323
+  has(7002, "address", "owner", "data"); // checks.rs:26, 75, 80, 89, 116, 118; trip.rs:187, 313, 319, 329
+  has(7004, "address", "owner", "writable"); // arm.rs:106, 119; rule.rs:144, 154, 156; trip.rs:159
+  has(7005, "size", "format"); // rule.rs:94, 97, 118
+  has(7006, "rule", "signing wallet"); // checks.rs:47, 52, 54, 66; disarm.rs:32; trip.rs:182
+  has(7009, "wallet", "delegate"); // arm.rs:164, 168, 170, 176, 178; trip.rs:258, 265, 267
+  has(7010, "order book", "spline"); // trip.rs:282, 284, 290, 292
+  has(7020, "not yet expired"); // arm.rs:114
+  has(7025, "not later than"); // arm.rs:81
+  has(7028, "one action left"); // arm.rs:187
+  has(7029, "perp asset map", "leverage tier"); // checks.rs:123, 128
+});
