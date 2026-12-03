@@ -93,7 +93,13 @@ async function ruleScreenChecks(page, vp) {
     const bar = reasonEl?.parentElement?.getBoundingClientRect();
     if (!reasonEl?.textContent || !arm || !bar) out.push("no reason line with the button");
     // Help text at the fields (H12): price limit, markets, the rest folded.
-    const labelText = (id) => { const el = document.getElementById(id); return (el?.closest(".field") ?? el?.closest("label"))?.textContent ?? ""; };
+    // A field's own text plus the hints linked to it with aria-describedby.
+    const labelText = (id) => {
+      const el = document.getElementById(id);
+      const own = (el?.closest(".field") ?? el?.closest("label"))?.textContent ?? "";
+      const linked = (el?.getAttribute("aria-describedby") ?? "").split(/\s+/).map((x) => document.getElementById(x)?.textContent ?? "").join(" ");
+      return own + " " + linked;
+    };
     if (!/price (limit must stay below the cap|cap)/.test(labelText("limit"))) out.push('the price limit note is not at the field "Price limit"');
     if (!labelText("symbol").includes("can be reduced in v1")) out.push('the markets note is not at the field "Position to reduce"');
     // Review H14a and c: one position per rule, and the buffer after selling half per choosable position.
@@ -101,6 +107,31 @@ async function ruleScreenChecks(page, vp) {
     if (!/\(simulated\)/.test(document.getElementById("choices")?.textContent ?? "")) out.push("no buffer after the sale per position (simulated)");
     const about = [...document.querySelectorAll("main details")].find((d) => d.querySelector("summary")?.textContent.trim() === "About these limits");
     if (!about || !about.textContent.includes("The rule applies to whatever")) out.push('no folded "About these limits" with the rest of the help text');
+    // Review H15: no field leaves a gap beside it; the H14 sentence and the per-position list run across the form.
+    const fields = document.querySelector("#ruleform .fields");
+    if (fields && w >= 1024) {
+      const fr = fields.getBoundingClientRect();
+      // Grid cells stretch to the row; the gap is between the cells' contents, so measure where each content ends.
+      const inkBottom = (c) => Math.max(...[...c.querySelectorAll("*")].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => r.bottom), c.getBoundingClientRect().top);
+      const items = [...fields.children].filter((c) => c.offsetParent !== null).map((c) => ({ c, r: c.getBoundingClientRect(), ink: inkBottom(c) }));
+      const narrow = items.filter((x) => x.r.width < fr.width * 0.75);
+      for (const a of narrow)
+        for (const b of narrow)
+          if (a !== b && Math.abs(a.r.top - b.r.top) < 2 && a.r.left < b.r.left && Math.abs(a.ink - b.ink) > 4) {
+            const name = (x) => (x.c.querySelector("label")?.firstChild?.textContent ?? x.c.textContent).trim().slice(0, 30);
+            out.push(`the field "${name(a)}" and "${name(b)}" differ in height by ${Math.round(Math.abs(a.ink - b.ink))} px, leaving a gap`);
+          }
+      const owner = (el) => items.find((x) => x.c.contains(el));
+      const sentence = [...fields.querySelectorAll("*")].find((e) => e.children.length === 0 && e.textContent.includes("One rule reduces one position, once."));
+      const list = document.getElementById("choices");
+      const t = owner(document.getElementById("threshold")), sy = owner(document.getElementById("symbol")), mx = owner(document.getElementById("max"));
+      for (const [what, el] of [['the sentence "One rule reduces one position"', sentence], ["the list per position", list]]) {
+        const o = el && owner(el);
+        if (!o) out.push(`${what} is not in the form`);
+        else if (o.r.width < fr.width - 2) out.push(`${what} does not run across the form (${Math.round(o.r.width)} of ${Math.round(fr.width)} px)`);
+        else if (t && sy && mx && !(o.r.top >= Math.max(t.r.bottom, sy.r.bottom) - 1 && o.r.bottom <= mx.r.top + 1)) out.push(`${what} is not between the row with Trigger and Position to reduce and the next row`);
+      }
+    }
     if (!exec || !lim || !cons || !worst || !perm || !bar || !arm) return out;
     const near = (a, b, tol = 26) => Math.abs(a - b) <= tol;
     const btn = arm.getBoundingClientRect(), reason = reasonEl.getBoundingClientRect();

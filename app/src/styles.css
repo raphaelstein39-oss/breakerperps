@@ -223,7 +223,13 @@ a{color:inherit}
 .rulegrid>.error{grid-column:1/-1}
 .rulegrid>.error:empty{display:none}
 .fieldhint{display:block;font-size:13px;color:var(--text-2);margin-top:5px}
-.fields .field{min-width:0}
+.fields{grid-auto-flow:row dense}
+.fields .field{min-width:0;display:flex}
+/* A label that wraps (1024 px) must not push its input below the neighbour's: controls sit at the bottom of the row. */
+.fields .field>label{display:flex;flex-direction:column;width:100%}
+.fields .field>label>input,.fields .field>label>select{margin-top:auto}
+.fieldwide{grid-column:1/-1;margin-top:-6px}
+.fieldwide .fieldhint:first-child{margin-top:0}
 .choices ul{margin:4px 0 0;padding-left:18px;font-size:13px;color:var(--text-2)}
 .choices li{margin:2px 0}
 .about{margin-top:12px;font-size:13px;color:var(--text-2)}

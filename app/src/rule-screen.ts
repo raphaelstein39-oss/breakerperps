@@ -104,8 +104,11 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
   const notes = helpNotes(l, i.risk, kind, i.risksLoading);
   const hints: Partial<Record<Field, string>> = { symbol: notes.markets, limit: notes.cap };
   const described = (key: Field) => (hints[key] ? `hint-${key} err-${key}` : `err-${key}`);
-  const label = (key: Field, text: string, control: string, extra = "") =>
-    `<div class="field"><label class="${bad === key ? "bad" : ""}">${text}${control}<span class="fielderror" id="err-${key}" role="status">${bad === key ? esc(error) : ""}</span></label>${hints[key] ? `<small class="fieldhint" id="hint-${key}">${hints[key]}</small>` : ""}${extra}</div>`;
+  // Review H15: a field's hint stands in a full-width block right under the field's row, so no
+  // field leaves a gap beside it; on a phone it follows the field (grid-auto-flow: dense).
+  const label = (key: Field, text: string, control: string) =>
+    `<div class="field"><label class="${bad === key ? "bad" : ""}">${text}${control}<span class="fielderror" id="err-${key}" role="status">${bad === key ? esc(error) : ""}</span></label></div>`;
+  const wide = (key: Field, extra = "") => (hints[key] || extra ? `<div class="fieldwide">${hints[key] ? `<small class="fieldhint" id="hint-${key}">${hints[key]}</small>` : ""}${extra}</div>` : "");
   // Text, not type="number": a number field shows the browser's own decimal separator (review H11).
   const num = (key: Field & keyof Draft) =>
     `<input id="${key}" name="${key}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" required value="${esc(String(draft[key]))}" aria-describedby="${described(key)}">`;
@@ -128,11 +131,12 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
       `<select name="symbol" id="symbol" aria-describedby="${described("symbol")}">${i.legs
         .map((x) => `<option value="${esc(x.symbol)}" ${x.symbol === draft.symbol ? "selected" : ""} ${x.reducible ? "" : "disabled"}>${esc(x.symbol)} ${x.side}${x.reducible ? "" : " · not crypto, not reducible in v1"}</option>`)
         .join("")}</select>`,
-      `<div class="choices" id="choices">${choicesHtml(i.legs, draft.threshold, i.account, i.opening, i.opts)}</div>`,
     ) +
+    wide("symbol", `<div class="choices" id="choices">${choicesHtml(i.legs, draft.threshold, i.account, i.opening, i.opts)}</div>`) +
     label("max", `Maximum sale${symbolUnit ? " · " + symbolUnit : ""}`, num("max")) +
     label("min", `Minimum fill${symbolUnit ? " · " + symbolUnit : ""}`, num("min")) +
     label("limit", limitText, num("limit")) +
+    wide("limit") +
     label("days", "Expires after", `<select name="days" id="days">${[1, 3, 7].map((n) => `<option value="${n}" ${n === draft.days ? "selected" : ""}>${n}${n === 1 ? " day" : " days"}</option>`).join("")}</select>`) +
     `</div>${notes.rest ? `<details class="about"><summary>About these limits</summary><p>${notes.rest}</p></details>` : ""}</form></section>` +
     signedLimits(limitsHtml(ok, i.accountName, draft.days, kind)) +
