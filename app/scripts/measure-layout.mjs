@@ -5,8 +5,8 @@
 //   - on a phone: the bottom navigation is not fixed at the bottom with text
 //     and icon, a button/input/select/summary is lower than 44 px, input text
 //     is below 16 px, chart text renders below 11 px,
-//   - at 390x844 the comparison's outcome step does not show both stop rows
-//     without scrolling,
+//   - at 390x844 the comparison does not show its headline, its step row and the
+//     chosen step's line without scrolling (REPORT-H6),
 //   - a keyboard pass does not reach the comparison and the slider with a
 //     visible focus ring.
 // Screenshots go to the folder given as the second argument.

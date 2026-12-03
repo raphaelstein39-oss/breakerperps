@@ -16,11 +16,11 @@ test("H36: the line is the page's description", () => {
 test("H36: in the header between the navigation and the account indicator, and once at the foot outside main", () => {
   const head = html.split('<header class="global">')[1]!.split("</header>")[0]!;
   const nav = head.indexOf("</nav>");
-  const motto = head.indexOf(`<div class="motto">${MOTTO}</div>`);
+  const motto = head.indexOf(`<p class="motto note">${MOTTO}</p>`);
   const env = head.indexOf('<span class="env">');
   expect(nav).toBeGreaterThan(-1);
   expect(motto).toBeGreaterThan(nav);
   expect(env).toBeGreaterThan(motto);
   const after = html.split("</main>")[1]!;
-  expect(after).toContain(`<div class="motto-foot">${MOTTO}</div>`);
+  expect(after).toContain(`<p class="motto-foot note">${MOTTO}</p>`);
 });
