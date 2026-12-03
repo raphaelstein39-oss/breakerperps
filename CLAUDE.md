@@ -21,6 +21,7 @@ Breaker is an account-level stop for cross-margin perp accounts on Phoenix (Sola
 - Never handle mainnet private keys, seed phrases or funded wallets. Deploys and mainnet signatures are done by the owner.
 - Never send mainnet transactions.
 - Never commit secrets. Telegram tokens and RPC keys come from environment variables.
+- Never push to the `release` branch. Cloudflare publishes the site from it; only the owner moves it.
 
 ## Program rules
 

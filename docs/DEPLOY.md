@@ -6,44 +6,58 @@ agent against mainnet.
 
 ## Web app
 
-Cloudflare builds the app from GitHub (`main`) and serves it at
-https://breakerperps.com.
+Cloudflare Pages project `breaker`, set up by the owner (3 December).
+
+| Branch | Published as |
+| --- | --- |
+| `release` | Production: https://breakerperps.com and https://breaker-dqg.pages.dev |
+| `main` | Preview |
 
 | Setting | Value |
 | --- | --- |
-| Root directory | repository root |
-| Install command | `bun install` |
-| Build command | `bun run --cwd app build` |
-| App folder | `app` |
-| Output folder | `app/dist` |
-| Build variable | `VITE_RPC_URL` (the only one) |
+| Build command | `bun install --frozen-lockfile && bun run --cwd app build && bash scripts/check-dist.sh app/dist` |
+| Output directory | `app/dist` |
+| Build variables | `VITE_RPC_URL`, `SKIP_DEPENDENCY_INSTALL=1` |
 
-`VITE_RPC_URL` is a key-less RPC URL (the Helius secure URL). It ends up in
-the public bundle, so it must never be the keyed URL. The build reads
-nothing else from the environment.
+`VITE_RPC_URL` is the Helius secure URL without a key. It ends up in the
+public bundle, so it must never be the keyed URL. The build reads nothing
+else from the environment. `SKIP_DEPENDENCY_INSTALL=1` stops Cloudflare's
+own install step; the build command installs from `bun.lock` instead.
+
+There is no `BUN_VERSION`: the build image brings bun 1.4.4. `bun.lock` is
+the text lockfile, which needs bun 1.2 or later.
 
 Submodules are not needed for the app build.
 
 The app is static: no server code, no wallet keys, no transactions on the
 build side. Signing happens in the user's wallet.
 
+### Publishing
+
+```
+git push origin main:release
+```
+
+Only the owner runs this. Agents never push to `release` (`CLAUDE.md`, hard
+limits).
+
 ### Check the build for a keyed URL
+
+The last step of the build command. Locally:
 
 ```
 bun run --cwd app build
-scripts/check-dist.sh app/dist
+bash scripts/check-dist.sh app/dist
 ```
 
 It fails (exit 1) if any file in the build contains `api-key=`, and prints
 only the file names. It does not read `.env`.
 
-### Bun version
-
-Local builds and the clean-clone check (3 December) used bun 1.4.5.
-`bun.lock` is the text lockfile, which needs bun 1.2 or later. Not yet
-checked: which bun Cloudflare's build image installs. If it is older, the
-build needs `BUN_VERSION`, which would be a second build variable; that is
-the owner's call.
+Checked on 3 December at commit 5969395 in a fresh clone of `main` with the
+build command above (bun 1.4.5 locally, `VITE_RPC_URL` set to a placeholder,
+`SKIP_DEPENDENCY_INSTALL=1`): install, build and check pass with nothing else
+installed; a file with `api-key=` placed in `app/dist` makes the check fail
+with exit 1. Not checked: the build on Cloudflare's image with bun 1.4.4.
 
 ## Program
 
