@@ -66,7 +66,7 @@ export function drawChart(el: HTMLElement | null, c: ChartSpec): void {
     svg += `<rect x="${L}" y="${y(1).toFixed(1)}" width="${R - L}" height="${(B - y(1)).toFixed(1)}" class="zone"/>${label}`;
   }
   for (let v = 0; v <= c.top - 0.3; v += step) svg += `<path d="M${L} ${y(v)}H${R}" class="grid"/>${text(L - 8, y(v) + 5, v + "×", "ax", "end")}`;
-  for (const h of c.hlines) svg += `<path d="M${L} ${y(h.v)}H${R}" class="${h.cls}"/>${h.label ? (h.left ? text(L + 4, y(h.v) + 18, h.label, h.lcls) : text(R - 4, y(h.v) - 8, h.label, h.lcls, "end")) : ""}`;
+  for (const h of c.hlines) svg += `<path d="M${L} ${y(h.v)}H${R}" class="${h.cls}"/>${h.label ? (h.left ? text(L + 4, y(h.v) + 18, h.label, h.lcls) : text(L + 8, y(h.v) - 8, h.label, h.lcls)) : ""}`;
   if (c.vline) svg += `<path d="M${x(c.vline.s).toFixed(1)} ${T - 6}V${B}" class="l-mark"/>${topLabel(x(c.vline.s), c.vline.label, "t-on")}`;
   for (const v of c.vstops ?? []) svg += `<path d="M${x(v.s).toFixed(1)} ${T - 6}V${B}" class="l-stop"/>${topLabel(x(v.s), v.label, "t-stop")}`;
   for (const l of c.lines) {
