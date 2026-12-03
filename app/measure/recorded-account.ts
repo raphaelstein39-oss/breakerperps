@@ -6,12 +6,15 @@
 // position, and the account's effective collateral and maintenance margin as
 // the API reports them. The app itself takes collateral and margin from a
 // Hawkeye simulation at load; that simulation is not recorded.
-// Set, not recorded: lot decimals (SOL 2, ETH 3; the markets list is not part
-// of the response).
+// Lot decimals: from the recorded market responses (recorded-markets.ts,
+// REPORT-H5 H23), no longer set.
 
 import raw from "./fixtures/demo-trader-state.json?raw";
+import rawSol from "./fixtures/demo-market-SOL.json?raw";
+import rawEth from "./fixtures/demo-market-ETH.json?raw";
+import { marketInfo, marketsNote, type MarketRecording } from "./recorded-markets";
 import type { StressAccount } from "../../packages/core/src/stress";
-import { legsFromTraderState, type Leg, type MarketInfo } from "../src/account";
+import { legsFromTraderState, type Leg } from "../src/account";
 
 interface Amount {
   value: number;
@@ -24,10 +27,8 @@ interface Recording {
 }
 
 const rec = JSON.parse(raw) as Recording;
-const MARKETS: MarketInfo[] = [
-  { symbol: "SOL", assetId: 0, tickSize: 100, baseLotsDecimals: 2 },
-  { symbol: "ETH", assetId: 2, tickSize: 100, baseLotsDecimals: 3 },
-];
+const marketRecs = [rawSol, rawEth].map((x) => JSON.parse(x) as MarketRecording);
+const MARKETS = marketRecs.map(marketInfo);
 const amount = (a: Amount) => a.value / 10 ** a.decimals;
 const cross = rec.body.snapshot.subaccounts.find((s) => s.subaccountIndex === 0)!;
 
@@ -39,5 +40,6 @@ export const recordedAccount: StressAccount = {
 };
 const sizes = recordedLegs.map((l) => `${Math.abs(l.units)} ${l.symbol} ${l.side}`).join(" and ");
 export const RECORDED_TITLE = "Recorded fixture, not a live account";
-export const recordedNote = (extraSet: string) =>
-  `Recorded from the Phoenix API (/v1/trader/state of the owner's demo account) at ${rec.recordedAtUtc.replace("T", " ").replace("Z", " UTC")}, slot ${rec.slot}: ${sizes}, effective collateral ${recordedAccount.ec.toFixed(2)} USD and maintenance margin ${recordedAccount.mm.toFixed(2)} USD as the API reports them. Set, not recorded: lot decimals${extraSet}. Not a Hawkeye simulation.`;
+/** `set`: what the page sets rather than records, "" if nothing. */
+export const recordedNote = (set: string) =>
+  `Recorded from the Phoenix API (/v1/trader/state of the owner's demo account) at ${rec.recordedAtUtc.replace("T", " ").replace("Z", " UTC")}, slot ${rec.slot}: ${sizes}, effective collateral ${recordedAccount.ec.toFixed(2)} USD and maintenance margin ${recordedAccount.mm.toFixed(2)} USD as the API reports them. ${marketsNote(marketRecs)}${set ? ` Set, not recorded: ${set}.` : ""} Not a Hawkeye simulation.`;

@@ -3,7 +3,7 @@
 // review H11 to H14.
 //
 // The owner's demo account from the recorded Phoenix API response
-// (recorded-account.ts, REPORT-H4 item 5). Set, not recorded: lot decimals,
+// (recorded-account.ts, REPORT-H4 item 5; lot decimals recorded, REPORT-H5 H23). Set, not recorded:
 // the trader account check as passed, no deployment record (as in the repo
 // today). Market risks from docs/MAINNET-FACTS.md (SOL and ETH: 25x,
 // maintenance factor 5000). The arming gate is the real one (reviewBlocker);
@@ -49,7 +49,7 @@ const blocker = form.error
 
 const heading = (name: string, action = "", lede = "") =>
   `<div class="heading"><div><div class="trail">Phoenix <span>/</span> <button class="accountlink" id="accountlink">Fixture account</button></div><h1>${name}</h1>${lede ? `<p class="lede">${esc(lede)}</p>` : ""}</div>${action}</div>`;
-const snapshot = `<div class="snapshot warn"><div><strong>${RECORDED_TITLE}</strong><small class="note">${esc(recordedNote(", the trader account check, no deployment"))}</small></div></div>`;
+const snapshot = `<div class="snapshot warn"><div><strong>${RECORDED_TITLE}</strong><small class="note">${esc(recordedNote("the trader account check, no deployment"))}</small></div></div>`;
 
 document.getElementById("brandmark")!.innerHTML = markSvg;
 document.getElementById("main")!.innerHTML = ruleScreenHtml({
