@@ -501,6 +501,7 @@ for (const locale of ["en-US", "de-DE"]) {
     ["limit", "1,25", "1.25", "98.75% of the mark"],
   ]) {
     try {
+      const choicesBefore = await page.evaluate(() => document.getElementById("choices")?.textContent ?? "");
       await page.click(`#${field}`, { clickCount: 3 });
       await page.keyboard.press("Control+A");
       await page.keyboard.type(typed);
@@ -509,6 +510,9 @@ for (const locale of ["en-US", "de-DE"]) {
       if (v !== want) fail(where, `typed "${typed}" into #${field}, the field shows "${v}" (want "${want}")`);
       const summary = await page.evaluate(() => document.querySelector("#summary")?.textContent ?? "");
       if (!summary.includes(text)) fail(where, `typed "${typed}" into #${field}, the consequence does not say "${text}"`);
+      // Review H14c: the buffer after the sale follows the trigger as it is typed.
+      const choicesAfter = await page.evaluate(() => document.getElementById("choices")?.textContent ?? "");
+      if (field === "threshold" && choicesAfter === choicesBefore) fail(where, "the buffer after the sale per position did not follow the new trigger");
     } catch (e) {
       fail(where, `typing "${typed}" into #${field} failed: ${String(e.message).split(String.fromCharCode(10))[0]}`);
     }
