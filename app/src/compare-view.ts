@@ -10,7 +10,7 @@ import { comparison, DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS,
 import { evaluate, tripPoint, withRule } from "../../packages/core/src/stress";
 import type { ChartSpec } from "./chart";
 import { stressFinding } from "./findings";
-import { esc, money, ratio } from "./html";
+import { esc, money, ratio, usd } from "./html";
 import { chartTitle, eventsHtml, stressChart, type StressPageInput } from "./stress-page";
 import { demoLegs, moveLabel, scenarioSlider, stopRows, type StopRow } from "./stress-view";
 
@@ -119,7 +119,7 @@ function saleCostHtml(): string {
   const back = shown(c.backAtStart.without) - shown(c.backAtStart.with);
   return (
     `<section aria-labelledby="costtitle" class="card salecost"><h2 id="costtitle">What the sale cost</h2><dl class="costs">` +
-    row("Taker fee", `$${c.fee.toFixed(2)}`) +
+    row("Taker fee", usd(c.fee)) +
     row("Sold below the mark", `${money(c.belowMark)} (${pct(c.fillOfMark)} of the mark)`) +
     row("Minimum sale price", `${pct(c.minSaleOfMark)} of the mark`) +
     `</dl><p class="note costnote">You no longer hold the ${c.soldUnits} SOL. If SOL returned to its starting price after the sale, the account with the rule would hold ${money(Math.abs(back))} ${back >= 0 ? "less" : "more"} than without it.</p></section>`
@@ -141,7 +141,7 @@ function stopStatesHtml(id: CompareStepId): string {
     .map((e) => {
       const r = rows.find((x) => x.symbol === e.symbol)!;
       const now = `${r.reached ? "Reached" : "Not reached"} at this step (${r.symbol} ${r.move}).`;
-      return `<div class="card stopstate"><div class="stopbody"><b>${esc(r.symbol)} stop at $${r.stopPrice!.toFixed(2)}</b><p class="note">${esc(now)} Its level is reached at ${esc(e.at)}.${r.reached ? " A reached level is not a fill." : ""}</p></div></div>`;
+      return `<div class="card stopstate"><div class="stopbody"><b>${esc(r.symbol)} stop at ${usd(r.stopPrice!)}</b><p class="note">${esc(now)} Its level is reached at ${esc(e.at)}.${r.reached ? " A reached level is not a fill." : ""}</p></div></div>`;
     })
     .join("");
 }
@@ -193,7 +193,7 @@ export function comparePageHtml(i: ComparePageInput): string {
     ? test.stops
         .map(
           (r) =>
-            `<div class="card stopstate"><div class="stopbody"><b>${esc(r.symbol)} stop at $${r.stopPrice!.toFixed(2)}</b><p class="note">${r.reached ? `Stop level reached (${esc(r.symbol)} ${r.move}). A reached level is not a fill.` : `Stop not reached (${esc(r.symbol)} ${r.move}).`}</p></div></div>`,
+            `<div class="card stopstate"><div class="stopbody"><b>${esc(r.symbol)} stop at ${usd(r.stopPrice!)}</b><p class="note">${r.reached ? `Stop level reached (${esc(r.symbol)} ${r.move}). A reached level is not a fill.` : `Stop not reached (${esc(r.symbol)} ${r.move}).`}</p></div></div>`,
         )
         .join("")
     : stopStatesHtml(i.step);

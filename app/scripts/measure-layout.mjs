@@ -395,6 +395,8 @@ async function wordFindings(page) {
       for (const m of t.matchAll(/[^.\n]{0,40}\btrip\w*[^.\n]{0,40}/gi)) out.push(`"trip" in UI text: ${m[0].trim()}`);
       for (const m of t.matchAll(/[^\s]*docs\/[^\s]*/g)) out.push(`repo path in UI text: ${m[0]}`);
       if (/Permission granted on Phoenix/.test(t)) out.push('heading "Permission granted on Phoenix" before anything is granted');
+      // REPORT-H6 H30 (SPEC 8.1 draft 17): dollar values of 1,000 and more carry a thousands separator.
+      for (const m of t.matchAll(/\$\d{4,}/g)) out.push(`dollar value without a thousands separator: ${m[0]}`);
     }
     return [...new Set(out)];
   });

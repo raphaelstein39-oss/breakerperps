@@ -17,7 +17,7 @@ import { priceLimitLine, utc } from "./wording";
 import { moveLabel } from "./stress-view";
 
 const ratio = (n: number) => n.toFixed(2) + "×";
-const dollar = (n: number) => "$" + n.toFixed(2);
+const dollar = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const LOCAL = "Local example";
 
 export function ruleLine(state: "armed" | "tripped" | "expired" | "none"): string {

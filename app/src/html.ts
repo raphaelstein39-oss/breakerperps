@@ -26,3 +26,5 @@ export function statusLines(lines: { label: string; value: string; note?: string
     .map((l) => `<div class="statusline"><span>${esc(l.label)}</span><b>${esc(l.value)}</b>${l.note ? `<small class="tag">${esc(l.note)}</small>` : ""}${l.action ?? ""}</div>`)
     .join("")}</section>`;
 }
+/** Dollars with cents; from 1,000 with a thousands separator (REPORT-H6 H30). */
+export const usd = (n: number): string => (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

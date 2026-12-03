@@ -11,7 +11,7 @@ import { crossing, evaluate, tripPoint, withRule, type RuleOptions, type RuleSke
 import type { Leg } from "./account";
 import { drawChart, sample, type ChartSpec } from "./chart";
 import { stressFinding, type Finding, type StressEvent } from "./findings";
-import { esc, fmtUnits, money, ratio } from "./html";
+import { esc, fmtUnits, money, ratio, usd } from "./html";
 import { moveLabel, moveSubject, movesLine, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
 
 export interface StressPageInput {
@@ -84,8 +84,8 @@ export function stressPageHtml(i: StressPageInput): string {
 
 export function stopRowHtml(r: StopRow): string {
   const pct = r.stopPrice === null ? "" : `${Math.abs((1 - r.stopPrice / r.mark) * 100).toFixed(1)}% ${r.stopPrice <= r.mark ? "below" : "above"} mark`;
-  const stop = r.stopPrice === null ? `None<span class="second">No stop set</span>` : `$${r.stopPrice.toFixed(2)}<span class="second">${pct}</span>${r.reached ? `<span class="second reached">Stop level reached</span>` : ""}`;
-  return `<div class="row" role="row"><div role="cell"><strong>${esc(r.symbol)}</strong><span class="second">${r.side === "long" ? "Long" : "Short"} ${fmtUnits(r.units, r.decimals)}</span></div><div class="mark" role="cell">$${r.mark.toFixed(2)}</div><div role="cell"><b>$${r.price.toFixed(2)}</b><span class="second">${r.move}</span></div><div class="cell-stop" role="cell">${stop}</div></div>`;
+  const stop = r.stopPrice === null ? `None<span class="second">No stop set</span>` : `${usd(r.stopPrice)}<span class="second">${pct}</span>${r.reached ? `<span class="second reached">Stop level reached</span>` : ""}`;
+  return `<div class="row" role="row"><div role="cell"><strong>${esc(r.symbol)}</strong><span class="second">${r.side === "long" ? "Long" : "Short"} ${fmtUnits(r.units, r.decimals)}</span></div><div class="mark" role="cell">${usd(r.mark)}</div><div role="cell"><b>${usd(r.price)}</b><span class="second">${r.move}</span></div><div class="cell-stop" role="cell">${stop}</div></div>`;
 }
 
 /** Fills the values that follow the slider and draws the chart. */
