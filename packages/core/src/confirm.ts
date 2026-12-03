@@ -1,7 +1,12 @@
 // Waits for a sent transaction's outcome. Ends on confirmed, failed, or
 // expired: the block height passed the blockhash's last valid height, so the
-// transaction can no longer land. There is no wall-clock timeout, because a
-// timeout says nothing about whether the transaction still lands.
+// transaction can no longer land. A transaction in the last valid block can
+// still show up in the status a moment later, so after that point the status
+// is asked for another EXPIRY_GRACE_MS before "expired" (review finding F3).
+// Before it there is no wall-clock timeout, because a timeout says nothing
+// about whether the transaction still lands.
+
+export const EXPIRY_GRACE_MS = 15_000;
 
 export interface SignatureStatus {
   err: unknown;
@@ -24,10 +29,20 @@ export async function waitForConfirmation(o: {
     if (s?.confirmationStatus === "confirmed" || s?.confirmationStatus === "finalized") return { status: "confirmed" };
     return null;
   };
+  const pollMs = o.pollMs ?? 2000;
   for (;;) {
     const outcome = await read();
     if (outcome) return outcome;
-    if ((await o.getBlockHeight()) > o.lastValidBlockHeight) return (await read()) ?? { status: "expired" };
-    await o.sleep(o.pollMs ?? 2000);
+    if ((await o.getBlockHeight()) > o.lastValidBlockHeight) {
+      for (let waited = 0; ; ) {
+        const late = await read();
+        if (late) return late;
+        if (waited >= EXPIRY_GRACE_MS) return { status: "expired" };
+        const step = Math.min(pollMs, EXPIRY_GRACE_MS - waited);
+        await o.sleep(step);
+        waited += step;
+      }
+    }
+    await o.sleep(pollMs);
   }
 }

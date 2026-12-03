@@ -67,3 +67,11 @@ test("confirmSignature returns on confirmed and throws on failed or expired", as
   const expired = transport([json({ result: { value: [null] } }), json({ result: 101 }), json({ result: { value: [null] } })]);
   await expect(confirmSignature(URL, "sig", 100n, expired.t)).rejects.toThrow("expired");
 });
+
+test("confirmSignature keeps asking for 15 s after the blockhash expired before it gives up (review F3)", async () => {
+  const late = transport([json({ result: { value: [null] } }), json({ result: 101 }), ...Array(5).fill(json({ result: { value: [null] } })), json({ result: { value: [{ err: null, confirmationStatus: "confirmed" }] } })]);
+  await confirmSignature(URL, "sig", 100n, late.t);
+  const expired = transport([json({ result: { value: [null] } }), json({ result: 101 }), json({ result: { value: [null] } })]);
+  await expect(confirmSignature(URL, "sig", 100n, expired.t)).rejects.toThrow("expired");
+  expect(expired.slept.reduce((a, b) => a + b, 0)).toBe(15_000);
+});

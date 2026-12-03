@@ -4,7 +4,7 @@ import { waitForConfirmation, type SignatureStatus } from "../src/confirm";
 function chain(statuses: (SignatureStatus | null)[], heights: bigint[]) {
   let s = 0;
   let h = 0;
-  const calls = { status: 0, height: 0, sleeps: 0 };
+  const calls = { status: 0, height: 0, sleeps: 0, slept: [] as number[] };
   return {
     calls,
     getStatus: async () => {
@@ -15,7 +15,10 @@ function chain(statuses: (SignatureStatus | null)[], heights: bigint[]) {
       calls.height++;
       return heights[Math.min(h++, heights.length - 1)]!;
     },
-    sleep: async () => void calls.sleeps++,
+    sleep: async (ms: number) => {
+      calls.sleeps++;
+      calls.slept.push(ms);
+    },
   };
 }
 
@@ -48,4 +51,28 @@ test("expired only once the block height passes the blockhash's last valid heigh
 test("a confirmation that lands at the expiry check still counts", async () => {
   const c = chain([null, { err: null, confirmationStatus: "confirmed" }], [101n]);
   expect(await waitForConfirmation({ ...base, ...c })).toEqual({ status: "confirmed" });
+});
+
+// Review finding F3: a transaction can land in the last valid block and show
+// up in the status a moment after the height check, so keep asking for about
+// 15 seconds after expiry before saying "expired".
+test("after the block height passes the last valid height, polling goes on for 15 s before expired", async () => {
+  const c = chain([null], [101n]);
+  expect(await waitForConfirmation({ ...base, ...c, pollMs: 2000 })).toEqual({ status: "expired" });
+  expect(c.calls.slept).toEqual([2000, 2000, 2000, 2000, 2000, 2000, 2000, 1000]);
+  // Once before the height check, once right after it, then once per sleep.
+  expect(c.calls.status).toBe(2 + 8);
+  expect(c.calls.height).toBe(1);
+});
+
+test("a transaction that shows up 10 s after expiry is confirmed, not expired", async () => {
+  const c = chain([null, null, null, null, null, null, { err: null, confirmationStatus: "confirmed" }], [101n]);
+  expect(await waitForConfirmation({ ...base, ...c, pollMs: 2000 })).toEqual({ status: "confirmed" });
+  expect(c.calls.slept.reduce((a, b) => a + b, 0)).toBe(10_000);
+});
+
+test("a failure that shows up after expiry is reported as failed", async () => {
+  const err = { InstructionError: [1, { Custom: 7040 }] };
+  const c = chain([null, null, null, { err, confirmationStatus: "confirmed" }], [101n]);
+  expect(await waitForConfirmation({ ...base, ...c, pollMs: 2000 })).toEqual({ status: "failed", err });
 });
