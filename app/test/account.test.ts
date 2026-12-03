@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import state from "./fixtures/trader-state.json";
-import { legsFromTraderState, scenariosFor, stopReached, type MarketInfo } from "../src/account";
+import { legsFromTraderState, scenariosFor, stopReached, traderIdentity, type MarketInfo } from "../src/account";
 
 // Market parameters as perp-api /v1/view/exchange/markets returns them.
 const markets: MarketInfo[] = [
@@ -81,4 +81,12 @@ test("a long's stop is reached at or below its trigger; a short's at or above", 
   expect(stopReached({ triggerPrice: 82_800, status: "active", kind: "stop" }, "long", 82_801)).toBe(false);
   expect(stopReached({ triggerPrice: 110, status: "active", kind: "stop" }, "short", 109.9)).toBe(false);
   expect(stopReached({ triggerPrice: 110, status: "active", kind: "stop" }, "short", 110)).toBe(true);
+});
+
+test("the trader identity comes from the API's top-level authority and traderPdaIndex (live endpoint has both, checked 3 December)", () => {
+  expect(traderIdentity(state)).toEqual({ authority: "US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx", traderPdaIndex: 0 });
+  expect(traderIdentity({ ...state, traderPdaIndex: 2 })).toEqual({ authority: "US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx", traderPdaIndex: 2 });
+  const { traderPdaIndex: _drop, ...noIndex } = state;
+  for (const bad of [noIndex, { ...state, traderPdaIndex: -1 }, { ...state, traderPdaIndex: 256 }, { ...state, traderPdaIndex: "0" }, { ...state, authority: 5 }, null])
+    expect(traderIdentity(bad)).toBeNull();
 });

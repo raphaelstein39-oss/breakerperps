@@ -10,7 +10,7 @@ import { DEMO_ACCOUNT, DEMO_RULE, DEMO_SCENARIOS, DEMO_STOP_FALL, WALKTHROUGH } 
 import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
 import { crossing, evaluate, tripPoint, withRule, worstAccepted, type Scenario, type StressAccount } from "../../packages/core/src/stress";
 import { lotsFromUnits, quoteLotsToUsd, unitsFromLots } from "../../packages/core/src/units";
-import { legsFromTraderState, scenariosFor, stopReached, type Leg, type MarketInfo, type Stop } from "./account";
+import { legsFromTraderState, scenariosFor, stopReached, traderIdentity, type Leg, type MarketInfo, type Stop } from "./account";
 import { fetchMarkets, fetchTraderState } from "./api";
 import {
   activity,
@@ -29,7 +29,7 @@ import { appRpcUrl } from "./env";
 import { confirmSignature, getLatestBlockhash } from "./rpc";
 import { buildArmTransaction, buildRevokeTransaction } from "./actions";
 import { deploymentRecord } from "./deployment-record";
-import { armBlocker as gate, deploymentStatus, lotUnits, parseDraft, type Draft, type Parsed } from "./rule-form";
+import { armBlocker as gate, deploymentStatus, lotUnits, parseDraft, traderAccountCheck, type Draft, type Parsed, type TraderCheck } from "./rule-form";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
 
 // ---------------------------------------------------------------------------
@@ -48,6 +48,7 @@ interface View {
   apiSlot?: string;
   riskTier?: string;
   skipped?: string[];
+  traderCheck?: TraderCheck;
 }
 
 
@@ -173,7 +174,7 @@ async function loadAccount(authority: string): Promise<void> {
     const [state, markets] = await Promise.all([fetchTraderState(authority), fetchMarkets()]);
     const { legs, skipped } = legsFromTraderState(state, markets);
     if (legs.length === 0) throw new Error("This account has no open positions in its cross-margin subaccount.");
-    const margin = await hawkeyeMargin(rpcUrl, authority);
+    const [margin, traderCheck] = await Promise.all([hawkeyeMargin(rpcUrl, authority), traderAccountCheck(authority, traderIdentity(state))]);
     const account: StressAccount = {
       ec: margin.ec,
       mm: margin.mm,
@@ -192,6 +193,7 @@ async function loadAccount(authority: string): Promise<void> {
       apiSlot: String((state as { slot?: unknown }).slot ?? ""),
       riskTier: margin.riskTier,
       skipped,
+      traderCheck,
     };
     scenarioId = scenarios[0]!.id;
     shock = 0;
@@ -592,6 +594,7 @@ function armBlocker(p: Parsed | null): string {
     ruleStatus: r === undefined || r === "error" ? undefined : (r.rule?.status ?? null),
     walletAddress: wallet?.account.address ?? null,
     authority: view.authority,
+    traderCheck: view.traderCheck ?? null,
   });
 }
 

@@ -3,6 +3,7 @@
 
 import { highestAcceptedBps, slippageWithinCap } from "../../packages/core/src/cap";
 import type { DeploymentRecord } from "../../packages/core/src/deployment";
+import { traderAccountAddress } from "../../packages/core/src/instructions";
 import { lotsFromUnits, unitsFromLots } from "../../packages/core/src/units";
 import type { Leg } from "./account";
 import type { Deployment, MarketRisk } from "./chain";
@@ -78,6 +79,39 @@ export function deploymentStatus(record: DeploymentRecord | null, chain: Deploym
   return chain.deployed ? { deployed: true, label: "Deployed on mainnet" } : { deployed: false, label: "Not deployed on mainnet" };
 }
 
+export interface TraderCheck {
+  ok: boolean;
+  /** The trader account the screen shows: API authority, API traderPdaIndex, subaccount 0. */
+  displayed: string | null;
+  /** The trader account arm uses: the wallet's PDA index 0, subaccount 0. */
+  armed: string;
+  reason: string;
+}
+
+const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
+
+/**
+ * Review finding F1: arm derives the trader account as PDA index 0,
+ * subaccount 0. If the account the API returned is another one, a rule
+ * would protect an account that is not on the screen.
+ */
+export async function traderAccountCheck(requested: string, identity: { authority: string; traderPdaIndex: number } | null): Promise<TraderCheck> {
+  const armed = await traderAccountAddress(requested);
+  if (!identity)
+    return { ok: false, displayed: null, armed, reason: "The Phoenix API did not say which trader account it returned, so Breaker cannot confirm a rule would protect this account. Arming is disabled." };
+  if (identity.authority !== requested)
+    return { ok: false, displayed: null, armed, reason: `The Phoenix API returned the account of another wallet (${short(identity.authority)}). Arming is disabled.` };
+  const displayed = await traderAccountAddress(identity.authority, identity.traderPdaIndex, 0);
+  if (displayed !== armed)
+    return {
+      ok: false,
+      displayed,
+      armed,
+      reason: `This is Phoenix trader account ${identity.traderPdaIndex} of the wallet (${short(displayed)}). Breaker arms rules only for trader account 0 (${short(armed)}), so a rule would protect a different account. Arming is disabled.`,
+    };
+  return { ok: true, displayed, armed, reason: "" };
+}
+
 export interface GateInput {
   kind: "demo" | "account";
   stale: boolean;
@@ -87,12 +121,16 @@ export interface GateInput {
   ruleStatus: "armed" | "tripped" | null | undefined;
   walletAddress: string | null;
   authority?: string;
+  /** null: not checked (the sample account never is). */
+  traderCheck: TraderCheck | null;
 }
 
 /** The reason arming is not possible, or "" when it is. */
 export function armBlocker(g: GateInput): string {
   if (g.kind === "demo") return "This is the sample account. Load your own account to arm a rule.";
   if (g.stale) return "The snapshot is out of date. Refresh it first.";
+  if (!g.traderCheck) return "The trader account has not been checked against the Phoenix API. Arming is disabled.";
+  if (!g.traderCheck.ok) return g.traderCheck.reason;
   const p = g.parsed;
   if (!p) return "";
   if (!p.leg.reducible) return `${p.leg.symbol} cannot be reduced in v1.`;

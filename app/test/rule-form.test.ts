@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Leg } from "../src/account";
 import type { MarketRisk } from "../src/chain";
-import { armBlocker, deploymentStatus, parseDraft, type Draft, type GateInput } from "../src/rule-form";
+import vectors from "../../packages/core/test/vectors.json";
+import { armBlocker, deploymentStatus, parseDraft, traderAccountCheck, type Draft, type GateInput } from "../src/rule-form";
 
 const sol: Leg = {
   symbol: "SOL", assetId: 0, side: "long", lots: 40_000n, units: 400, baseLotsDecimals: 2, mark: 72,
@@ -54,6 +55,7 @@ const ready = (): GateInput => ({
   ruleStatus: null,
   walletAddress: "Wallet1",
   authority: "Wallet1",
+  traderCheck: { ok: true, displayed: "T0", armed: "T0", reason: "" },
 });
 
 test("arming is allowed only when every condition holds", () => {
@@ -81,4 +83,32 @@ test("without deployments/mainnet.json the app says not deployed and blocks armi
   expect(deploymentStatus(record, { deployed: false, upgradeAuthority: null })).toEqual({ deployed: false, label: "Not deployed on mainnet" });
   expect(deploymentStatus(record, "error")).toEqual({ deployed: false, label: "Could not read from chain" });
   expect(deploymentStatus(record, undefined)).toEqual({ deployed: false, label: "Reading from chain…" });
+});
+
+// Review finding F1: arm derives the trader account as PDA index 0, subaccount 0.
+const w = vectors.cases[0]!.wallet;
+test("trader account check: the account the API shows must be the one arm derives", async () => {
+  const same = await traderAccountCheck(w, { authority: w, traderPdaIndex: 0 });
+  // The index-0 address comes from the Rust program tests, not from our derivation.
+  expect(same).toEqual({ ok: true, displayed: vectors.cases[0]!.traderAccount, armed: vectors.cases[0]!.traderAccount, reason: "" });
+  const other = await traderAccountCheck(w, { authority: w, traderPdaIndex: 1 });
+  expect(other.ok).toBe(false);
+  expect(other.armed).toBe(vectors.cases[0]!.traderAccount);
+  expect(other.displayed).not.toBe(other.armed);
+  expect(other.reason).toContain("trader account 1");
+  expect(other.reason).toContain("Arming is disabled");
+  const foreign = await traderAccountCheck(w, { authority: vectors.cases[1]!.wallet, traderPdaIndex: 0 });
+  expect(foreign.ok).toBe(false);
+  expect(foreign.reason).toContain("another wallet");
+  const unknown = await traderAccountCheck(w, null);
+  expect(unknown).toMatchObject({ ok: false, displayed: null });
+  expect(unknown.reason).toContain("did not say which trader account");
+});
+
+test("arming is blocked with the reason when the trader account check fails or is missing", () => {
+  const bad = { ok: false, displayed: "T1", armed: "T0", reason: "This is Phoenix trader account 1 of the wallet. Arming is disabled." };
+  expect(armBlocker({ ...ready(), traderCheck: bad })).toBe(bad.reason);
+  expect(armBlocker({ ...ready(), traderCheck: null })).toContain("not been checked");
+  // The demo account never reaches the check.
+  expect(armBlocker({ ...ready(), kind: "demo", traderCheck: null })).toContain("sample account");
 });

@@ -57,6 +57,20 @@ interface ApiSubaccount {
 
 const amount = (a: UiAmount) => Number(a.value) / 10 ** a.decimals;
 
+/**
+ * Which Phoenix trader account the API's state describes: the wallet
+ * (`authority`) and its trader PDA index (`traderPdaIndex`), both top-level
+ * fields of /v1/trader/state (present on the live endpoint, 3 December). The
+ * positions come from subaccount 0 of that trader account.
+ */
+export function traderIdentity(state: unknown): { authority: string; traderPdaIndex: number } | null {
+  if (!state || typeof state !== "object") return null;
+  const { authority, traderPdaIndex } = state as { authority?: unknown; traderPdaIndex?: unknown };
+  if (typeof authority !== "string" || typeof traderPdaIndex !== "number") return null;
+  if (!Number.isInteger(traderPdaIndex) || traderPdaIndex < 0 || traderPdaIndex > 255) return null;
+  return { authority, traderPdaIndex };
+}
+
 export function legsFromTraderState(state: unknown, markets: MarketInfo[]): { legs: Leg[]; skipped: string[] } {
   const subaccounts = (state as { snapshot?: { subaccounts?: ApiSubaccount[] } }).snapshot?.subaccounts ?? [];
   const cross = subaccounts.find((s) => s.subaccountIndex === 0);
