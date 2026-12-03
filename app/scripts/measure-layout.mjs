@@ -261,8 +261,9 @@ async function stressContent(page, want) {
     const nums = [...document.querySelectorAll("#chart svg .evnum")].map((t) => t.textContent.trim()).sort();
     const listNums = [...document.querySelectorAll("#events li .evnum")].map((t) => t.textContent.trim()).sort();
     if (JSON.stringify(nums) !== JSON.stringify(listNums)) out.push(`the chart's numbers ${nums.join(",")} differ from the list's ${listNums.join(",")}`);
-    const svgText = [...document.querySelectorAll("#chart svg text")].map((t) => t.textContent).join(" | ");
-    if (!svgText.includes("Below 1.00× Phoenix can liquidate the account")) out.push('the area below 1.00× is not labelled "Below 1.00× Phoenix can liquidate the account"');
+    // REPORT-H6 H26: a label that has no free place in the chart is named in the legend below it.
+    const svgText = [...document.querySelectorAll("#chart svg text, #chart .chartlegend li")].map((t) => t.textContent).join(" | ");
+    if (!svgText.includes("Below 1.00× Phoenix can liquidate the account")) out.push('the area below 1.00× is not labelled "Below 1.00× Phoenix can liquidate the account", in the chart or its legend');
     const line = document.querySelector(".bufferline")?.textContent.trim();
     if (line !== "The buffer is the collateral value divided by the maintenance margin.") out.push(`no line that says what the buffer is (found "${line}")`);
     const box = document.querySelector("#ruleeffect");
@@ -611,6 +612,39 @@ async function mottoChecks(page, w) {
   }, [w, MOTTO]);
 }
 
+/**
+ * REPORT-H6 H26 (SPEC 8.1 draft 17): a label inside a chart never overlaps
+ * another label, a marker or a line. Boxes are the SVG's own (getBBox, less
+ * 1 px on each side); a line overlaps a label when a point sampled every 2 px
+ * along it lies inside the box. Grid lines and the band below 1.00x are
+ * background, not lines. Returns failures.
+ */
+async function chartOverlaps(page) {
+  return page.evaluate(() => {
+    const out = [];
+    for (const svg of document.querySelectorAll("main svg[role=img]")) {
+      if (svg.getBoundingClientRect().width === 0) continue;
+      const inset = (b) => ({ x0: b.x + 1, y0: b.y + 1, x1: b.x + b.width - 1, y1: b.y + b.height - 1 });
+      const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+      const labels = [...svg.querySelectorAll("text")].filter((t) => !t.closest(".marker") && t.textContent.trim()).map((t) => ({ t: t.textContent.trim(), b: inset(t.getBBox()) }));
+      const marks = [...svg.querySelectorAll(".marker circle, circle.dot")].map((c) => ({ t: c.closest(".marker")?.textContent.trim() ? `marker ${c.closest(".marker").textContent.trim()}` : "a dot", b: inset(c.getBBox()) }));
+      const lines = [...svg.querySelectorAll("path")].filter((p) => !p.classList.contains("grid")).map((p) => {
+        const n = p.getTotalLength();
+        const pts = [];
+        for (let d = 0; d <= n; d += 2) pts.push(p.getPointAtLength(d));
+        return { cls: p.getAttribute("class"), pts };
+      });
+      for (let i = 0; i < labels.length; i++) {
+        const a = labels[i];
+        for (let j = i + 1; j < labels.length; j++) if (hit(a.b, labels[j].b)) out.push(`chart label "${a.t}" overlaps "${labels[j].t}"`);
+        for (const m of marks) if (hit(a.b, m.b)) out.push(`chart label "${a.t}" overlaps ${m.t}`);
+        for (const l of lines) if (l.pts.some((p) => p.x > a.b.x0 && p.x < a.b.x1 && p.y > a.b.y0 && p.y < a.b.y1)) out.push(`chart label "${a.t}" crosses a line (${l.cls})`);
+      }
+    }
+    return [...new Set(out)];
+  });
+}
+
 async function sideways(page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
@@ -670,6 +704,7 @@ for (const vp of VIEWPORTS) {
     }
     for (const c of await lowContrast(page)) fail(where, `text contrast ${c.ratio.toFixed(2)}:1 (needs ${c.need}): "${c.text}"`);
     for (const w of await wordFindings(page)) fail(where, w);
+    for (const o of await chartOverlaps(page)) fail(where, o);
   };
   for (const pg of PAGES) {
     const where = `${vp.name} ${pg.name}`;
@@ -733,6 +768,7 @@ for (const vp of VIEWPORTS) {
     }
     for (const f of await plainChecks(page)) fail(where, f);
     for (const f of await mottoChecks(page, vp.width)) fail(where, f);
+    for (const o of await chartOverlaps(page)) fail(where, o);
     if (pg.name === "stress") {
       for (const f of await stressLayout(page, vp.width)) fail(where, f);
       for (const f of await valueFit(page)) fail(where, f);

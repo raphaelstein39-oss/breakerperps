@@ -159,6 +159,15 @@ a{color:inherit}
 .zone{fill:var(--zone)}
 .l-past{stroke:var(--on-dark-2);stroke-width:2;stroke-dasharray:4 5;fill:none}
 .l-stop{stroke:var(--on-dark-2);stroke-width:1;stroke-dasharray:2 4}
+/* REPORT-H6 H26: a chart label with no free place is named in a legend below the chart; its key looks like its line. */
+.legend.chartlegend{list-style:none;padding:0;margin:8px 0 0;justify-content:flex-start;gap:6px 18px}
+.chartlegend li{display:flex;align-items:center}
+.chartlegend i.lg{width:18px;height:0;margin-right:8px;border-top:2px dotted var(--on-dark-2)}
+.chartlegend i.lg-trigger{border-top:2px dashed var(--trigger)}
+.chartlegend i.lg-zone{height:10px;border:1px dotted var(--liq);background:var(--zone)}
+.chartlegend i.lg-with{border-top:3px solid var(--with)}
+.chartlegend i.lg-without{border-top:2px solid var(--on-dark-2)}
+.chartlegend i.lg-base{border-top:3px solid var(--on-dark)}
 .marker circle{fill:var(--on-dark);stroke:var(--dark-0);stroke-width:2}
 .marker.liq circle{fill:var(--liq)}
 .marker.sale circle,.marker.liqWith circle{fill:var(--with)}
