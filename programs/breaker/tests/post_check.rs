@@ -188,6 +188,44 @@ fn no_maintenance_margin_after_needs_positive_collateral() {
     assert_eq!(check(&long(), 400, 200, (EC0, MM0), (1, 0)), Ok(()));
 }
 
+// mm0 == 0: no maintenance margin before the sale (REPORT-H13b task 1). The
+// special case in post_check is on mm1 only; with mm1 != 0 the cross product
+// is used, and its left side ec1 * mm0 is then 0 for every ec1.
+
+#[test]
+fn no_maintenance_margin_before_or_after_needs_positive_collateral_after() {
+    // mm0 = 0, mm1 = 0, ec0 = -100. mm1 == 0, so improved only if ec1 > 0.
+    //   ec1 = 50: 50 > 0, Ok.
+    //   ec1 = 0:  0 > 0 is false, 7049.
+    //   ec1 = -1: -1 > 0 is false, 7049.
+    // Without the special case (cross product): ec1 * mm0 = 50 * 0 = 0 and
+    // ec0 * mm1 = -100 * 0 = 0, 0 > 0 is false, so ec1 = 50 would be 7049.
+    assert_eq!(check(&long(), 400, 200, (-100, 0), (50, 0)), Ok(()));
+    assert_eq!(check(&long(), 400, 200, (-100, 0), (0, 0)), err(code::BUFFER_NOT_IMPROVED));
+    assert_eq!(check(&long(), 400, 200, (-100, 0), (-1, 0)), err(code::BUFFER_NOT_IMPROVED));
+}
+
+#[test]
+fn no_maintenance_margin_before_with_negative_collateral_counts_any_collateral_after_as_better() {
+    // mm0 = 0, ec0 = -100; mm1 = 500, ec1 = -1000.
+    //   ec1 * mm0 = -1000 * 0 = 0
+    //   ec0 * mm1 = -100 * 500 = -50,000
+    //   0 > -50,000, so Ok.
+    // The comparison says "better" here for every ec1, because ec1 * mm0 is 0
+    // whatever ec1 is and the right side is negative. This test records that
+    // behaviour; it is not the behaviour one would want.
+    assert_eq!(check(&long(), 400, 200, (-100, 0), (-1_000, 500)), Ok(()));
+}
+
+#[test]
+fn no_maintenance_margin_and_no_collateral_before_is_not_improved() {
+    // mm0 = 0, ec0 = 0; mm1 = 500, ec1 = 100.
+    //   ec1 * mm0 = 100 * 0 = 0
+    //   ec0 * mm1 = 0 * 500 = 0
+    //   0 > 0 is false, so 7049.
+    assert_eq!(check(&long(), 400, 200, (0, 0), (100, 500)), err(code::BUFFER_NOT_IMPROVED));
+}
+
 #[test]
 fn negative_collateral_before() {
     // Account below zero before the sale. post_check compares ec1 * mm0 > ec0 * mm1.
