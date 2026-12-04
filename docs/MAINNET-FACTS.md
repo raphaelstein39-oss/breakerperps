@@ -1,6 +1,6 @@
 # Mainnet facts
 
-Read-only from Solana mainnet over Helius RPC (`getMultipleAccounts`, commitment finalized) by `programs/breaker/examples/mainnet_facts.rs`, decoded with the rise-public account decoders at `930d600`. Global configuration `2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ` at slot 476715966; perp asset map `2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC` and arena headers at slot 476715967. Read on 2026-12-02 21:15 UTC (Unix 1796246143). No transaction was sent.
+Read-only from Solana mainnet over Helius RPC (`getMultipleAccounts`, commitment finalized) by `programs/breaker/examples/mainnet_facts.rs`, decoded with the rise-public account decoders at `930d600`. Global configuration `2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ` at slot 477160644; perp asset map `2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC` and arena headers at slot 477160644. Read on 2026-12-03 23:47 UTC (Unix 1796341621). No transaction was sent.
 
 ## Arena accounts
 
@@ -138,3 +138,17 @@ Read-only from Solana mainnet over Helius RPC (`getMultipleAccounts`, commitment
 - 0: SOL, 25x, maintenance factor 5000, isolated_only 0
 - 1: BTC, 40x, maintenance factor 5000, isolated_only 0
 - 2: ETH, 25x, maintenance factor 5000, isolated_only 0
+
+## Liquidation fee
+
+Global configuration at slot 477160644, perp asset map at slot 477160644 (the same reads as above). Fields as rise-public `930d600` names them: `rust/accounts/src/global_config.rs` line 249 and the accessor after it, `rust/accounts/src/perp_asset_map/metadata.rs` lines 75, 76 and 125. A market's `liquidation_fee_bps` applies only if its `has_liquidation_fee_override` flag is set; otherwise the global default applies.
+
+- `global_liquidation_fee_bps`: 0
+- `liquidation_fee_exchange_portion_bps`: 0 (the share of each liquidation fee routed to the exchange fee pool)
+
+| Symbol | asset_id | has_liquidation_fee_override | liquidation_fee_bps | Effective rate (bps) |
+|---|---|---|---|---|
+| SOL | 0 | false | 0 | 0 |
+| BTC | 1 | false | 0 | 0 |
+| ETH | 2 | false | 0 | 0 |
+| NVDA | 39 | false | 0 | 0 |

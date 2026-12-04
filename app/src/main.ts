@@ -18,7 +18,6 @@ import { clampShock, DEMO_OPENING_SHOCK, DEMO_SLIDER_MAX, demoLegs, moveLabel, s
 import { drawChart, type ChartSpec } from "./chart";
 import { refreshStressPage, stressPageHtml, type StressPageInput } from "./stress-page";
 import { compareChart, comparePageHtml, type CompareStepId } from "./compare-view";
-import { LIQUIDATION_FEE, liquidationFeeRate } from "../../packages/core/src/liquidation-fee";
 import { fetchMarkets, fetchTraderState } from "./api";
 import {
   activity,
@@ -358,7 +357,6 @@ function compare(): string {
   return comparePageHtml({
     step: compareStep,
     nvdaTest,
-    fee: liquidationFeeRate(LIQUIDATION_FEE),
     trail: `Phoenix <span>/</span> <button class="accountlink" id="accountlink">${accountLabel()}</button>`,
   });
 }

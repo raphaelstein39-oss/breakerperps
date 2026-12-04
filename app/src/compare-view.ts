@@ -7,6 +7,7 @@
 // rendered by main.ts and checked by tests.
 
 import { comparison, DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS, DEMO_STOPS, saleCost } from "../../packages/core/src/demo";
+import { LIQUIDATION_FEE, liquidationFeeRate, type LiquidationFeeRate } from "../../packages/core/src/liquidation-fee";
 import { evaluate, tripPoint, withRule } from "../../packages/core/src/stress";
 import type { ChartSpec } from "./chart";
 import { stressFinding } from "./findings";
@@ -126,10 +127,20 @@ function saleCostHtml(): string {
   );
 }
 
-/** SPEC 9 (draft 17): the rate and the date it was read once recorded; never a dollar amount. */
-function liquidationCostHtml(fee: { percent: string; readOn: string } | null): string {
-  const rate = fee ? `: ${fee.percent} (read from chain on ${fee.readOn})` : "";
-  return `<section aria-labelledby="liqtitle" class="card liqcost"><h2 id="liqtitle">What a liquidation costs</h2><p>Below 1.00× Phoenix can liquidate the account. It charges the liquidated trader a fee on the liquidated value${esc(rate)}. This page shows no dollar amount for that: the model does not know how much of a position a liquidation closes.</p></section>`;
+/** The sample account's rate: read for SOL and NVDA on 3 December 2026 (docs/MAINNET-FACTS.md). */
+export const sampleFee = (): LiquidationFeeRate | null => liquidationFeeRate(LIQUIDATION_FEE, DEMO_ACCOUNT.positions.map((p) => p.symbol));
+
+/**
+ * SPEC 8.1 and 9 (draft 21), REPORT-H7 task 5: the rate with the date it was read; at 0 the block
+ * says so and does not speak of a fee being charged; no rate unless it was read for every market
+ * in the account; never a dollar amount.
+ */
+function liquidationCostHtml(fee: LiquidationFeeRate | null): string {
+  const markets = fee ? fee.markets.join(" and ") : "";
+  const rate = !fee
+    ? "No liquidation fee rate is named here: it was not read from chain for every market in this account."
+    : `Phoenix's liquidation fee rate for ${markets} is ${fee.percent}${fee.bps > 0 ? " of the liquidated value" : ""} (read from chain on ${fee.readOn}, UTC).`;
+  return `<section aria-labelledby="liqtitle" class="card liqcost"><h2 id="liqtitle">What a liquidation costs</h2><p>Below 1.00× Phoenix can liquidate the account. ${esc(rate)} No dollar amount is given for a liquidation: how much Phoenix closes, and at what price, is not modelled.</p></section>`;
 }
 
 /** The stops below the chart, in path order, with their state at the step in words. */
@@ -149,8 +160,8 @@ function stopStatesHtml(id: CompareStepId): string {
 export interface ComparePageInput {
   step: CompareStepId;
   nvdaTest: boolean;
-  /** Phoenix's liquidation fee as read from chain, or null if it is not recorded. */
-  fee: { percent: string; readOn: string } | null;
+  /** Phoenix's liquidation fee rate for the account's markets, null if none is named; the sample's if left out. */
+  fee?: LiquidationFeeRate | null;
   /** The trail above the headline (main.ts passes the account link). */
   trail?: string;
 }
@@ -200,7 +211,7 @@ export function comparePageHtml(i: ComparePageInput): string {
     `<div class="cmpactions"><button class="lightbtn" id="nvdatest" aria-pressed="${i.nvdaTest}">${i.nvdaTest ? "Back to the comparison path" : "Test NVDA at its stop"}</button>` +
     `<details class="foot-details"><summary>Simulation assumptions</summary><p class="note">${esc(ASSUMPTIONS)}</p></details></div></div>`;
   const right =
-    `<aside class="cmpside" aria-label="Collateral value and costs">${test ? "" : collateralHtml(i.step)}${saleCostHtml()}${liquidationCostHtml(i.fee)}` +
+    `<aside class="cmpside" aria-label="Collateral value and costs">${test ? "" : collateralHtml(i.step)}${saleCostHtml()}${liquidationCostHtml(i.fee === undefined ? sampleFee() : i.fee)}` +
     `<div class="sideactions"><button class="darkbtn" data-nav="rule">${ruleAction(false)}</button><button class="lightbtn" data-nav="stress">Back to stress test</button></div></aside>`;
   return `${head}${stepRow}<div class="cmpgrid">${left}${right}</div>`;
 }

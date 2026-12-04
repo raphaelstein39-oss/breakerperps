@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import type { LiquidationFeeRate } from "../../packages/core/src/liquidation-fee";
 import { comparison, saleCost } from "../../packages/core/src/demo";
 import { compareChart, compareHeadline, comparePageHtml, compareSteps, nvdaAtStop, type CompareStepId } from "../src/compare-view";
 
@@ -9,7 +11,7 @@ import { compareChart, compareHeadline, comparePageHtml, compareSteps, nvdaAtSto
 // packages/core's model; a difference is the difference of the values shown.
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(Number(c))).replace(/\s+/g, " ").trim();
-const page = (step: CompareStepId, fee: { percent: string; readOn: string } | null = null) => comparePageHtml({ step, nvdaTest: false, fee });
+const page = (step: CompareStepId, fee: LiquidationFeeRate | null = null) => comparePageHtml({ step, nvdaTest: false, fee });
 const block = (html: string, cls: string) => text((html.split(`class="${cls}"`)[1] ?? "").replace(/^[^>]*>/, "").split("</section>")[0]!);
 const STEPS: CompareStepId[] = ["start", "sale", "outcome"];
 
@@ -75,16 +77,38 @@ test("H33: what the sale cost, from the model", () => {
   expect(Math.round(c.backAtStart.without) - Math.round(c.backAtStart.with)).toBe(437);
 });
 
-test("H33: what a liquidation costs: the rate with the date it was read, or no rate; never a dollar amount", () => {
-  const withRate = block(page("outcome", { percent: "2.5%", readOn: "3 December 2026" }), "card liqcost");
-  expect(withRate).toBe(
-    "What a liquidation costs Below 1.00× Phoenix can liquidate the account. It charges the liquidated trader a fee on the liquidated value: 2.5% (read from chain on 3 December 2026). This page shows no dollar amount for that: the model does not know how much of a position a liquidation closes.",
-  );
-  const none = block(page("outcome"), "card liqcost");
-  expect(none).toBe(
-    "What a liquidation costs Below 1.00× Phoenix can liquidate the account. It charges the liquidated trader a fee on the liquidated value. This page shows no dollar amount for that: the model does not know how much of a position a liquidation closes.",
-  );
-  expect(none).not.toContain("$");
+// REPORT-H7 task 5 (H45), SPEC 8.1 and 9 (draft 21): the rate with the date it was read; at 0 the block
+// says so and does not speak of a fee being charged; no rate unless read for every market; never a dollar amount.
+const ENDING = "No dollar amount is given for a liquidation: how much Phoenix closes, and at what price, is not modelled.";
+test("H45: what a liquidation costs, rate 0 read for every market", () => {
+  const t = block(page("outcome", { bps: 0, percent: "0%", readOn: "3 December 2026", markets: ["SOL", "NVDA"] }), "card liqcost");
+  expect(t).toBe(`What a liquidation costs Below 1.00× Phoenix can liquidate the account. Phoenix's liquidation fee rate for SOL and NVDA is 0% (read from chain on 3 December 2026, UTC). ${ENDING}`);
+  expect(t).not.toMatch(/charge|fee on|\$/);
+});
+
+test("H45: what a liquidation costs, a rate above 0", () => {
+  const t = block(page("outcome", { bps: 250, percent: "2.5%", readOn: "3 December 2026", markets: ["SOL", "NVDA"] }), "card liqcost");
+  expect(t).toBe(`What a liquidation costs Below 1.00× Phoenix can liquidate the account. Phoenix's liquidation fee rate for SOL and NVDA is 2.5% of the liquidated value (read from chain on 3 December 2026, UTC). ${ENDING}`);
+  expect(t).not.toMatch(/charge|\$/);
+});
+
+test("H45: what a liquidation costs, a market not read: no rate", () => {
+  const t = block(page("outcome"), "card liqcost");
+  expect(t).toBe(`What a liquidation costs Below 1.00× Phoenix can liquidate the account. No liquidation fee rate is named here: it was not read from chain for every market in this account. ${ENDING}`);
+  expect(t).not.toMatch(/charge|\d%|\$/);
+});
+
+test("H45: the sample's comparison names the rate read on 3 December 2026", () => {
+  expect(block(comparePageHtml({ step: "outcome", nvdaTest: false }), "card liqcost")).toContain("Phoenix's liquidation fee rate for SOL and NVDA is 0% (read from chain on 3 December 2026, UTC).");
+});
+
+test("H45: no page says that Phoenix charges a fee", () => {
+  const src = new URL("../src/", import.meta.url);
+  for (const f of (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.(ts|css|svg)$/.test(f))) {
+    const t = readFileSync(new URL(f, src), "utf8");
+    expect([f, /charg(e|es|ed|ing)\b[^.]{0,80}\bfee/i.test(t)]).toEqual([f, false]);
+  }
+  expect(/charg(e|es|ed|ing)\b[^.]{0,80}\bfee/i.test(readFileSync(new URL("../index.html", import.meta.url), "utf8"))).toBe(false);
 });
 
 test("H33: the chart is the stress test's, with the rule's effect: the whole path in every step and a marker at the step", () => {

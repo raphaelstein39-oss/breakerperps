@@ -60,3 +60,6 @@ One line per decision: date, decision, reason. Newest at the bottom. See `CLAUDE
 | 2026-12-04 | An account with one position is named by its market in "Markets fall", not "markets" | Owner's addendum to REPORT-H6 |
 | 2026-12-04 | The mark in the header is the same drawing as the favicon, `design/logo/breaker-mark.svg` | Owner's answer to REPORT-H6 question 9; SPEC draft 19 section 8 |
 | 2026-12-04 | The liquidation-fee read (H35) is run by the owner, not by an agent; the agent does not open `.env` | Owner's answer to REPORT-H6 question 1 |
+| 2026-12-04 | Phoenix's liquidation fee as read on 3 December 2026, 23:47 UTC (slot 477160644): global default 0 bps, SOL, BTC, ETH and NVDA without override, so 0; the comparison names "0%" with that date for the sample account and does not speak of a fee being charged | Owner's read (H35) and answer to the NVDA question; SPEC draft 21 sections 8.1 and 9 |
+| 2026-12-04 | An account with a market outside the four read gets no rate named; nor do markets with different rates | Owner's answer to the NVDA question; SPEC draft 21 section 9 |
+| 2026-12-04 | H46 (a second read with NVDA by symbol) is dropped: NVDA was read; `mainnet_facts.rs` stays as it is | Owner's answer to the NVDA question |
