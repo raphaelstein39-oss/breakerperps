@@ -77,7 +77,11 @@ export function sentenceAgrees(cls: AccountClass, sentence: string): boolean {
     case "noStop":
       return /^This account has no stops and can be liquidated at /.test(sentence);
     case "stopsBeyond":
-      return /^This account can be liquidated before (its stop|either stop|any of its \d+ stops) triggers\.$/.test(sentence);
+      // REPORT-H14 task 1 (H71): a first stop just after the level with the same shown value.
+      return (
+        /^This account can be liquidated before (its stop|either stop|any of its \d+ stops) triggers\.$/.test(sentence) ||
+        /^The \S+ stop level is reached at about the same point as the liquidation level, at /.test(sentence)
+      );
     case "stopFirst":
       // REPORT-H12 task 4 (H65): where both show the same value the finding names it once.
       return /^The \S+ stop level is reached (first, at |at about the same point as the liquidation level, at )/.test(sentence);

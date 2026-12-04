@@ -156,6 +156,11 @@ export function stressFinding(i: FindingInput): Finding {
       at(stops[0]!.s) === at(liq)
         ? `The ${stops[0]!.l.symbol} stop level is reached at about the same point as the liquidation level, at ${at(liq)}.`
         : `The ${stops[0]!.l.symbol} stop level is reached first, at ${at(stops[0]!.s)}, before the liquidation level at ${at(liq)}.`;
+  // REPORT-H14 task 1 (H71), SPEC 8.1 (draft 28): a first stop just after the level that shows the same
+  // value is "at about the same point" too; only a stop within the slider's range, so the finding never
+  // names a stop the events leave out.
+  else if (stops.length && stops[0]!.s <= max + 1e-9 && at(stops[0]!.s) === at(liq))
+    sentence = `The ${stops[0]!.l.symbol} stop level is reached at about the same point as the liquidation level, at ${at(liq)}.`;
   else
     sentence =
       stopsInAccount === 1

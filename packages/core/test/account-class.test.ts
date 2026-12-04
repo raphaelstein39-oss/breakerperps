@@ -88,3 +88,19 @@ test("H12: a first stop at about the same point as the liquidation level is stil
 test("H12: the rising buffer's sentence is notReached", () => {
   expect(sentenceAgrees("notReached", "In this scenario the buffer rises, so the account does not reach the liquidation level.")).toBe(true);
 });
+
+// REPORT-H14 task 1 (H71): a first stop just after the liquidation level with the same shown value.
+// The class stays stopsBeyond (classOf unchanged, H9's method); the sentence is the same-point one.
+test("H71: a first stop just after the level with the same shown value is stopsBeyond, at about the same point", () => {
+  const liq = classifyAccount([sol(), eth()], { ec: 3000, mm }).liq!;
+  const r = classifyAccount([sol([72 * (1 - (liq + 0.002) / 100)]), eth([3000 * 0.85])], { ec: 3000, mm });
+  // Precondition: the stop comes after the level and shows the same value.
+  const ev = r.finding!.events;
+  const level = ev.find((e) => e.kind === "liq")!;
+  const stop = ev.find((e) => e.kind === "stop" && e.symbol === "SOL")!;
+  expect(stop.s).toBeGreaterThan(level.s);
+  expect(stop.at).toBe(level.at);
+  expect(r.cls).toBe("stopsBeyond");
+  expect(r.finding!.sentence).toMatch(/^The SOL stop level is reached at about the same point as the liquidation level, at markets −\d+\.\d%\.$/);
+  expect(sentenceAgrees(r.cls, r.finding!.sentence)).toBe(true);
+});

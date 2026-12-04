@@ -108,10 +108,19 @@ test("H52: a first stop just before liquidation, the same value after rounding",
   expect(sol.text).toMatch(/^SOL stop at \$[\d.,]+, at about the same point as the liquidation level\.$/);
 });
 
-// REPORT-H12 task 4 (H65): a first stop just after the level with the same shown value keeps the
-// finding that names no value ("before either stop triggers"); only the places and the event say so.
-test("H65: a first stop just after the level keeps its finding", () => {
+// REPORT-H14 task 1 (H71), SPEC 8.1 (draft 28): a first stop just after the level with the same shown
+// value gets the same finding as one just before it: the shown values carry no order, so the finding
+// does not claim one ("can be liquidated before either stop triggers"). Replaces the H12 test that
+// kept the old finding.
+test("H71: a first stop just after the level, the same value after rounding, is at about the same point", () => {
   const legs = demoLegs().map((l) => (l.symbol === "SOL" ? { ...l, stops: l.stops.map((s) => ({ ...s, triggerPrice: l.mark * (1 - 0.0618) })) } : l));
+  const f = find({ legs });
+  expect(f.sentence).toBe("The SOL stop level is reached at about the same point as the liquidation level, at SOL −6.2%.");
+});
+
+test("H71: a first stop after the level with another shown value keeps the finding", () => {
+  // The SOL stop moved to −6.30%: after liquidation at −6.16%, shown as −6.3% and −6.2%.
+  const legs = demoLegs().map((l) => (l.symbol === "SOL" ? { ...l, stops: l.stops.map((s) => ({ ...s, triggerPrice: l.mark * (1 - 0.063) })) } : l));
   expect(find({ legs }).sentence).toBe("This account can be liquidated before either stop triggers.");
 });
 
