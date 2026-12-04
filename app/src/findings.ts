@@ -93,7 +93,7 @@ export function stressFinding(i: FindingInput): Finding {
   const withStops = legs.filter((l) => nearestStop(l));
   const stopsInAccount = withStops.length;
   const rises = evaluate(account, scenario, 1).buffer > evaluate(account, scenario, 0).buffer;
-  if (rises) return { sentence: "In this scenario the buffer rises, so the account is not liquidated.", events: [], liq: null, liqWith: null, stopsInAccount, places: null };
+  if (rises) return { sentence: "In this scenario the buffer rises, so the account cannot be liquidated.", events: [], liq: null, liqWith: null, stopsInAccount, places: null };
 
   const liq = crossing(account, scenario, 1, max);
   const stops = withStops
@@ -130,18 +130,18 @@ export function stressFinding(i: FindingInput): Finding {
   if (ruleOn && rule === null) sentence = "The rule has no position in this account to reduce.";
   else if (effect && !acts) sentence = `The buffer stays above the trigger of ${ratio(rule.threshold)} up to ${at(max)}, so the rule does not act in this range.`;
   else if (effect && liq === null) sentence = `The rule acts at ${at(tp!)}; the buffer stays above 1.00× up to ${at(max)} either way.`;
-  else if (effect && liqWith === null) sentence = `With the rule, the account is not liquidated up to ${at(max)}; without it, at ${at(liq!)}.`;
+  else if (effect && liqWith === null) sentence = `With the rule, the account cannot be liquidated up to ${at(max)}; without it, it can be liquidated at ${at(liq!)}.`;
   else if (effect && Math.abs(liqWith! - liq!) < 1e-9) sentence = `The rule acts at ${at(tp!)}, but liquidation stays at ${at(liq!)}.`;
   else if (effect) sentence = `With the rule, liquidation moves from ${at(liq!)} to ${moveLabel(f * liqWith!)}.`;
   else if (liq === null) sentence = `The buffer stays above 1.00× up to ${at(max)}, the end of this scenario's range.`;
-  else if (stopsInAccount === 0) sentence = `This account has no stops and is liquidated at ${at(liq)}.`;
+  else if (stopsInAccount === 0) sentence = `This account has no stops and can be liquidated at ${at(liq)}.`;
   else if (stops.length && stops[0]!.s <= liq) sentence = `The ${stops[0]!.l.symbol} stop level is reached first, at ${at(stops[0]!.s)}, before liquidation at ${at(liq)}.`;
   else
     sentence =
       stopsInAccount === 1
-        ? "This account is liquidated before its stop triggers."
+        ? "This account can be liquidated before its stop triggers."
         : stopsInAccount === 2
-          ? "This account is liquidated before either stop triggers."
-          : `This account is liquidated before any of its ${stopsInAccount} stops triggers.`;
+          ? "This account can be liquidated before either stop triggers."
+          : `This account can be liquidated before any of its ${stopsInAccount} stops triggers.`;
   return { sentence, events: numbered, liq, liqWith, stopsInAccount, places: placesSentence(scenario, f, liq, stops[0]?.s ?? null) };
 }

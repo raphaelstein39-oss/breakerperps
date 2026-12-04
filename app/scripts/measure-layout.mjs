@@ -917,7 +917,7 @@ for (const vp of VIEWPORTS) {
       for (const f of await stressLayout(page, vp.width)) fail(where, f);
       for (const f of await valueFit(page)) fail(where, f);
       for (const f of await stressContent(page, {
-        finding: "This account is liquidated before either stop triggers.",
+        finding: "This account can be liquidated before either stop triggers.",
         events: ["1 SOL −6.2% Liquidation. The buffer reaches 1.00×.", "2 SOL −7.0% NVDA stop at $143.30, 0.8 points after liquidation.", "3 SOL −8.0% SOL stop at $66.30, 1.8 points after liquidation."],
       }))
         fail(where, f);
