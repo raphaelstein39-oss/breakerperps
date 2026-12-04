@@ -62,14 +62,14 @@ test("H32: left out when the liquidation level is not reached within the slider'
   expect(stressPageHtml(input({ max: 3 }))).not.toContain('id="places"');
 });
 
-test("H32: a stop reached before liquidation is named as earlier", () => {
+test("H32, H49: a stop reached before liquidation is named as earlier (\"would trigger earlier\")", () => {
   // The SOL stop moved to 1% below the mark: reached at SOL −1.0%, before liquidation.
   const legs = demoLegs().map((l) => (l.symbol === "SOL" ? { ...l, stops: l.stops.map((s) => ({ ...s, triggerPrice: l.mark * 0.99 })) } : l));
-  expect(find({ legs }).places).toBe("The account reaches liquidation when SOL is down 6.2%. Your first stop triggers earlier, at −1.0%.");
+  expect(find({ legs }).places).toBe("The account reaches liquidation when SOL is down 6.2%. Your first stop would trigger earlier, at −1.0%.");
 });
 
 test("H32: in a scenario that moves every market alike, the move is the markets'", () => {
   const sc = accountScenarios(DEMO_ACCOUNT.positions)[0]!;
   const f = stressFinding({ account: DEMO_ACCOUNT, scenario: sc, legs: demoLegs(), max: sliderMax(DEMO_ACCOUNT, sc), rule, ruleOn: false, opts: DEMO_RULE_OPTIONS });
-  expect(f.places).toMatch(/^The account reaches liquidation when markets are down \d+\.\d%\. Your first stop (would only trigger at|triggers earlier, at) −\d+\.\d%\.$/);
+  expect(f.places).toMatch(/^The account reaches liquidation when markets are down \d+\.\d%\. Your first stop (would only trigger at|would trigger earlier, at) −\d+\.\d%\.$/);
 });

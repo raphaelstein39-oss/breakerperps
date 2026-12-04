@@ -82,7 +82,7 @@ function placesSentence(scenario: Scenario, f: number, liq: number | null, first
   const way = f * liq >= 0 ? "down" : "up";
   const size = moveLabel(f * liq).replace(/^[−+]/, "");
   const stop = moveLabel(f * firstStop);
-  const second = firstStop < liq ? `Your first stop triggers earlier, at ${stop}.` : `Your first stop would only trigger at ${stop}.`;
+  const second = firstStop < liq ? `Your first stop would trigger earlier, at ${stop}.` : `Your first stop would only trigger at ${stop}.`;
   return `The account reaches liquidation when ${subject} ${verb} ${way} ${size}. ${second}`;
 }
 
