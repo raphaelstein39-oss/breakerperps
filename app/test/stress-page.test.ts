@@ -89,3 +89,12 @@ test("H54: a real account keeps its heading and right column", () => {
   expect(html).toMatch(/<\/h1>(<p class="places" id="places">[^<]*<\/p>)?<\/div><button class="lightbtn" id="openyouraccount">Open your account<\/button><\/div>/);
   expect(html).toContain('<div class="sideactions"><button class="darkbtn" data-nav="rule">Preview a rule</button></div>');
 });
+
+// REPORT-H11 task 6 (H59), SPEC 8.1 (draft 25): the card with the buffer now says that at 1.00× the
+// account can be liquidated, in the same 16 px text as the first sentence (not the note).
+test("H59: Buffer now says where the account can be liquidated", () => {
+  for (const kind of ["demo", "account"] as const) {
+    const html = stressPageHtml(input({ kind }));
+    expect(html).toContain('<p class="nowtext">The collateral value is 3.11 times the maintenance margin. At 1.00× the account can be liquidated.</p>');
+  }
+});
