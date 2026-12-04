@@ -72,6 +72,11 @@ const VIEWPORTS = [
   // REPORT-H5: the two-column threshold and a wide screen (content stays at 1720 px).
   { name: "1200", width: 1200, height: 900, extra: true },
   { name: "2560", width: 2560, height: 1440, extra: true },
+  // REPORT-H10 task 1 (H50): either side of the 700 px value size and the 901 px two-column rule page.
+  { name: "699", width: 699, height: 900, extra: true },
+  { name: "700", width: 700, height: 900, extra: true },
+  { name: "900", width: 900, height: 900, extra: true },
+  { name: "901", width: 901, height: 900, extra: true },
 ];
 const PAGES = [
   { name: "stress", hash: "" },
@@ -353,33 +358,40 @@ async function plainChecks(page) {
         }
       }
     }
-    // REPORT-H8 task 1 (H47), SPEC 8 (draft 22): text sizes by kind. The one list of what is what:
-    // an element is classed by its own tag or class, else by its nearest classed ancestor; an element
-    // with no class anywhere above it is body text. Order at each level: second line, main action,
-    // value, secondary text.
+    // REPORT-H8 task 1 (H47) and REPORT-H10 task 1 (H50), SPEC 8 (draft 23): text sizes by kind. The
+    // one list of what is what: an element is classed by its own tag or class (its own entry here).
+    // Only inline elements (span, b, a, em, strong, i, code) without an entry take the kind of the
+    // element they stand in, up to the first block; a block element (p, li, div, dd, td and all others)
+    // never inherits and without an entry is body text. Order: second line, main action, value,
+    // secondary text.
     const TEXT_KINDS = [
       // The second line of a table cell: at least 13 px.
       { kind: "second line", min: 13, sel: ".second" },
       // The button for a page's main action: at least 16 px.
       { kind: "main action", min: 16, sel: ".darkbtn" },
       // Values the reader acts on, in a table or a receipt: at least 16 px, 14 px below 700 px.
-      { kind: "value", min: 16, narrow: 14, sel: ".pair b, .statusline b, .cell-stop" },
+      { kind: "value", min: 16, narrow: 14, sel: ".pair b, .statusline b, .cell-stop, .choices li" },
       // Secondary text: labels, captions, column heads, legends, notes, the digits in markers and the
       // labels of controls: at least 14 px. Tags first, then named classes.
       {
         kind: "secondary",
         min: 14,
         sel:
-          "dt, th, label, button, figcaption, legend, summary, small, svg, " +
+          // svg and the text inside it: the chart's axes, labels and marker digits (REPORT-H8 answer 3).
+          "dt, th, label, button, figcaption, legend, summary, small, svg, svg *, " +
           ".note, .fieldhint, .reason, .stand, .moves, .bufferline, .trail, .foot, .choices, .about, .permission, .statements, .calc, .context, .rangeends, .thead, .env, .tab, .event, .tag, .legend, .pair span, .fielderror, .error, .addr, .txlink, .evtext, " +
-          ".evnum, .stepnum, .stepname, .stepline, .collabel, .caption, .inlabel",
+          ".evnum, .stepnum, .stepname, .stepline, .collabel, .caption, .inlabel, " +
+          // H50: block elements named by the owner.
+          ".legend li, .foot p",
       },
     ];
     const narrowPage = window.innerWidth < 700;
+    const INLINE = new Set(["span", "b", "a", "em", "strong", "i", "code"]);
     const kindOf = (e) => {
       for (let n = e; n && n !== document.body; n = n.parentElement) {
         const k = TEXT_KINDS.find((k) => n.matches(k.sel));
         if (k) return k;
+        if (!INLINE.has(n.tagName.toLowerCase())) break;
       }
       return { kind: "body text", min: 16 };
     };

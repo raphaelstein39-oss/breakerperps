@@ -353,6 +353,8 @@ a{color:inherit}
 .permission h3{margin:14px 0 4px}
 .permission ul,.statements{margin:6px 0 0;padding-left:18px;color:var(--text-2);font-size:14px}
 .permission li,.statements li{margin:3px 0}
+/* REPORT-H10 task 1 (H50), SPEC 8 (draft 23): what the trader is told before signing is body text. */
+.permission li{font-size:16px}
 .summary{padding:24px 26px}
 .summary>*{position:relative;z-index:1}
 .phrase{font-size:clamp(22px,2.3vw,32px);line-height:1.2;letter-spacing:-.03em;margin:12px 0 16px}
@@ -391,9 +393,13 @@ a{color:inherit}
 .fieldwide .fieldhint:first-child{margin-top:0}
 .choices ul{margin:4px 0 0;padding-left:18px;font-size:14px;color:var(--text-2)}
 .choices li{margin:2px 0}
+/* H50: the lines that compare the positions a rule could reduce are values: 16 px, 14 px below 700 px. */
+.choices li{font-size:16px}
+@media (max-width:699px){.choices li{font-size:14px}}
 .about{margin-top:12px;font-size:14px;color:var(--text-2)}
 .about summary{cursor:pointer;display:list-item;line-height:44px;font-size:14px;color:var(--text)}
-.about p{margin:2px 0 0}
+/* H50: the sentence that says which position a rule applies to is body text. */
+.about p{margin:2px 0 0;font-size:16px}
 .reason{font-size:14px;color:var(--text-2)}
 .error{color:var(--critical);font-size:14px;overflow-wrap:anywhere}
 .addr{font-family:var(--mono);font-size:14px;overflow-wrap:anywhere}
