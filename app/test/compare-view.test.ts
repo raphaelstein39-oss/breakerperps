@@ -230,3 +230,10 @@ test("H76: the NVDA test has no block on what the sale cost, whichever step it w
     expect(comparePageHtml({ step, nvdaTest: false, fee: null })).toContain('class="card salecost"');
   }
 });
+
+// REPORT-H15 task 5 (H81), SPEC 8.1 (draft 29): the line below the headline says that the page opens on
+// the outcome, in every step and in the NVDA test.
+test("H81: the line below the headline says the page opens on the outcome", () => {
+  const want = '<p class="lede">The same fall in SOL and NVDA, with and without one sale of 200 SOL. The page opens on the outcome; steps 1 and 2 show how it got there.</p>';
+  for (const step of STEPS) for (const nvdaTest of [false, true]) expect(comparePageHtml({ step, nvdaTest })).toContain(want);
+});

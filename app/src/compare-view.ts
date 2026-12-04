@@ -190,7 +190,7 @@ export function comparePageHtml(i: ComparePageInput): string {
   const head =
     `<div class="heading cmphead"><div><div class="trail">${trail} <span>/</span> With and without Breaker</div>` +
     `<h1 id="finding" class="finding">${keep(compareHeadline(outcome.withoutEc, outcome.withEc, outcome.with, `SOL ${moveLabel(outcome.sol)}`))}</h1>` +
-    `<p class="lede">The same fall in SOL and NVDA, with and without one sale of ${DEMO_RULE.maxUnits} SOL. Follow it in three steps.</p></div></div>`;
+    `<p class="lede">The same fall in SOL and NVDA, with and without one sale of ${DEMO_RULE.maxUnits} SOL. The page opens on the outcome; steps 1 and 2 show how it got there.</p></div></div>`;
   const stepRow =
     `<div class="steps" role="group" aria-label="Comparison steps">` +
     steps
