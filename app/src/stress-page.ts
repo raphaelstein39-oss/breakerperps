@@ -19,6 +19,8 @@ export interface StressPageInput {
   kind: "demo" | "account";
   /** An account that can be armed: loaded, and the program deployed (REPORT-H7 task 1). */
   canArm?: boolean;
+  /** Which folds the visitor opened below 700 px (REPORT-H15 task 6, H82); closed if left out. */
+  folds?: { scenario: boolean; stops: boolean };
   /** The introduction for the sample account (REPORT-H15 task 1, H77); not shown for a loaded account. */
   intro?: IntroInput;
   /** The trail above the finding: "Phoenix / <account link>". */
@@ -64,6 +66,27 @@ export function eventsHtml(events: StressEvent[]): string {
   return events.map((e) => `<li class="ev ${e.kind}"><span class="evnum">${e.n}</span> <span class="evbody"><b>${keep(e.at)}</b> <span class="evtext">${keep(e.text)}</span></span></li>`).join("");
 }
 
+/** "0 of 2 stops reached", or that the account data has no stops. */
+function stopCount(rows: StopRow[]): string {
+  const withStops = rows.filter((r) => r.stopPrice !== null);
+  return withStops.length ? `${withStops.filter((r) => r.reached).length} of ${withStops.length} stops reached` : "No stops in the account data";
+}
+
+/**
+ * The lines the folds show below 700 px (REPORT-H15 task 6, H82; SPEC 8.1 draft 29): "Scenario: both
+ * markets fall, SOL −4.2%" and "Positions and stops: 0 of 2 stops reached".
+ */
+export function scenarioLine(sc: Scenario, shock: number): string {
+  const name = /^[A-Z][a-z]/.test(sc.label) ? sc.label[0]!.toLowerCase() + sc.label.slice(1) : sc.label;
+  return `Scenario: ${name}, ${moveSubject(sc)} ${moveLabel(factor(sc) * shock)}`;
+}
+export const stopsLine = (rows: StopRow[]) => `Positions and stops: ${stopCount(rows)}`;
+
+/** A fold line: a button that shows the state and opens what follows it; only below 700 px (CSS). */
+export function foldButton(id: string, controls: string, lineId: string, line: string, open: boolean): string {
+  return `<button type="button" class="foldbtn" id="${id}" aria-expanded="${open}" aria-controls="${controls}"><span class="foldline" id="${lineId}">${keep(line)}</span><span class="foldmark" aria-hidden="true"></span></button>`;
+}
+
 /**
  * The button that opens an own account on the stress test, with what it does beside it (REPORT-H15
  * task 4, H80; SPEC 8.1 draft 29).
@@ -72,6 +95,7 @@ export const OPEN_ACCOUNT =
   '<div class="openaccount"><button class="lightbtn" id="openyouraccount">Open your account</button><p class="readonly note">Read-only: you enter a wallet address. No wallet is connected.</p></div>';
 
 export function stressPageHtml(i: StressPageInput): string {
+  const folds = i.folds ?? { scenario: false, stops: false };
   const f = finding(i);
   const demo = i.kind === "demo";
   const start = evaluate(i.account, i.scenario, 0).buffer;
@@ -90,10 +114,10 @@ export function stressPageHtml(i: StressPageInput): string {
     `</section></div>`;
   const now = `<section class="card buffernow" aria-labelledby="nowtitle"><h2 id="nowtitle">Buffer now</h2><div class="nowrow"><b class="valuefit" id="b0">${ratio(start)}</b><p class="nowtext">The collateral value is ${ratio(start).replace("×", "")} times the maintenance margin. At 1.00× the account can be liquidated.</p></div>${i.nowSource ? `<p class="note">${esc(i.nowSource)}</p>` : ""}</section>`;
   const scenario =
-    `<section class="card scenariocard" aria-labelledby="sctitle"><h2 id="sctitle">Scenario</h2><label class="fieldlabel" for="mode">Direction</label><select id="mode">${i.scenarios.map((s) => `<option value="${esc(s.id)}" ${s.id === i.scenario.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</select>${i.kind === "demo" && i.scenario.id === "paired" ? '<p class="dirnote note">In this sample NVDA falls 5/7 as far as SOL.</p>' : ""}` +
-    `<div class="rangehead"><label for="shock" id="rangelabel"></label><output id="out" for="shock"></output></div><input id="shock" class="range" type="range" min="0" max="${max}" step=".1" value="${i.shock}"><div class="rangeends"><span>0%</span><span>${moveLabel(factor(i.scenario) * max)}</span></div><p class="moves" id="moves"></p>` +
+    `<section class="card scenariocard fold${folds.scenario ? " open" : ""}" aria-labelledby="sctitle"><h2 id="sctitle">Scenario</h2>${foldButton("foldscenario", "scfold", "scline", scenarioLine(i.scenario, i.shock), folds.scenario)}<div class="foldbody" id="scfold"><label class="fieldlabel" for="mode">Direction</label><select id="mode">${i.scenarios.map((s) => `<option value="${esc(s.id)}" ${s.id === i.scenario.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</select>${i.kind === "demo" && i.scenario.id === "paired" ? '<p class="dirnote note">In this sample NVDA falls 5/7 as far as SOL.</p>' : ""}` +
+    `<div class="rangehead"><label for="shock" id="rangelabel"></label><output id="out" for="shock"></output></div><input id="shock" class="range" type="range" min="0" max="${max}" step=".1" value="${i.shock}"><div class="rangeends"><span>0%</span><span>${moveLabel(factor(i.scenario) * max)}</span></div><p class="moves" id="moves"></p></div>` +
     `<div class="inscenario"><span class="inlabel">Buffer in this scenario (simulated)</span><b class="valuefit" id="b1"></b></div><p class="chip" id="chip"></p><p class="verdict" id="verdict"></p><p class="ruleout" id="ruleout" role="status"></p></section>`;
-  const stops = `<section class="card stopscard" aria-labelledby="stoptitle"><div class="cardhead"><h2 id="stoptitle">Positions and stops</h2><p class="stand" id="stopcount"></p></div><div class="tablewrap" role="table" aria-label="Positions and stops"><div class="row thead" role="row"><div role="columnheader">Position</div><div class="mark" role="columnheader">Mark</div><div role="columnheader">In scenario</div><div role="columnheader">Stop</div></div><div id="rows" role="rowgroup"></div></div></section>`;
+  const stops = `<section class="card stopscard fold${folds.stops ? " open" : ""}" aria-labelledby="stoptitle"><div class="cardhead"><h2 id="stoptitle">Positions and stops</h2><p class="stand" id="stopcount"></p></div>${foldButton("foldstops", "stfold", "stline", stopsLine(stopRows(i.legs, i.scenario, i.shock)), folds.stops)}<div class="foldbody" id="stfold"><div class="tablewrap" role="table" aria-label="Positions and stops"><div class="row thead" role="row"><div role="columnheader">Position</div><div class="mark" role="columnheader">Mark</div><div role="columnheader">In scenario</div><div role="columnheader">Stop</div></div><div id="rows" role="rowgroup"></div></div></div></section>`;
   const actions = `<div class="sideactions"><button class="${demo ? "lightbtn" : "darkbtn"}" data-nav="rule">${ruleAction(i.kind === "account" && !!i.canArm)}</button></div><details class="metrics"><summary>Margin breakdown</summary><dl id="margins"></dl></details>`;
   return `${i.snapshot}<div class="stressgrid">${left}<aside class="stressside" aria-label="Buffer, scenario and positions">${now}${scenario}${stops}${actions}</aside></div>${i.footer}`;
 }
@@ -140,7 +164,12 @@ export function refreshStressPage(i: StressPageInput, $: (id: string) => HTMLEle
   $("shock")?.setAttribute("aria-valuetext", `${at(i.shock)}, buffer ${ratio(now.buffer)}`);
   $("rows")!.innerHTML = rows.map(stopRowHtml).join("");
   const withStops = rows.filter((r) => r.stopPrice !== null);
-  $("stopcount")!.textContent = withStops.length ? `${withStops.filter((r) => r.reached).length} of ${withStops.length} stops reached` : "No stops in the account data";
+  $("stopcount")!.textContent = stopCount(rows);
+  // REPORT-H15 task 6 (H82): the fold lines follow the slider.
+  const scl = $("scline");
+  if (scl) scl.innerHTML = keep(scenarioLine(sc, i.shock));
+  const stl = $("stline");
+  if (stl) stl.textContent = stopsLine(rows);
   const sim = i.shock > 0 || i.kind === "demo" ? " (simulated)" : " (Hawkeye)";
   $("margins")!.innerHTML = [
     ["Effective collateral", money(now.ec)],

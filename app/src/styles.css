@@ -581,3 +581,19 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
 /* REPORT-H15 task 4 (H80): what "Open your account" does, beside it (below it where the row is narrow). */
 .openaccount{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
 .readonly{margin:0;max-width:32ch}
+
+/* REPORT-H15 task 6 (H82), SPEC 8.1 (draft 29): below 700 px the scenario controls, the positions and
+   the comparison's stops list fold behind one line that shows their state. From 700 px nothing changes. */
+.foldbtn{display:none}
+@media (max-width:699px){
+  .fold>.foldbtn{display:flex;width:100%;min-height:44px;align-items:center;justify-content:space-between;gap:12px;margin:0;padding:0 2px;border:0;border-radius:6px;background:none;font:inherit;font-size:16px;font-weight:600;line-height:1.35;color:var(--text);text-align:left;cursor:pointer;transition:background-color .12s ease}
+  .fold>.foldbtn:hover .foldline{text-decoration:underline;text-underline-offset:3px}
+  .fold>.foldbtn:active{background:var(--hover-bg)}
+  .foldmark{flex:none;width:9px;height:9px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:0 6px 4px}
+  .fold.open>.foldbtn .foldmark{transform:rotate(-135deg);margin:4px 6px 0}
+  .scenariocard.fold>h2,.stopscard.fold>.cardhead{display:none}
+  .fold:not(.open)>.foldbody{display:none}
+  .fold.open>.foldbody{margin-top:8px}
+  .stopsfold>.foldbtn{font-weight:400}
+}
+@media (prefers-reduced-motion:reduce){.fold>.foldbtn{transition:none}}

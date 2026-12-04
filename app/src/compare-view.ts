@@ -12,7 +12,7 @@ import { evaluate, tripPoint, withRule } from "../../packages/core/src/stress";
 import type { ChartSpec } from "./chart";
 import { stressFinding } from "./findings";
 import { esc, keep, money, ratio, ruleAction, usd } from "./html";
-import { chartTitle, eventsHtml, stressChart, type StressPageInput } from "./stress-page";
+import { chartTitle, eventsHtml, foldButton, stressChart, type StressPageInput } from "./stress-page";
 import { demoLegs, moveLabel, scenarioSlider, stopRows, type StopRow } from "./stress-view";
 
 const paired = DEMO_SCENARIOS[0]!;
@@ -169,11 +169,24 @@ function stopStatesHtml(id: CompareStepId): string {
     .join("");
 }
 
+/**
+ * Below 700 px the stops under the chart are one sentence with the list folded behind it (REPORT-H15
+ * task 6, H82; SPEC 8.1 draft 29): "Neither stop level is reached at this step.", otherwise the stops
+ * that are reached.
+ */
+function stopsSentence(r: { names: string[]; of: number }, where: string): string {
+  if (!r.names.length) return `${r.of === 2 ? "Neither stop level is" : "No stop level is"} reached ${where}.`;
+  if (r.names.length === 1) return `The ${r.names[0]} stop level is reached ${where}.`;
+  return `The ${r.names.slice(0, -1).join(", ")} and ${r.names.at(-1)} stop levels are reached ${where}.`;
+}
+
 export interface ComparePageInput {
   step: CompareStepId;
   nvdaTest: boolean;
   /** Phoenix's liquidation fee rate for the account's markets, null if none is named; the sample's if left out. */
   fee?: LiquidationFeeRate | null;
+  /** Whether the visitor opened the stops list below 700 px (REPORT-H15 task 6, H82). */
+  stopsOpen?: boolean;
   /** The trail above the headline (main.ts passes the account link). */
   trail?: string;
 }
@@ -210,6 +223,8 @@ export function comparePageHtml(i: ComparePageInput): string {
       `<p class="bufferline">The buffer is the collateral value divided by the maintenance margin.</p><div id="cchart"></div>` +
       `<ol class="events" id="events" aria-label="Along this path">${eventsHtml(finding(chartInput(chosen)).events)}</ol>` +
       `<p class="contline note">The dashed part below 1.00× is a calculated continuation with unchanged positions.</p></section>`;
+  const withStops = (test ? test.stops : stopRows(demoLegs(), paired, chosen.sol, false)).filter((r) => r.stopPrice !== null);
+  const reached = { names: withStops.filter((r) => r.reached).map((r) => r.symbol), of: withStops.length };
   const stops = test
     ? test.stops
         .map(
@@ -219,7 +234,7 @@ export function comparePageHtml(i: ComparePageInput): string {
         .join("")
     : stopStatesHtml(i.step);
   const left =
-    `<div class="cmpmain">${chartPanel}<div class="stopstates">${stops}</div>` +
+    `<div class="cmpmain">${chartPanel}<div class="stopsfold fold${i.stopsOpen ? " open" : ""}">${foldButton("foldcstops", "cstops", "cstopsline", stopsSentence(reached, test ? "in this test" : "at this step"), !!i.stopsOpen)}<div class="foldbody" id="cstops"><div class="stopstates">${stops}</div></div></div>` +
     `<div class="cmpactions"><button class="lightbtn" id="nvdatest" aria-pressed="${i.nvdaTest}">${i.nvdaTest ? "Back to the comparison path" : "Test NVDA at its stop"}</button>` +
     `<details class="foot-details"><summary>Simulation assumptions</summary><p class="note">${esc(ASSUMPTIONS)}</p></details></div></div>`;
   const right =

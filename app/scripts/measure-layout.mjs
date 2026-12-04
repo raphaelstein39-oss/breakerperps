@@ -287,7 +287,7 @@ async function compareLayout(page, w, step) {
       if (lines.some((x) => !x)) out.push("a step button lacks its line");
       if (vis(now)) out.push("the line below the row shows although the buttons carry their lines");
     }
-    const parts = [["the chart", "#cchart"], ["the stops", ".stopstates"], ["the test button", "#nvdatest"], ["Collateral value", ".collateral"], ["What the sale cost", ".salecost"], ["Liquidation on Phoenix", ".liqcost"], ["the actions", ".cmpside .sideactions"]];
+    const parts = [["the chart", "#cchart"], ["the stops", ".stopsfold"], ["the test button", "#nvdatest"], ["Collateral value", ".collateral"], ["What the sale cost", ".salecost"], ["Liquidation on Phoenix", ".liqcost"], ["the actions", ".cmpside .sideactions"]];
     const rects = parts.map(([n, sel]) => [n, vis(document.querySelector(sel)) ? document.querySelector(sel).getBoundingClientRect() : null]);
     for (const [n, r] of rects) if (!r) out.push(`no ${n}`);
     if (rects.some(([, r]) => !r)) return out;
@@ -373,7 +373,7 @@ async function marketBreaks(page) {
   return page.evaluate(() => {
     const out = [];
     const re = /\b(?:markets|[A-Z][A-Z0-9]{1,9}) [−+-]?\d[\d,]*(?:\.\d+)?%/g;
-    const roots = [...document.querySelectorAll("main h1, #places, #events li, .collateral, .stopstate, .nvdatest, .stepnow")];
+    const roots = [...document.querySelectorAll("main h1, #places, #events li, .collateral, .stopstate, .nvdatest, .stepnow, .foldline")];
     for (const root of roots) {
       if (!root.getClientRects().length) continue;
       const nodes = [];
@@ -499,7 +499,8 @@ async function positionLabels(page, w) {
     const sel = document.querySelector("#mode");
     const sample = /Sample/.test(document.querySelector("#accountlink")?.textContent ?? "");
     const note = document.querySelector(".dirnote");
-    if (sample && sel?.value === "paired" && (!vis(note) || note.textContent.trim() !== "In this sample NVDA falls 5/7 as far as SOL.")) out.push('no line "In this sample NVDA falls 5/7 as far as SOL." at the direction');
+    // H82: below 700 px the direction is folded with its line; checked where the direction shows.
+    if (sample && vis(sel) && sel?.value === "paired" && (!vis(note) || note.textContent.trim() !== "In this sample NVDA falls 5/7 as far as SOL.")) out.push('no line "In this sample NVDA falls 5/7 as far as SOL." at the direction');
     return out;
   }, w);
 }
@@ -548,6 +549,88 @@ async function markerAxis(page) {
     }
     return [...new Set(out)];
   });
+}
+
+/**
+ * REPORT-H15 task 6 (H82), SPEC 8.1 (draft 29): below 700 px the stress test folds the scenario controls
+ * and the positions behind one line each, closed at first, that shows their state and follows the
+ * slider; both buffers stay visible; the folds open with the keyboard, show a focus ring, and stay open
+ * across a change of scenario. From 700 px there is no fold line and everything shows. Leaves both folds
+ * open, so the checks that follow see the controls (they ran on the closed state before).
+ */
+async function stressFolds(page, w, demo) {
+  const out = [];
+  const vis = (sel) => page.evaluate((sel) => { const e = document.querySelector(sel); return !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none"; }, sel);
+  const text = (sel) => page.evaluate((sel) => document.querySelector(sel)?.textContent.trim() ?? null, sel);
+  if (w >= 700) {
+    for (const id of ["#foldscenario", "#foldstops"]) if (await vis(id)) out.push(`from 700 px the fold line ${id} shows`);
+    for (const id of ["#mode", "#shock", "#rows"]) if (!(await vis(id))) out.push(`from 700 px ${id} is hidden`);
+    return out;
+  }
+  for (const id of ["#foldscenario", "#foldstops"]) {
+    if (!(await vis(id))) { out.push(`below 700 px no fold line ${id}`); continue; }
+    if ((await page.getAttribute(id, "aria-expanded")) !== "false") out.push(`${id} is not closed at first`);
+  }
+  if (out.length) return out;
+  for (const id of ["#mode", "#shock", "#rows"]) if (await vis(id)) out.push(`below 700 px ${id} shows while its fold is closed`);
+  for (const id of ["#b0", "#b1"]) if (!(await vis(id))) out.push(`below 700 px ${id} is hidden`);
+  if (demo) {
+    if ((await text("#foldscenario")) !== "Scenario: both markets fall, SOL −4.2%") out.push(`the scenario line reads "${await text("#foldscenario")}"`);
+    if ((await text("#foldstops")) !== "Positions and stops: 0 of 2 stops reached") out.push(`the positions line reads "${await text("#foldstops")}"`);
+  }
+  // The account fixture page renders the markup only and binds no events: there the folds are opened
+  // through the DOM for the checks that follow; the app page checks keyboard, slider and re-render.
+  if (!demo) {
+    await page.evaluate(() => document.querySelectorAll(".fold").forEach((f) => { f.classList.add("open"); f.querySelector(".foldbtn")?.setAttribute("aria-expanded", "true"); }));
+    return out;
+  }
+  // Keyboard: focus, ring, Enter opens; Space on the other.
+  await page.focus("#foldscenario");
+  const ring = await page.evaluate(() => { const cs = getComputedStyle(document.activeElement); return { id: document.activeElement.id, w: cs.outlineWidth, s: cs.outlineStyle }; });
+  if (ring.id !== "foldscenario" || ring.s === "none" || ring.w !== "2px") out.push(`the fold line has no 2 px focus ring (${JSON.stringify(ring)})`);
+  await page.keyboard.press("Enter");
+  await page.focus("#foldstops");
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(100);
+  for (const id of ["#foldscenario", "#foldstops"]) if ((await page.getAttribute(id, "aria-expanded")) !== "true") out.push(`${id} does not open from the keyboard`);
+  for (const id of ["#mode", "#shock", "#rows"]) if (!(await vis(id))) out.push(`${id} stays hidden with its fold open`);
+  // The lines follow the slider.
+  const max = Number(await page.getAttribute("#shock", "max"));
+  await page.evaluate((v) => { const r = document.querySelector("#shock"); r.value = String(v); r.dispatchEvent(new Event("input", { bubbles: true })); }, max);
+  await page.waitForTimeout(100);
+  const after = await text("#foldscenario");
+  if (!after?.endsWith((await text("#out")) ?? "?")) out.push(`the scenario line does not follow the slider: "${after}"`);
+  const st = await text("#foldstops");
+  if (st !== `Positions and stops: ${await text("#stopcount")}`) out.push(`the positions line does not follow the slider: "${st}"`);
+  // Open stays open across a change of scenario (the page is rendered again).
+  const second = await page.evaluate(() => document.querySelector("#mode option:nth-child(2)")?.value ?? null);
+  if (second) {
+    await page.selectOption("#mode", second);
+    await page.waitForTimeout(100);
+    for (const id of ["#foldscenario", "#foldstops"]) if ((await page.getAttribute(id, "aria-expanded")) !== "true") out.push(`${id} closes when the scenario changes`);
+    const first = await page.evaluate(() => document.querySelector("#mode option:nth-child(1)").value);
+    await page.selectOption("#mode", first);
+    await page.waitForTimeout(100);
+  }
+  return out;
+}
+
+/** H82: below 700 px the comparison's stops are one sentence with the list behind it; from 700 px the list shows. */
+async function compareFold(page, w, want) {
+  return page.evaluate(([w, want]) => {
+    const out = [];
+    const vis = (e) => !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none";
+    const btn = document.querySelector("#foldcstops"), list = document.querySelector(".stopstates");
+    if (w >= 700) {
+      if (vis(btn)) out.push("from 700 px the stops sentence is a fold line");
+      if (!vis(list)) out.push("from 700 px the stops list is hidden");
+      return out;
+    }
+    if (!vis(btn)) return ["below 700 px no stops sentence"];
+    if (btn.textContent.trim() !== want) out.push(`the stops sentence reads "${btn.textContent.trim()}"`);
+    if (btn.getAttribute("aria-expanded") === "false" && vis(list)) out.push("the stops list shows with its fold closed");
+    return out;
+  }, [w, want]);
 }
 
 async function plainChecks(page) {
@@ -767,6 +850,8 @@ const CONTROL_KINDS = [
   ["select", "main select"],
   ["slider", "main input[type=range]"],
   ["summary", "main summary"],
+  // REPORT-H15 task 6 (H82).
+  ["fold line", "main .foldbtn"],
 ];
 const controlInventory = new Map();
 
@@ -1148,6 +1233,15 @@ for (const vp of VIEWPORTS) {
       for (const f of await introChecks(page, vp, true)) fail(where, f);
       for (const f of await positionLabels(page, vp.width)) fail(where, f);
       for (const f of await readOnlyLine(page)) fail(where, f);
+      // REPORT-H15 task 6 (H82): the checks above ran with the folds closed; open them and run again.
+      for (const f of await stressFolds(page, vp.width, true)) fail(where, f);
+      if (vp.width < 700) {
+        for (const f of await plainChecks(page)) fail(`${where} folds open`, f);
+        for (const f of await positionLabels(page, vp.width)) fail(`${where} folds open`, f);
+        await stateChecks(`${where} folds open`);
+        await page.screenshot({ path: join(screens, `${vp.name}-stress-open.png`), fullPage: true });
+        await open(page, "");
+      }
       for (const f of await stressLayout(page, vp.width)) fail(where, f);
       for (const f of await valueFit(page)) fail(where, f);
       for (const f of await stressContent(page, {
@@ -1201,7 +1295,16 @@ for (const vp of VIEWPORTS) {
     for (const f of await compareLayout(page, vp.width, step)) fail(where, f);
     for (const f of await diffSurface(page)) fail(where, f);
     for (const f of await saidOnce(page, vp.width)) fail(where, f);
+    for (const f of await compareFold(page, vp.width, "Neither stop level is reached at this step.")) fail(where, f);
     await stateChecks(where);
+    // REPORT-H15 task 6 (H82): below 700 px open the stops list (keyboard) and check again.
+    if (vp.width < 700 && (await page.locator("#foldcstops").isVisible())) {
+      await page.focus("#foldcstops");
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(100);
+      if ((await page.getAttribute("#foldcstops", "aria-expanded")) !== "true" || !(await page.locator(".stopstates").isVisible())) fail(where, "the stops list does not open from the keyboard");
+      await stateChecks(`${where} stops open`);
+    }
     for (const f of await plainChecks(page)) fail(where, f);
     await page.screenshot({ path: join(screens, `${vp.name}-compare-${step}.png`), fullPage: true });
   }
@@ -1222,6 +1325,11 @@ for (const vp of VIEWPORTS) {
       for (const f of await introChecks(page, vp, false)) fail(where, f);
       for (const f of await positionLabels(page, vp.width)) fail(where, f);
       for (const f of await readOnlyLine(page)) fail(where, f);
+      for (const f of await stressFolds(page, vp.width, false)) fail(where, f);
+      if (vp.width < 700) {
+        for (const f of await plainChecks(page)) fail(`${where} folds open`, f);
+        await stateChecks(`${where} folds open`);
+      }
       if (state === "owner") await page.screenshot({ path: join(screens, `${vp.name}-account-stress.png`), fullPage: true });
       if (state === "owner-rule") await page.screenshot({ path: join(screens, `${vp.name}-account-stress-rule.png`), fullPage: true });
     }

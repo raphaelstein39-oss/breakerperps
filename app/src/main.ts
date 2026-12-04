@@ -335,6 +335,7 @@ function stressInput(): StressPageInput {
     phase,
     threshold: t,
     opts: ruleOpts(),
+    folds: { scenario: folds.scenario, stops: folds.stops },
     intro: { deployment: deploymentRecord, links: { video: DEMO_VIDEO_URL, source: SOURCE_CODE_URL, execution: MAINNET_EXECUTION_SIGNATURE } },
     // REPORT-H15 task 2 (H78): the header says "Sample account, simulated" on every page.
     nowSource: view.kind === "demo" ? "" : view.marginRead === false ? "Hawkeye margin not read." : "From a Hawkeye simulation at load.",
@@ -356,6 +357,9 @@ function refreshStress(): void {
 // ---------------------------------------------------------------------------
 // Guided comparison (sample account only)
 
+// REPORT-H15 task 6 (H82): which folds the visitor opened below 700 px; they stay open on re-render.
+const folds = { scenario: false, stops: false, compareStops: false };
+
 let compareStep: CompareStepId = "outcome";
 let nvdaTest = false;
 
@@ -363,6 +367,7 @@ function compare(): string {
   return comparePageHtml({
     step: compareStep,
     nvdaTest,
+    stopsOpen: folds.compareStops,
     trail: `Phoenix <span>/</span> <button class="accountlink" id="accountlink">${accountLabel()}</button>`,
   });
 }
@@ -848,6 +853,15 @@ function render(): void {
   bind("openyouraccount", "click", openAccount);
   bind("refresh", "click", () => view.authority && void loadAccount(view.authority));
   bind("connect", "click", () => void connect());
+  const fold = (id: string, key: keyof typeof folds) =>
+    bind(id, "click", () => {
+      folds[key] = !folds[key];
+      $(id)?.setAttribute("aria-expanded", String(folds[key]));
+      $(id)?.closest(".fold")?.classList.toggle("open", folds[key]);
+    });
+  fold("foldscenario", "scenario");
+  fold("foldstops", "stops");
+  fold("foldcstops", "compareStops");
   if (page === "stress") {
     refreshStress();
     bind("shock", "input", (e) => {
