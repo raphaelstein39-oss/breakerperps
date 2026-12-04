@@ -39,6 +39,8 @@ They are the sample account's (`SPEC.md` section 10, which gives liquidation wit
 - Three step buttons in one row: 68 px high, radius 10 px, number in a 32 px circle, name 17 px / 600, one line 14 px. Chosen step: fill `#17271D`, text `#EEF2EA`, number on `#8FD3A8`. Other steps: card surface, border `#B9C1B3`. The drawing shows no hover, pressed or focus state; `SPEC.md` section 8 asks for all three.
 - Dollar values: 36 px / 600. The value without the rule is `#A8341C` only while its buffer is at or below 1.00×, and the words beside it say so. Difference box: `#E3EEDF`, text `#1F5A37`, 28 px / 600.
 - The drawing shows step 3 only. For steps 1 and 2 the same blocks carry that step's values (`SPEC.md` section 10: 5,900 on both sides at the start; 4,037 against 4,004 at the sale, "$33 less").
-- The line about Phoenix's liquidation fee carries no rate in the drawing. The app adds the rate and the date it was read once `docs/MAINNET-FACTS.md` holds it.
+- The line about Phoenix's liquidation fee names the rate read on 3 December 2026 (0% for SOL and NVDA) and does not say that a fee is charged (`SPEC.md` sections 8.1 and 9). Drawing and markup were changed on 4 December for this.
+- A difference against the rule ("$33 less" at the sale) stands on a neutral surface, not on the pale green one. The drawing shows the outcome step only.
+- The drawing lists three events below the chart; the app lists five, because it also names the liquidation without the rule and the trip point. The app is right.
 - Button labels in the drawing are the app's at `fca76ce` ("Preview a rule", "Back to stress test", "Test NVDA at its stop"). If the app's label for an action changes, the app's label wins.
 - The header shows the line "Stops watch one price. Breaker watches the whole account." between navigation and account indicator.
