@@ -91,19 +91,19 @@ test("H33: what the sale cost, from the model", () => {
 const ENDING = "No dollar amount is given for a liquidation: how much Phoenix closes, and at what price, is not modelled.";
 test("H45: what a liquidation costs, rate 0 read for every market", () => {
   const t = block(page("outcome", { bps: 0, percent: "0%", readOn: "3 December 2026", markets: ["SOL", "NVDA"] }), "card liqcost");
-  expect(t).toBe(`Liquidation on Phoenix Below 1.00× Phoenix can liquidate the account. Phoenix's liquidation fee rate for SOL and NVDA is 0% (read from chain on 3 December 2026, UTC). ${ENDING}`);
+  expect(t).toBe(`Liquidation on Phoenix Phoenix's liquidation fee rate for SOL and NVDA is 0% (read from chain on 3 December 2026, UTC). ${ENDING}`);
   expect(t).not.toMatch(/charge|fee on|\$/);
 });
 
 test("H45: what a liquidation costs, a rate above 0", () => {
   const t = block(page("outcome", { bps: 250, percent: "2.5%", readOn: "3 December 2026", markets: ["SOL", "NVDA"] }), "card liqcost");
-  expect(t).toBe(`Liquidation on Phoenix Below 1.00× Phoenix can liquidate the account. Phoenix's liquidation fee rate for SOL and NVDA is 2.5% of the liquidated value (read from chain on 3 December 2026, UTC). ${ENDING}`);
+  expect(t).toBe(`Liquidation on Phoenix Phoenix's liquidation fee rate for SOL and NVDA is 2.5% of the liquidated value (read from chain on 3 December 2026, UTC). ${ENDING}`);
   expect(t).not.toMatch(/charge|\$/);
 });
 
 test("H45: what a liquidation costs, a market not read: no rate", () => {
   const t = block(page("outcome"), "card liqcost");
-  expect(t).toBe(`Liquidation on Phoenix Below 1.00× Phoenix can liquidate the account. No liquidation fee rate is named here: it was not read from chain for every market in this account. ${ENDING}`);
+  expect(t).toBe(`Liquidation on Phoenix No liquidation fee rate is named here: it was not read from chain for every market in this account. ${ENDING}`);
   expect(t).not.toMatch(/charge|\d%|\$/);
 });
 

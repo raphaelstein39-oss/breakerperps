@@ -336,7 +336,8 @@ function stressInput(): StressPageInput {
     threshold: t,
     opts: ruleOpts(),
     intro: { deployment: deploymentRecord, links: { video: DEMO_VIDEO_URL, source: SOURCE_CODE_URL, execution: MAINNET_EXECUTION_SIGNATURE } },
-    nowSource: view.kind === "demo" ? "Sample account, simulated." : view.marginRead === false ? "Hawkeye margin not read." : "From a Hawkeye simulation at load.",
+    // REPORT-H15 task 2 (H78): the header says "Sample account, simulated" on every page.
+    nowSource: view.kind === "demo" ? "" : view.marginRead === false ? "Hawkeye margin not read." : "From a Hawkeye simulation at load.",
   };
 }
 
@@ -839,6 +840,8 @@ function render(): void {
   $("main")!.innerHTML = page === "stress" ? stress() : page === "compare" ? compare() : page === "rule" ? rule() : activityPage();
   // REPORT-H15 task 1 (H77): where the introduction carries the header line, the foot does not repeat it.
   document.body.classList.toggle("hasintro", !!document.querySelector("#main .intro"));
+  // REPORT-H15 task 2 (H78): below 700 px no breadcrumb on the stress test and the comparison for the sample.
+  document.body.classList.toggle("sample", view.kind === "demo");
   document.title = "Breaker — " + (page === "stress" ? "Stress test" : page === "compare" ? "With and without Breaker" : page === "rule" ? "Rule" : "Activity");
   bind("accountlink", "click", openAccount);
   bind("openaccount", "click", openAccount);

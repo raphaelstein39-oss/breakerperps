@@ -562,3 +562,7 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
 .howitworks p{margin:6px 0 10px}
 @media (min-width:1200px){.intro .intromotto{display:none}}
 .hasintro .motto-foot{display:none}
+
+/* REPORT-H15 task 2 (H78), SPEC 8 "Said once": below 700 px the breadcrumb is not shown while the sample
+   account is on screen (stress test and comparison; the header names the sample on every page). */
+@media (max-width:699px){.sample .stresshead .trail,.sample .cmphead .trail{display:none}}

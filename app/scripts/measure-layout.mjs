@@ -449,6 +449,29 @@ async function introChecks(page, vp, demo) {
   }, [vp.width, vp.height, demo, MOTTO]);
 }
 
+/**
+ * REPORT-H15 task 2 (H78), SPEC 8 "Said once" (draft 29): with the sample account the buffer now has no
+ * note "Sample account, simulated."; below 700 px the breadcrumb is not shown on the stress test and the
+ * comparison (from 700 px it stays); "Liquidation on Phoenix" does not repeat the 1.00x sentence.
+ */
+async function saidOnce(page, w) {
+  return page.evaluate((w) => {
+    const out = [];
+    const vis = (e) => !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none";
+    const sample = /Sample/.test(document.querySelector("#accountlink")?.textContent ?? "");
+    if (!sample) return out;
+    const now = document.querySelector(".buffernow");
+    if (now && /Sample account, simulated/.test(now.textContent)) out.push('the buffer now still says "Sample account, simulated."');
+    // Scope: the stress test and the comparison; the rule and activity pages stay as they are (H15).
+    const trail = document.querySelector(".stresshead .trail, .cmphead .trail");
+    if (trail && w < 700 && vis(trail)) out.push("below 700 px the breadcrumb is shown with the sample account");
+    if (trail && w >= 700 && !vis(trail)) out.push("from 700 px the breadcrumb is gone");
+    const liq = document.querySelector(".liqcost");
+    if (liq && /Below 1\.00/.test(liq.textContent)) out.push('"Liquidation on Phoenix" repeats the 1.00x sentence');
+    return out;
+  }, w);
+}
+
 async function plainChecks(page) {
   return page.evaluate(() => {
     const out = [];
@@ -1030,10 +1053,12 @@ for (const vp of VIEWPORTS) {
         if (!open) fail(where, '"Open your account" does not open the account dialog');
         await page.keyboard.press("Escape");
       }
-      if (!(await page.locator("#accountlink").isVisible())) fail(where, "the account name link is gone");
+      // REPORT-H15 task 2 (H78): below 700 px the breadcrumb with the account link is hidden for the sample.
+      if (vp.width >= 700 && !(await page.locator("#accountlink").isVisible())) fail(where, "the account name link is gone");
     }
     for (const f of await plainChecks(page)) fail(where, f);
     for (const f of await mottoChecks(page, vp.width)) fail(where, f);
+    for (const f of await saidOnce(page, vp.width)) fail(where, f);
     for (const b of await marketBreaks(page)) fail(where, b);
     if (pg.name === "rule") for (const f of await worstEdge(page)) fail(where, f);
     for (const o of await chartOverlaps(page)) fail(where, o);
@@ -1093,6 +1118,7 @@ for (const vp of VIEWPORTS) {
     await page.waitForTimeout(300);
     for (const f of await compareLayout(page, vp.width, step)) fail(where, f);
     for (const f of await diffSurface(page)) fail(where, f);
+    for (const f of await saidOnce(page, vp.width)) fail(where, f);
     await stateChecks(where);
     for (const f of await plainChecks(page)) fail(where, f);
     await page.screenshot({ path: join(screens, `${vp.name}-compare-${step}.png`), fullPage: true });
@@ -1346,7 +1372,16 @@ for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", wi
   for (const [hash, want, title, h1] of [["", "", "Stress test", "Account stress test"], ["#compare", "", "Stress test", "Account stress test"], ["#rule", "#rule", "Rule", "Configure rule"], ["#activity", "#activity", "Activity", "Rule activity"]]) {
     const where = `${vp.name} opening an account from ${hash || "#stress"}`;
     await open(page, hash);
-    await page.click("#accountlink");
+    // REPORT-H15 task 2 (H78): below 700 px the sample hides the breadcrumb with the account link on the
+    // stress test and the comparison. The stress test opens the dialog with "Open your account"; the
+    // comparison has no control for it below 700 px, so that case is not run there (REPORT-H15).
+    const opener = (await page.locator("#accountlink").isVisible()) ? "#accountlink" : (await page.locator("#openyouraccount").isVisible()) ? "#openyouraccount" : null;
+    if (!opener) {
+      if (vp.width < 700 && hash === "#compare") continue;
+      fail(where, "no control opens the account dialog");
+      continue;
+    }
+    await page.click(opener);
     await page.fill("#addr", "Cy2kRRYbLWnBN6bwgTbwk5xJ7tim8561xD8fAreMYETU");
     await page.click("#lookupform button[type=submit]");
     await page.waitForTimeout(200);
