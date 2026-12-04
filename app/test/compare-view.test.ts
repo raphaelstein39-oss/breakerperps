@@ -18,16 +18,20 @@ const STEPS: CompareStepId[] = ["start", "sale", "outcome"];
 test("H33: the page leads with the outcome in money, and the sentence stays in every step", () => {
   for (const step of STEPS) {
     const h1 = page(step).match(/<h1[^>]*>([^<]*)<\/h1>/)?.[1];
-    expect([step, h1]).toEqual([step, "The rule leaves $486 more in the account, and the account stays open."]);
+    expect([step, h1]).toEqual([step, "With the rule, the account is still open at SOL −6.4% and holds $486 more in this simulation."]);
   }
 });
 
 test("H33: the headline is formed from the two values shown at the end of the path and the buffer with the rule there", () => {
-  expect(compareHeadline(1641.57, 2127.56, 1.39)).toBe("The rule leaves $486 more in the account, and the account stays open.");
-  expect(compareHeadline(1641.57, 2127.56, 0.97)).toBe("The rule leaves $486 more in the account, but the account still reaches the liquidation level.");
-  expect(compareHeadline(2127.56, 1641.57, 1.2)).toBe("The rule leaves $486 less in the account, and the account stays open.");
+  // REPORT-H11 task 9 (H62), SPEC 8.1 (draft 25): named as a result of the simulation, with the place.
+  expect(compareHeadline(1641.57, 2127.56, 1.39, "SOL −6.4%")).toBe("With the rule, the account is still open at SOL −6.4% and holds $486 more in this simulation.");
+  expect(compareHeadline(1641.57, 2127.56, 0.97, "SOL −6.4%")).toBe("With the rule, the account is below the liquidation level at SOL −6.4% and holds $486 more in this simulation.");
+  expect(compareHeadline(2127.56, 1641.57, 1.2, "SOL −6.4%")).toBe("With the rule, the account is still open at SOL −6.4% and holds $486 less in this simulation.");
   // Shown values, not exact ones: $1,642 and $2,129 shown give $487.
-  expect(compareHeadline(1641.5, 2128.5, 1.4)).toBe("The rule leaves $487 more in the account, and the account stays open.");
+  expect(compareHeadline(1641.5, 2128.5, 1.4, "SOL −6.4%")).toBe("With the rule, the account is still open at SOL −6.4% and holds $487 more in this simulation.");
+  // The place comes from the model's end of the path, as the outcome step names it.
+  expect(page("outcome")).toContain(`<h1 id="finding" class="finding">With the rule, the account is still open at SOL −6.4% and holds $486 more in this simulation.</h1>`);
+  expect(compareSteps()[2]!.line.startsWith("SOL −6.4%:")).toBe(true);
 });
 
 test("H33: three numbered step buttons, each with its name and one line; the chosen one carries aria-current=step", () => {

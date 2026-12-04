@@ -42,13 +42,17 @@ export function compareSteps(): CompareStep[] {
   ];
 }
 
-/** The page's lead: the outcome in money at the end of the path, from the two values as shown. */
-export function compareHeadline(withoutEc: number, withEc: number, withBuffer: number): string {
+/**
+ * The page's lead: whether the account with the rule is still open at the end of the path, and the
+ * difference of the two values as shown, named as a result of the simulation (REPORT-H11 task 9, H62,
+ * SPEC 8.1 draft 25): the value without the rule is a calculated continuation beyond the liquidation
+ * level, so the sentence does not read as a realised gain. `at` is the end of the path ("SOL −6.4%").
+ */
+export function compareHeadline(withoutEc: number, withEc: number, withBuffer: number, at: string): string {
   const d = shown(withEc) - shown(withoutEc);
   const more = d >= 0;
-  const open = withBuffer > 1;
-  const tail = open ? "and the account stays open" : more ? "but the account still reaches the liquidation level" : "and the account reaches the liquidation level";
-  return `The rule leaves ${money(Math.abs(d))} ${more ? "more" : "less"} in the account, ${tail}.`;
+  const state = withBuffer > 1 ? "is still open" : "is below the liquidation level";
+  return `With the rule, the account ${state} at ${at} and holds ${money(Math.abs(d))} ${more ? "more" : "less"} in this simulation.`;
 }
 
 /** The stress test's input for the sample's paired scenario at a step, with the rule's effect on. */
@@ -178,7 +182,7 @@ export function comparePageHtml(i: ComparePageInput): string {
   const trail = i.trail ?? "Phoenix <span>/</span> Sample cross-margin account (simulated)";
   const head =
     `<div class="heading cmphead"><div><div class="trail">${trail} <span>/</span> With and without Breaker</div>` +
-    `<h1 id="finding" class="finding">${esc(compareHeadline(outcome.withoutEc, outcome.withEc, outcome.with))}</h1>` +
+    `<h1 id="finding" class="finding">${esc(compareHeadline(outcome.withoutEc, outcome.withEc, outcome.with, `SOL ${moveLabel(outcome.sol)}`))}</h1>` +
     `<p class="lede">The same fall in SOL and NVDA, with and without one sale of ${DEMO_RULE.maxUnits} SOL. Follow it in three steps.</p></div></div>`;
   const stepRow =
     `<div class="steps" role="group" aria-label="Comparison steps">` +

@@ -263,7 +263,7 @@ async function compareLayout(page, w, step) {
     const out = [];
     const vis = (e) => !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden";
     const h1 = document.querySelector("main h1")?.textContent.trim();
-    if (h1 !== "The rule leaves $486 more in the account, and the account stays open.") out.push(`headline "${h1}"`);
+    if (h1 !== "With the rule, the account is still open at SOL −6.4% and holds $486 more in this simulation.") out.push(`headline "${h1}"`);
     const steps = [...document.querySelectorAll(".steps [data-step]")];
     if (steps.length !== 3) out.push(`${steps.length} step buttons, want 3`);
     const current = steps.filter((b) => b.getAttribute("aria-current") === "step").map((b) => b.dataset.step);
