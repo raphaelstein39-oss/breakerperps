@@ -72,21 +72,33 @@ Output: `programs/breaker/target/deploy/breaker.so`. Before deploying, run
 both program suites on this build and on the v3 test-only build (commands in
 `CLAUDE.md`); `tests/sbpf_version.rs` fails if either file is not v3.
 
-Measured on 3 December at commit 02984b5 with solana-cli 4.1.2 (Agave),
-platform-tools v1.54:
+The file to deploy was measured on 4 December at commit e216af4 with
+solana-cli 4.1.2 (Agave), platform-tools v1.54. The two columns of
+3 December are kept as history: the v3 file of that day is the one before
+`post_check` and `price_limit` became `pub` (REPORT-H13), which changed the
+binary.
 
-| | v3 (deploy build) | v0 (fallback) |
-| --- | --- | --- |
-| File | 166,392 bytes, `e_machine` 247, `e_flags` 3 | 175,784 bytes, `e_machine` 263, `e_flags` 0 |
-| SHA-256 | `9b208cd7…e329c404` | `e6305de1…2437ee97` |
-| Rent, programdata account (file + 45 bytes) | 1.1592924 SOL | 1.22466072 SOL |
-| Rent, program account (36 bytes) | 0.00114144 SOL | 0.00114144 SOL |
-| Paid by the deployer on a local validator, all in | 1.16127884 SOL | 1.22669216 SOL |
-| Program suites | 49 and 65 passed, 0 skipped (with the v3 and arm-cost tests) | 47 and 62 passed, 0 skipped (2 December, before the v3 and arm-cost tests) |
-| Compute units, arm transaction (create permission, set permission, arm) | 43,170 | 43,178 |
-| Compute units, trip with two / three positions | 176,836 / 193,065 | 176,865 / 193,094 |
-| Compute units, trip that cancels an own resting bid | 203,527 | 203,556 |
-| Compute units, trip on a local validator with mainnet's BTC book and a real trader account (3 December) | 302,394 | not measured |
+| | v3, the file to deploy (4 December, e216af4) | v3 before H13 (3 December, 02984b5) | v0 fallback (3 December, 02984b5) |
+| --- | --- | --- | --- |
+| File | 166,488 bytes, `e_machine` 247, `e_flags` 3 | 166,392 bytes, `e_machine` 247, `e_flags` 3 | 175,784 bytes, `e_machine` 263, `e_flags` 0 |
+| SHA-256 | `551b51b778d7192f4967261c3f87fe6d5c941060b20ac0a386e5772069aa831b` | `9b208cd7b88d518581737c006ba277a9a73b80d90b3d5ea8eb6f1fffe329c404` | `e6305de1…2437ee97` |
+| Rent, programdata account (file + 45 bytes) | 1.15996056 SOL (`solana rent 166533`) | 1.1592924 SOL | 1.22466072 SOL |
+| Rent, program account (36 bytes) | 0.00114144 SOL | 0.00114144 SOL | 0.00114144 SOL |
+| Paid by the deployer on a local validator, all in | 1.161947 SOL: the two rents and 169 fees of 5,000 lamports | 1.16127884 SOL | 1.22669216 SOL |
+| Program suites, `BREAKER_SO` on this file | 79 and 95 passed, 0 skipped | 49 and 65 passed, 0 skipped (with the v3 and arm-cost tests) | 47 and 62 passed, 0 skipped (2 December, before the v3 and arm-cost tests) |
+| Compute units, arm transaction (create permission, set permission, arm) | 43,168 | 43,170 | 43,178 |
+| Compute units, trip with two / three positions | 172,567 / 187,835 | 176,836 / 193,065 | 176,865 / 193,094 |
+| Compute units, trip that cancels an own resting bid | 191,666 | 203,527 | 203,556 |
+| Compute units, trip on a local validator with mainnet's BTC book and a real trader account | not measured on this file | 302,394 (3 December) | not measured |
+
+The compute units of the two v3 columns come from different test code, not
+only from different files: the 3 December file (`9b208cd7…`) measured 43,168,
+172,538 / 187,806 and 191,637 under the tests of 4 December (commit 0f940b5).
+Under the same tests the file to deploy uses 29 compute units more per trip
+and the same for arm.
+
+With `--with-compute-unit-price 1` the same deploy cost 45,176 lamports more
+(1.161992176 SOL), on a local validator.
 
 The fixture numbers understate a real book: the keeper's trip against a cloned
 mainnet account and order book used 302,394 compute units. The keeper sets
@@ -104,6 +116,18 @@ for bigger upgrades and costs rent for the extra bytes.
 Checked on a local validator: with SIMD-0500 active, the v0 file is refused
 and the v3 file deploys; with SIMD-0500 inactive (mainnet on 3 December) the
 v3 file deploys too. In both cases the dump matched the recorded SHA-256.
+
+Checked again on 4 December with the file to deploy (`551b51b7…`):
+SIMD-0500 was inactive on mainnet (read from the public RPC, epoch 1105).
+On a local validator in that state, and again with SIMD-0500 active, the
+file deployed, `solana program show` gave `Data Length: 166488` and the
+deploying wallet as authority, and `compare-deployed.ts` matched the dump.
+"That state" means the four features about SBPF and loaders that are off on
+mainnet are off on the validator too: SIMD-0500, Loader-v4
+(`LoaderV4WasAbandoned1…`) and the two SBPFv0 test features
+(`TestFeature1…`, `TestFeature2…`). 28 other features that are active on the
+local validator and not on mainnet were left on; none of them is about
+SBPF, ELF, loaders or deploys.
 
 ### SBPF version: check before deploying
 
