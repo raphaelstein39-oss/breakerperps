@@ -141,7 +141,7 @@ test("H33: below the chart the numbered events as on the stress test, the line o
     "2 SOL −6.2% Liquidation level without the rule. The buffer reaches 1.00×.",
     "3 SOL −7.0% NVDA stop at $143.30 is reached.",
     "4 SOL −7.6% Liquidation level with the rule, instead of −6.2%.",
-    "5 SOL −8.0% SOL stop at $66.30, 0.4 points after the liquidation level with the rule.",
+    "5 SOL −8.0% SOL stop at $66.30, 0.4 percentage points after the liquidation level with the rule.",
   ]);
   expect(text(html)).toContain("The dashed part below 1.00× is a calculated continuation with unchanged positions.");
   const stops = [...html.matchAll(/<div class="card stopstate">([\s\S]*?)<\/div><\/div>/g)].map((m) => text(m[1]!));

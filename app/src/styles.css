@@ -566,3 +566,14 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
 /* REPORT-H15 task 2 (H78), SPEC 8 "Said once": below 700 px the breadcrumb is not shown while the sample
    account is on screen (stress test and comparison; the header names the sample on every page). */
 @media (max-width:699px){.sample .stresshead .trail,.sample .cmphead .trail{display:none}}
+
+/* REPORT-H15 task 3 (H79), SPEC 8.1 (draft 29): below 700 px the positions have no column heads and each
+   value carries its label (was below 651 px without labels, the mark hidden). */
+.celllabel{display:none}
+.dirnote{margin:8px 0 0}
+@media (max-width:699px){
+  .stopscard .row.thead{display:none}
+  .stopscard .row{grid-template-columns:1fr;gap:6px}
+  .stopscard .row>[role=cell]:not(:first-child){display:flex;justify-content:space-between;align-items:baseline;gap:12px;text-align:right;grid-column:auto}
+  .stopscard .celllabel{display:block;flex:none;font-size:16px;color:var(--text-2);text-align:left}
+}

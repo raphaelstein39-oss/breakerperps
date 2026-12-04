@@ -84,14 +84,20 @@ function placesSentence(scenario: Scenario, f: number, liq: number | null, first
   const at = (s: number) => `${moveSubject(scenario)} ${moveLabel(f * s)}`;
   const liqAt = at(liq);
   const stopAt = at(first.s);
-  const on = `Your first stop, on ${first.symbol},`;
+  // REPORT-H15 task 3 (H79), SPEC 8.1 (draft 29): "The first stop", not "Your" (anyone can load any
+  // address); where the stop's market is not the one the move is named after, its own move at that
+  // point, from moveLabel as in the rows ("when NVDA is down 5.0%", "up" for a short). Not for "markets".
+  const on = `The first stop, on ${first.symbol},`;
+  const subject = moveSubject(scenario);
+  const down = (scenario.factors[first.symbol] ?? 0) * first.s;
+  const own = first.symbol !== subject && subject !== "markets" && moveLabel(down) !== "0.0%" ? `, when ${first.symbol} is ${down > 0 ? "down" : "up"} ${moveLabel(down).slice(1)}` : "";
   // H52, SPEC 8.1 (draft 23): the same value after rounding is neither "earlier" nor "only".
   const second =
     stopAt === liqAt
-      ? `${on} sits at about the same point, at ${stopAt}.`
+      ? `${on} sits at about the same point, at ${stopAt}${own}.`
       : first.s < liq
-        ? `${on} would trigger earlier, at ${stopAt}.`
-        : `${on} would only trigger at ${stopAt}.`;
+        ? `${on} would trigger earlier, at ${stopAt}${own}.`
+        : `${on} would only trigger at ${stopAt}${own}.`;
   return `The account reaches the liquidation level at ${liqAt}. ${second}`;
 }
 
@@ -129,7 +135,7 @@ export function stressFinding(i: FindingInput): Finding {
     const text = same
       ? `${l.symbol} stop at ${dollar(stop.triggerPrice)}, at about the same point as the liquidation level${withTheRule}.`
       : beyond
-        ? `${l.symbol} stop at ${dollar(stop.triggerPrice)}, ${points} points after the liquidation level${withTheRule}.`
+        ? `${l.symbol} stop at ${dollar(stop.triggerPrice)}, ${points} percentage points after the liquidation level${withTheRule}.`
         : `${l.symbol} stop at ${dollar(stop.triggerPrice)} is reached.`;
     events.push({ kind: "stop", s, b: 0, at: at(s), text, symbol: l.symbol });
   }

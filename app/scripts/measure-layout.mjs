@@ -472,6 +472,38 @@ async function saidOnce(page, w) {
   }, w);
 }
 
+/**
+ * REPORT-H15 task 3 (H79), SPEC 8.1 (draft 29): below 700 px the positions have no column heads and each
+ * value carries its label; from 700 px the column heads stand and the labels do not. The sample's
+ * "Both markets fall" has the line at the direction.
+ */
+async function positionLabels(page, w) {
+  return page.evaluate((w) => {
+    const out = [];
+    const vis = (e) => !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none";
+    const card = document.querySelector(".stopscard");
+    if (!card) return out;
+    const head = card.querySelector(".row.thead");
+    const rows = [...card.querySelectorAll(".row:not(.thead)")].filter(vis);
+    if (w < 700) {
+      if (vis(head)) out.push("below 700 px the positions still have column heads");
+      for (const r of rows) {
+        const cells = [...r.querySelectorAll("[role=cell]")].slice(1);
+        const got = cells.map((c) => (vis(c) ? [...c.querySelectorAll(".celllabel")].filter(vis).map((l) => l.textContent.trim()).join("") : "(hidden)"));
+        if (got.join("|") !== "Mark|In scenario|Stop") out.push(`below 700 px a position's values are labelled ${JSON.stringify(got)}`);
+      }
+    } else {
+      if (rows.length && !vis(head)) out.push("from 700 px the positions have no column heads");
+      if ([...card.querySelectorAll(".celllabel")].some(vis)) out.push("from 700 px the values carry labels beside the column heads");
+    }
+    const sel = document.querySelector("#mode");
+    const sample = /Sample/.test(document.querySelector("#accountlink")?.textContent ?? "");
+    const note = document.querySelector(".dirnote");
+    if (sample && sel?.value === "paired" && (!vis(note) || note.textContent.trim() !== "In this sample NVDA falls 5/7 as far as SOL.")) out.push('no line "In this sample NVDA falls 5/7 as far as SOL." at the direction');
+    return out;
+  }, w);
+}
+
 async function plainChecks(page) {
   return page.evaluate(() => {
     const out = [];
@@ -1066,11 +1098,12 @@ for (const vp of VIEWPORTS) {
     await collectActions(page, where);
     if (pg.name === "stress") {
       for (const f of await introChecks(page, vp, true)) fail(where, f);
+      for (const f of await positionLabels(page, vp.width)) fail(where, f);
       for (const f of await stressLayout(page, vp.width)) fail(where, f);
       for (const f of await valueFit(page)) fail(where, f);
       for (const f of await stressContent(page, {
         finding: "This account can be liquidated before either stop triggers.",
-        events: ["1 SOL −6.2% Liquidation level. The buffer reaches 1.00×.", "2 SOL −7.0% NVDA stop at $143.30, 0.8 points after the liquidation level.", "3 SOL −8.0% SOL stop at $66.30, 1.8 points after the liquidation level."],
+        events: ["1 SOL −6.2% Liquidation level. The buffer reaches 1.00×.", "2 SOL −7.0% NVDA stop at $143.30, 0.8 percentage points after the liquidation level.", "3 SOL −8.0% SOL stop at $66.30, 1.8 percentage points after the liquidation level."],
       }))
         fail(where, f);
     }
@@ -1096,7 +1129,7 @@ for (const vp of VIEWPORTS) {
             "2 SOL −6.2% Liquidation level without the rule. The buffer reaches 1.00×.",
             "3 SOL −7.0% NVDA stop at $143.30 is reached.",
             "4 SOL −7.6% Liquidation level with the rule, instead of −6.2%.",
-            "5 SOL −8.0% SOL stop at $66.30, 0.4 points after the liquidation level with the rule.",
+            "5 SOL −8.0% SOL stop at $66.30, 0.4 percentage points after the liquidation level with the rule.",
           ],
         }))
           fail(where2, f);
@@ -1138,6 +1171,7 @@ for (const vp of VIEWPORTS) {
       for (const f of await stressLayout(page, vp.width)) fail(where, f);
       for (const f of await stressContent(page, {})) fail(where, f);
       for (const f of await introChecks(page, vp, false)) fail(where, f);
+      for (const f of await positionLabels(page, vp.width)) fail(where, f);
       if (state === "owner") await page.screenshot({ path: join(screens, `${vp.name}-account-stress.png`), fullPage: true });
       if (state === "owner-rule") await page.screenshot({ path: join(screens, `${vp.name}-account-stress-rule.png`), fullPage: true });
     }

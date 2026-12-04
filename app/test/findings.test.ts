@@ -30,8 +30,8 @@ test("H20: sample, rule effect off: liquidated before either stop; liquidation, 
   expect(f.sentence).toBe("This account can be liquidated before either stop triggers.");
   expect(brief(f)).toEqual([
     [1, "liq", "SOL −6.2%", "Liquidation level. The buffer reaches 1.00×."],
-    [2, "stop", "SOL −7.0%", "NVDA stop at $143.30, 0.8 points after the liquidation level."],
-    [3, "stop", "SOL −8.0%", "SOL stop at $66.30, 1.8 points after the liquidation level."],
+    [2, "stop", "SOL −7.0%", "NVDA stop at $143.30, 0.8 percentage points after the liquidation level."],
+    [3, "stop", "SOL −8.0%", "SOL stop at $66.30, 1.8 percentage points after the liquidation level."],
   ]);
 });
 
@@ -43,7 +43,7 @@ test("H20: sample, rule effect on: liquidation moves from −6.2% to −7.6%; sa
     [2, "liq", "SOL −6.2%", "Liquidation level without the rule. The buffer reaches 1.00×."],
     [3, "stop", "SOL −7.0%", "NVDA stop at $143.30 is reached."],
     [4, "liqWith", "SOL −7.6%", "Liquidation level with the rule, instead of −6.2%."],
-    [5, "stop", "SOL −8.0%", "SOL stop at $66.30, 0.4 points after the liquidation level with the rule."],
+    [5, "stop", "SOL −8.0%", "SOL stop at $66.30, 0.4 percentage points after the liquidation level with the rule."],
   ]);
 });
 
