@@ -16,7 +16,7 @@ import { lotsFromUnits, unitsFromLots } from "../../packages/core/src/units";
 import { legsFromTraderState, traderIdentity, type Leg, type MarketInfo } from "./account";
 import { clampShock, DEMO_OPENING_SHOCK, DEMO_SLIDER_MAX, demoLegs, moveLabel, scenarioSlider, type StopRow } from "./stress-view";
 import { drawChart, type ChartSpec } from "./chart";
-import { refreshStressPage, stressPageHtml, type StressPageInput } from "./stress-page";
+import { refreshStressPage, stressPageHtml, type StressPageInput, OPEN_ACCOUNT } from "./stress-page";
 import { compareChart, comparePageHtml, type CompareStepId } from "./compare-view";
 import { fetchMarkets, fetchTraderState } from "./api";
 import {
@@ -321,7 +321,7 @@ function stressInput(): StressPageInput {
     kind: view.kind,
     canArm: canArm(),
     trail: `Phoenix <span>/</span> <button class="accountlink" id="accountlink">${accountLabel()}</button>`,
-    action: `<button class="lightbtn" id="openyouraccount">Open your account</button>`,
+    action: OPEN_ACCOUNT,
     snapshot: snapshotBar(),
     footer: footer(),
     account: view.account,
@@ -344,7 +344,7 @@ function stressInput(): StressPageInput {
 function stress(): string {
   if (showsLoading(loadingFor, view)) return loadingPageHtml("stress", loadingFor!);
   if (noPosition())
-    return heading("Account stress test", `<button class="lightbtn" id="openyouraccount">Open your account</button>`) + snapshotBar() + noPositionHtml("stress", view.skipped) + footer();
+    return heading("Account stress test", OPEN_ACCOUNT) + snapshotBar() + noPositionHtml("stress", view.skipped) + footer();
   return stressPageHtml(stressInput());
 }
 

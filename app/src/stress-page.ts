@@ -64,6 +64,13 @@ export function eventsHtml(events: StressEvent[]): string {
   return events.map((e) => `<li class="ev ${e.kind}"><span class="evnum">${e.n}</span> <span class="evbody"><b>${keep(e.at)}</b> <span class="evtext">${keep(e.text)}</span></span></li>`).join("");
 }
 
+/**
+ * The button that opens an own account on the stress test, with what it does beside it (REPORT-H15
+ * task 4, H80; SPEC 8.1 draft 29).
+ */
+export const OPEN_ACCOUNT =
+  '<div class="openaccount"><button class="lightbtn" id="openyouraccount">Open your account</button><p class="readonly note">Read-only: you enter a wallet address. No wallet is connected.</p></div>';
+
 export function stressPageHtml(i: StressPageInput): string {
   const f = finding(i);
   const demo = i.kind === "demo";

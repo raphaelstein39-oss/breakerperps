@@ -12,7 +12,7 @@ import markSvg from "../src/assets/breaker-mark.svg?raw";
 import type { StressAccount } from "../../packages/core/src/stress";
 import { accountScenarios, openingScenario, sliderMax } from "../../packages/core/src/scenarios";
 import { accountDraft } from "../src/rule-screen";
-import { refreshStressPage, stressPageHtml, type StressPageInput } from "../src/stress-page";
+import { OPEN_ACCOUNT, refreshStressPage, stressPageHtml, type StressPageInput } from "../src/stress-page";
 import { esc } from "../src/html";
 import { recordedAccount, recordedLegs, recordedNote, RECORDED_TITLE } from "./recorded-account";
 
@@ -36,7 +36,7 @@ function render(): void {
   const input: StressPageInput = {
     kind: "account",
     trail: `Phoenix <span>/</span> <button class="accountlink" id="accountlink">Fixture account</button>`,
-    action: `<button class="lightbtn" id="openyouraccount">Open your account</button>`,
+    action: OPEN_ACCOUNT,
     snapshot: `<div class="snapshot warn"><div><strong>${state.startsWith("owner") ? RECORDED_TITLE : "Fixture, not a live account"}</strong><small class="note">${esc(source)}</small></div></div>`,
     footer: "",
     account,

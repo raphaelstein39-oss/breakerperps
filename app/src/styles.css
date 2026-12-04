@@ -577,3 +577,7 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
   .stopscard .row>[role=cell]:not(:first-child){display:flex;justify-content:space-between;align-items:baseline;gap:12px;text-align:right;grid-column:auto}
   .stopscard .celllabel{display:block;flex:none;font-size:16px;color:var(--text-2);text-align:left}
 }
+
+/* REPORT-H15 task 4 (H80): what "Open your account" does, beside it (below it where the row is narrow). */
+.openaccount{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.readonly{margin:0;max-width:32ch}

@@ -504,6 +504,27 @@ async function positionLabels(page, w) {
   }, w);
 }
 
+/**
+ * REPORT-H15 task 4 (H80), SPEC 8.1 (draft 29): beside "Open your account" on the stress test the
+ * sentence "Read-only: you enter a wallet address. No wallet is connected." (to its right, or directly
+ * below it where the row is narrow).
+ */
+async function readOnlyLine(page) {
+  return page.evaluate(() => {
+    const out = [];
+    const btn = document.querySelector("#openyouraccount");
+    if (!btn || btn.offsetParent === null) return out;
+    const want = "Read-only: you enter a wallet address. No wallet is connected.";
+    const line = [...document.querySelectorAll("main p")].find((p) => p.textContent.trim() === want);
+    if (!line || line.getBoundingClientRect().width === 0) return [`no "${want}" beside "Open your account"`];
+    const b = btn.getBoundingClientRect(), l = line.getBoundingClientRect();
+    const right = l.left >= b.right - 1 && l.top < b.bottom && l.bottom > b.top;
+    const below = l.top >= b.bottom - 1 && l.top - b.bottom <= 16 && l.left < b.right && l.right > b.left;
+    if (!right && !below) out.push("the read-only sentence does not stand beside the button");
+    return out;
+  });
+}
+
 async function plainChecks(page) {
   return page.evaluate(() => {
     const out = [];
@@ -1099,6 +1120,7 @@ for (const vp of VIEWPORTS) {
     if (pg.name === "stress") {
       for (const f of await introChecks(page, vp, true)) fail(where, f);
       for (const f of await positionLabels(page, vp.width)) fail(where, f);
+      for (const f of await readOnlyLine(page)) fail(where, f);
       for (const f of await stressLayout(page, vp.width)) fail(where, f);
       for (const f of await valueFit(page)) fail(where, f);
       for (const f of await stressContent(page, {
@@ -1172,6 +1194,7 @@ for (const vp of VIEWPORTS) {
       for (const f of await stressContent(page, {})) fail(where, f);
       for (const f of await introChecks(page, vp, false)) fail(where, f);
       for (const f of await positionLabels(page, vp.width)) fail(where, f);
+      for (const f of await readOnlyLine(page)) fail(where, f);
       if (state === "owner") await page.screenshot({ path: join(screens, `${vp.name}-account-stress.png`), fullPage: true });
       if (state === "owner-rule") await page.screenshot({ path: join(screens, `${vp.name}-account-stress-rule.png`), fullPage: true });
     }
