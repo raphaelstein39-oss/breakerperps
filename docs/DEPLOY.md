@@ -125,9 +125,11 @@ deploying wallet as authority, and `compare-deployed.ts` matched the dump.
 "That state" means the four features about SBPF and loaders that are off on
 mainnet are off on the validator too: SIMD-0500, Loader-v4
 (`LoaderV4WasAbandoned1…`) and the two SBPFv0 test features
-(`TestFeature1…`, `TestFeature2…`). 28 other features that are active on the
-local validator and not on mainnet were left on; none of them is about
-SBPF, ELF, loaders or deploys.
+(`TestFeature1…`, `TestFeature2…`). A third run switched off all 32
+features that were active on the local validator and not on mainnet, among
+them syscalls such as `remaining_compute_units`, `big_mod_exp` and
+`blake3`. The validator's active set then equalled mainnet's (247 active, no
+difference either way), and the file deployed and matched there too.
 
 ### SBPF version: check before deploying
 
