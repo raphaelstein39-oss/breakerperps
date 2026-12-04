@@ -362,6 +362,9 @@ a{color:inherit}
 .permission li,.statements li{margin:3px 0}
 /* REPORT-H10 task 1 (H50), SPEC 8 (draft 23): what the trader is told before signing is body text. */
 .permission li{font-size:16px}
+/* REPORT-H11 task 7 (H60): the plain sentences of the permission block are body text. */
+.permtext{font-size:16px;color:var(--text);margin:0 0 6px}
+.permission ul+.permtext{margin:10px 0 0}
 .summary{padding:24px 26px}
 .summary>*{position:relative;z-index:1}
 .phrase{font-size:clamp(22px,2.3vw,32px);line-height:1.2;letter-spacing:-.03em;margin:12px 0 16px}

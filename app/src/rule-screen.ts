@@ -60,7 +60,10 @@ export function limitsHtml(p: Parsed | null, accountName: string, days: number, 
 }
 
 const permission = (symbol: string | undefined) =>
-  `<section class="panel permission"><div class="phead">${icon("key")}<h2>Permission you grant on Phoenix</h2></div><ul>${PHOENIX_GRANTS(symbol ?? "this market").map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p class="note">Position authority for a one-time delegate address, one order, until the rule expires.</p></section>`;
+  `<section class="panel permission"><div class="phead">${icon("key")}<h2>Permission you grant on Phoenix</h2></div>` +
+  // REPORT-H11 task 7 (H60), SPEC 8.2 (draft 25): one plain sentence first, then Phoenix's own terms; body text.
+  `<p class="permtext">You allow an address that only the Breaker program can sign for to place one order for this wallet, until the rule expires.</p>` +
+  `<ul>${PHOENIX_GRANTS(symbol ?? "this market").map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p class="permtext">Phoenix calls this position authority.</p></section>`;
 const signedLimits = (limits: string) => `<section class="panel permission"><div class="phead">${icon("check")}<h2>Limits enforced by Breaker</h2></div><div id="limits">${limits}</div></section>`;
 const deploymentBlock = (rows: string) => `<section class="panel permission"><div class="phead">${icon("doc")}<h2>Deployment</h2></div>${rows}</section>`;
 

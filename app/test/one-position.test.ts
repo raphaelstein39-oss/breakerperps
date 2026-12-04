@@ -155,3 +155,17 @@ test("H31: Permission and Deployment in the right column, under the worst accept
   expect(dep).toBeGreaterThan(perm);
   expect(left).not.toContain("<h2>Permission you grant on Phoenix</h2>");
 });
+
+// REPORT-H11 task 7 (H60), SPEC 8.2 (draft 25): the permission block opens with one plain sentence,
+// then Phoenix's own terms; "Phoenix calls this position authority." replaces the note line. These
+// sentences are body text (16 px): paragraphs without the note class.
+test("H60: the permission block opens with the plain sentence", () => {
+  const { html } = screen([SOL, ETH], "2.2");
+  const block = html.slice(html.indexOf("<h2>Permission you grant on Phoenix</h2>"));
+  const body = block.slice(0, block.indexOf("</section>"));
+  expect(body).toMatch(
+    /^<h2>Permission you grant on Phoenix<\/h2><\/div><p class="permtext">You allow an address that only the Breaker program can sign for to place one order for this wallet, until the rule expires\.<\/p><ul>(<li>[^<]*<\/li>)+<\/ul><p class="permtext">Phoenix calls this position authority\.<\/p>$/,
+  );
+  expect(html).not.toContain("Position authority for a one-time delegate address");
+  expect(body).not.toContain('class="note"');
+});
