@@ -11,7 +11,7 @@ import { crossing, evaluate, tripPoint, withRule, type RuleOptions, type RuleSke
 import type { Leg } from "./account";
 import { drawChart, sample, type ChartSpec } from "./chart";
 import { stressFinding, type Finding, type StressEvent } from "./findings";
-import { esc, fmtUnits, money, ratio, ruleAction, usd } from "./html";
+import { esc, fmtUnits, keep, money, ratio, ruleAction, usd } from "./html";
 import { moveLabel, moveSubject, movesLine, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
 
 export interface StressPageInput {
@@ -58,7 +58,7 @@ export function chartTitle(sc: Scenario): string {
 }
 
 export function eventsHtml(events: StressEvent[]): string {
-  return events.map((e) => `<li class="ev ${e.kind}"><span class="evnum">${e.n}</span> <span class="evbody"><b>${esc(e.at)}</b> <span class="evtext">${esc(e.text)}</span></span></li>`).join("");
+  return events.map((e) => `<li class="ev ${e.kind}"><span class="evnum">${e.n}</span> <span class="evbody"><b>${keep(e.at)}</b> <span class="evtext">${keep(e.text)}</span></span></li>`).join("");
 }
 
 export function stressPageHtml(i: StressPageInput): string {
@@ -67,7 +67,7 @@ export function stressPageHtml(i: StressPageInput): string {
   const start = evaluate(i.account, i.scenario, 0).buffer;
   const max = i.max;
   const left =
-    `<div class="stressmain"><div class="heading stresshead"><div><div class="trail">${i.trail}</div><h1 id="finding" class="finding">${esc(f.sentence)}</h1>${f.places ? `<p class="places" id="places">${esc(f.places)}</p>` : ""}` +
+    `<div class="stressmain"><div class="heading stresshead"><div><div class="trail">${i.trail}</div><h1 id="finding" class="finding">${keep(f.sentence)}</h1>${f.places ? `<p class="places" id="places">${keep(f.places)}</p>` : ""}` +
     // REPORT-H11 task 1 (H54), SPEC 8.1 (draft 25): for the sample account the comparison is the page's
     // main action, directly below the finding and before "Open your account", at every width.
     (demo ? `<div class="findactions"><button class="darkbtn" id="comparebtn" data-nav="compare">Compare with and without Breaker</button>${i.action}</div></div>` : `</div>${i.action}`) +

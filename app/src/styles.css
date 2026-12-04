@@ -70,6 +70,8 @@ a{color:inherit}
 .mono{font-family:var(--mono)}
 .muted,.note{color:var(--text-2)}
 .note{font-size:14px}
+/* REPORT-H14 task 5 (H75): a market and its value stay on one line. */
+.nw{white-space:nowrap}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 /* Content up to 1720 px with 56 px side padding (design/wide/README.md); 24 px on phones. */
 .shell{width:min(1720px,100% - 112px);margin:0 auto}

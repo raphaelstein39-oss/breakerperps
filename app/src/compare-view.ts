@@ -11,7 +11,7 @@ import { LIQUIDATION_FEE, liquidationFeeRate, type LiquidationFeeRate } from "..
 import { evaluate, tripPoint, withRule } from "../../packages/core/src/stress";
 import type { ChartSpec } from "./chart";
 import { stressFinding } from "./findings";
-import { esc, money, ratio, ruleAction, usd } from "./html";
+import { esc, keep, money, ratio, ruleAction, usd } from "./html";
 import { chartTitle, eventsHtml, stressChart, type StressPageInput } from "./stress-page";
 import { demoLegs, moveLabel, scenarioSlider, stopRows, type StopRow } from "./stress-view";
 
@@ -96,7 +96,7 @@ function collateralHtml(id: CompareStepId): string {
   const st = steps.find((s) => s.id === id)!;
   const outcome = steps[2]!;
   const side = (label: string, ec: number, buffer: number, state: string) =>
-    `<div class="colside"><span class="collabel">${label}</span><b class="dollars${buffer <= 1 ? " critical" : ""}">${money(ec)}</b><p class="colstate note">Buffer ${ratio(buffer)}. ${esc(state)}</p></div>`;
+    `<div class="colside"><span class="collabel">${label}</span><b class="dollars${buffer <= 1 ? " critical" : ""}">${money(ec)}</b><p class="colstate note">Buffer ${ratio(buffer)}. ${keep(state)}</p></div>`;
   const state = (buffer: number, liqAt: number | undefined, sold: string): string =>
     id === "start" ? "Both positions are open." : id === "sale" ? sold : buffer <= 1 ? `The liquidation level was reached at SOL ${moveLabel(liqAt!)}.` : "The account is still open.";
   const d = shown(st.withEc) - shown(st.withoutEc);
@@ -110,9 +110,9 @@ function collateralHtml(id: CompareStepId): string {
     id !== "outcome"
       ? ""
       : (st.without <= 1 ? `<p class="note">${money(st.withoutEc)} is a calculated continuation with unchanged positions.</p>` : "") +
-        `<p class="roomline">The rule buys room; it does not rule out liquidation. With the rule the account reaches the liquidation level at SOL ${moveLabel(outcome.withLiquidationAt!)}.</p>`;
+        `<p class="roomline">${keep(`The rule buys room; it does not rule out liquidation. With the rule the account reaches the liquidation level at SOL ${moveLabel(outcome.withLiquidationAt!)}.`)}</p>`;
   return (
-    `<section aria-labelledby="coltitle" class="card collateral"><h2 id="coltitle">Collateral value at SOL ${moveLabel(st.sol)} (simulated)</h2><div class="colpair">` +
+    `<section aria-labelledby="coltitle" class="card collateral"><h2 id="coltitle">${keep(`Collateral value at SOL ${moveLabel(st.sol)} (simulated)`)}</h2><div class="colpair">` +
     side("Without the rule", st.withoutEc, st.without, state(st.without, outcome.withoutLiquidationAt, "Nothing is sold.")) +
     side("With the rule", st.withEc, st.with, state(st.with, outcome.withLiquidationAt, `Breaker sold ${st.soldUnits} SOL.`)) +
     `</div>${diff}${notes}</section>`
@@ -164,7 +164,7 @@ function stopStatesHtml(id: CompareStepId): string {
     .map((e) => {
       const r = rows.find((x) => x.symbol === e.symbol)!;
       const now = `${r.reached ? "Reached" : "Not reached"} at this step (${r.symbol} ${r.move}).`;
-      return `<div class="card stopstate"><div class="stopbody"><b>${esc(r.symbol)} stop at ${usd(r.stopPrice!)}</b><p class="note">${esc(now)} Its level is reached at ${esc(e.at)}.${r.reached ? " A reached level is not a fill." : ""}</p></div></div>`;
+      return `<div class="card stopstate"><div class="stopbody"><b>${esc(r.symbol)} stop at ${usd(r.stopPrice!)}</b><p class="note">${keep(now)} Its level is reached at ${keep(e.at)}.${r.reached ? " A reached level is not a fill." : ""}</p></div></div>`;
     })
     .join("");
 }
@@ -189,7 +189,7 @@ export function comparePageHtml(i: ComparePageInput): string {
   const trail = i.trail ?? "Phoenix <span>/</span> Sample cross-margin account (simulated)";
   const head =
     `<div class="heading cmphead"><div><div class="trail">${trail} <span>/</span> With and without Breaker</div>` +
-    `<h1 id="finding" class="finding">${esc(compareHeadline(outcome.withoutEc, outcome.withEc, outcome.with, `SOL ${moveLabel(outcome.sol)}`))}</h1>` +
+    `<h1 id="finding" class="finding">${keep(compareHeadline(outcome.withoutEc, outcome.withEc, outcome.with, `SOL ${moveLabel(outcome.sol)}`))}</h1>` +
     `<p class="lede">The same fall in SOL and NVDA, with and without one sale of ${DEMO_RULE.maxUnits} SOL. Follow it in three steps.</p></div></div>`;
   const stepRow =
     `<div class="steps" role="group" aria-label="Comparison steps">` +
@@ -199,13 +199,13 @@ export function comparePageHtml(i: ComparePageInput): string {
           `<button class="step" data-step="${s.id}"${!test && s.id === i.step ? ' aria-current="step"' : ""}><span class="stepnum" aria-hidden="true">${s.n}</span><span class="steptext"><span class="stepname">${s.name}</span><span class="stepline">${esc(s.line)}</span></span></button>`,
       )
       .join("") +
-    `</div><p class="stepnow note">${esc(test ? test.context : chosen.line)}</p>`;
+    `</div><p class="stepnow note">${keep(test ? test.context : chosen.line)}</p>`;
   const chartPanel = test
-    ? `<section class="card nvdatest" aria-labelledby="testtitle"><p class="context">${esc(test.context)}</p><h2 id="testtitle">${esc(test.heading)}</h2><div class="colpair">` +
+    ? `<section class="card nvdatest" aria-labelledby="testtitle"><p class="context">${keep(test.context)}</p><h2 id="testtitle">${esc(test.heading)}</h2><div class="colpair">` +
       ([["Without the rule", test.without], ["With the rule", test.with]] as const)
-        .map(([label, side]) => `<div class="colside"><span class="collabel">${label}</span><b class="dollars">${side.value}</b><p class="colstate note">${esc(side.text)}</p></div>`)
+        .map(([label, side]) => `<div class="colside"><span class="collabel">${label}</span><b class="dollars">${side.value}</b><p class="colstate note">${keep(side.text)}</p></div>`)
         .join("") +
-      `</div><p>${esc(test.sentence)}</p></section>`
+      `</div><p>${keep(test.sentence)}</p></section>`
     : `<section class="stresspanel" aria-labelledby="charttitle"><div class="charthead"><h2 id="charttitle">${esc(chartTitle(paired))}</h2></div>` +
       `<p class="bufferline">The buffer is the collateral value divided by the maintenance margin.</p><div id="cchart"></div>` +
       `<ol class="events" id="events" aria-label="Along this path">${eventsHtml(finding(chartInput(chosen)).events)}</ol>` +
@@ -214,7 +214,7 @@ export function comparePageHtml(i: ComparePageInput): string {
     ? test.stops
         .map(
           (r) =>
-            `<div class="card stopstate"><div class="stopbody"><b>${esc(r.symbol)} stop at ${usd(r.stopPrice!)}</b><p class="note">${r.reached ? `Stop level reached (${esc(r.symbol)} ${r.move}). A reached level is not a fill.` : `Stop not reached (${esc(r.symbol)} ${r.move}).`}</p></div></div>`,
+            `<div class="card stopstate"><div class="stopbody"><b>${esc(r.symbol)} stop at ${usd(r.stopPrice!)}</b><p class="note">${keep(r.reached ? `Stop level reached (${r.symbol} ${r.move}). A reached level is not a fill.` : `Stop not reached (${r.symbol} ${r.move}).`)}</p></div></div>`,
         )
         .join("")
     : stopStatesHtml(i.step);

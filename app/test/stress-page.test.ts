@@ -1,8 +1,14 @@
 import { expect, test } from "bun:test";
 import { DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
-import { chartTitle, eventsHtml, stressPageHtml, type StressPageInput } from "../src/stress-page";
+import { chartTitle, eventsHtml as eventsMarkup, stressPageHtml as stressMarkup, type StressPageInput } from "../src/stress-page";
 import { stressFinding } from "../src/findings";
 import { demoLegs, scenarioSlider } from "../src/stress-view";
+
+// REPORT-H14 task 5 (H75): the page keeps each market with its value in a no-wrap span. These tests
+// read the text, so the spans are taken out before matching; every expectation is unchanged.
+const unkeep = (h: string) => h.replace(/<span class="nw">([^<]*)<\/span>/g, "$1");
+const stressPageHtml = (i: StressPageInput) => unkeep(stressMarkup(i));
+const eventsHtml = (e: Parameters<typeof eventsMarkup>[0]) => unkeep(eventsMarkup(e));
 
 // REPORT-H5 H20 (SPEC 8.1, design/wide/): the page's markup. The finding and
 // the events come from stressFinding; this checks they are what the page shows.

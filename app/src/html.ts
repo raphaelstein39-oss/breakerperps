@@ -1,6 +1,11 @@
 // Small HTML helpers shared by main.ts and the page modules. No state.
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/**
+ * Escapes like esc and keeps each market with its value on one line ("SOL −7.6%", "markets −17.3%"):
+ * REPORT-H14 task 5 (H75), SPEC 8.1 (draft 28). The text is unchanged; only a no-wrap span is added.
+ */
+export const keep = (s: string) => esc(s).replace(/\b(?:markets|[A-Z][A-Z0-9]{1,9}) [−+-]?\d[\d,]*(?:\.\d+)?%/g, (m) => `<span class="nw">${m}</span>`);
 export const money = (n: number) => (n < 0 ? "−$" : "$") + Math.round(Math.abs(n)).toLocaleString("en-US");
 export const ratio = (n: number) => (!Number.isFinite(n) || n > 999 ? ">999×" : n.toFixed(2) + "×");
 export const short = (a: string) => a.slice(0, 4) + "…" + a.slice(-4);

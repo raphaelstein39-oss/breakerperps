@@ -3,8 +3,13 @@ import { DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../.
 import { accountScenarios, sliderMax } from "../../packages/core/src/scenarios";
 import type { Leg } from "../src/account";
 import { stressFinding } from "../src/findings";
-import { stressPageHtml, type StressPageInput } from "../src/stress-page";
+import { stressPageHtml as stressMarkup, type StressPageInput } from "../src/stress-page";
 import { demoLegs, scenarioSlider } from "../src/stress-view";
+
+// REPORT-H14 task 5 (H75): the page keeps each market with its value in a no-wrap span. These tests
+// read the text, so the spans are taken out before matching; every expectation is unchanged.
+const unkeep = (h: string) => h.replace(/<span class="nw">([^<]*)<\/span>/g, "$1");
+const stressPageHtml = (i: StressPageInput) => unkeep(stressMarkup(i));
 
 // REPORT-H7 task 2 (H32), SPEC 8.1 (draft 19): below the finding one sentence
 // gives the two places in the scenario's move, from the same calculation as the

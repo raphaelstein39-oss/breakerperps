@@ -2,7 +2,12 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import type { LiquidationFeeRate } from "../../packages/core/src/liquidation-fee";
 import { comparison, saleCost } from "../../packages/core/src/demo";
-import { compareChart, compareHeadline, comparePageHtml, compareSteps, nvdaAtStop, type CompareStepId } from "../src/compare-view";
+import { compareChart, compareHeadline, comparePageHtml as compareMarkup, compareSteps, nvdaAtStop, type CompareStepId } from "../src/compare-view";
+
+// REPORT-H14 task 5 (H75): the page keeps each market with its value in a no-wrap span. These tests
+// read the text, so the spans are taken out before matching; every expectation is unchanged.
+const unkeep = (h: string) => h.replace(/<span class="nw">([^<]*)<\/span>/g, "$1");
+const comparePageHtml = (i: Parameters<typeof compareMarkup>[0]) => unkeep(compareMarkup(i));
 
 // REPORT-H6 H33, SPEC 8.1 and 10 (draft 17), design/wide/compare-1920-outcome.png:
 // the guided comparison in money values. The page leads with the outcome in

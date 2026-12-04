@@ -363,6 +363,45 @@ async function valueFit(page) {
  * no middle dot, no arrow in a button, status as plain text, text sizes, and
  * content no wider than 1720 px.
  */
+/**
+ * REPORT-H14 task 5 (H75), SPEC 8.1 (draft 28): a line never breaks between a market's name and its
+ * value ("SOL −7.6%", "markets −17.3%") in the headline, the finding, the events and the comparison's
+ * cells. Found by text, not by markup: every match in those elements is measured with a Range and must
+ * sit on one line.
+ */
+async function marketBreaks(page) {
+  return page.evaluate(() => {
+    const out = [];
+    const re = /\b(?:markets|[A-Z][A-Z0-9]{1,9}) [−+-]?\d[\d,]*(?:\.\d+)?%/g;
+    const roots = [...document.querySelectorAll("main h1, #places, #events li, .collateral, .stopstate, .nvdatest, .stepnow")];
+    for (const root of roots) {
+      if (!root.getClientRects().length) continue;
+      const nodes = [];
+      let text = "";
+      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n; (n = walk.nextNode()); ) {
+        nodes.push({ n, at: text.length });
+        text += n.data;
+      }
+      const pos = (i) => {
+        let k = nodes.length - 1;
+        while (k > 0 && nodes[k].at > i) k--;
+        return { node: nodes[k].n, off: i - nodes[k].at };
+      };
+      for (const m of text.matchAll(re)) {
+        const a = pos(m.index);
+        const b = pos(m.index + m[0].length - 1);
+        const r = document.createRange();
+        r.setStart(a.node, a.off);
+        r.setEnd(b.node, b.off + 1);
+        const tops = [...r.getClientRects()].filter((x) => x.width > 0).map((x) => x.top);
+        if (tops.length && Math.max(...tops) - Math.min(...tops) > 8) out.push(`"${m[0]}" breaks across lines in ${root.tagName.toLowerCase()}${root.id ? "#" + root.id : "." + (root.className || "").split(" ")[0]}`);
+      }
+    }
+    return out;
+  });
+}
+
 async function plainChecks(page) {
   return page.evaluate(() => {
     const out = [];
@@ -876,6 +915,7 @@ for (const vp of VIEWPORTS) {
     for (const w of await wordFindings(page)) fail(where, w);
     for (const o of await chartOverlaps(page)) fail(where, o);
     for (const e of await eventRows(page)) fail(where, e);
+    for (const b of await marketBreaks(page)) fail(where, b);
     await collectActions(page, where);
   };
   for (const pg of PAGES) {
@@ -940,6 +980,7 @@ for (const vp of VIEWPORTS) {
     }
     for (const f of await plainChecks(page)) fail(where, f);
     for (const f of await mottoChecks(page, vp.width)) fail(where, f);
+    for (const b of await marketBreaks(page)) fail(where, b);
     if (pg.name === "rule") for (const f of await worstEdge(page)) fail(where, f);
     for (const o of await chartOverlaps(page)) fail(where, o);
     for (const e of await eventRows(page)) fail(where, e);
