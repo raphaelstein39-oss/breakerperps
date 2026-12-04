@@ -256,7 +256,7 @@ async function compareLayout(page, w, step) {
       if (lines.some((x) => !x)) out.push("a step button lacks its line");
       if (vis(now)) out.push("the line below the row shows although the buttons carry their lines");
     }
-    const parts = [["the chart", "#cchart"], ["the stops", ".stopstates"], ["the test button", "#nvdatest"], ["Collateral value", ".collateral"], ["What the sale cost", ".salecost"], ["What a liquidation costs", ".liqcost"], ["the actions", ".cmpside .sideactions"]];
+    const parts = [["the chart", "#cchart"], ["the stops", ".stopstates"], ["the test button", "#nvdatest"], ["Collateral value", ".collateral"], ["What the sale cost", ".salecost"], ["Liquidation on Phoenix", ".liqcost"], ["the actions", ".cmpside .sideactions"]];
     const rects = parts.map(([n, sel]) => [n, vis(document.querySelector(sel)) ? document.querySelector(sel).getBoundingClientRect() : null]);
     for (const [n, r] of rects) if (!r) out.push(`no ${n}`);
     if (rects.some(([, r]) => !r)) return out;

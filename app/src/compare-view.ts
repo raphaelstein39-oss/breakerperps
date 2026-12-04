@@ -141,7 +141,7 @@ function liquidationCostHtml(fee: LiquidationFeeRate | null): string {
   const rate = !fee
     ? "No liquidation fee rate is named here: it was not read from chain for every market in this account."
     : `Phoenix's liquidation fee rate for ${markets} is ${fee.percent}${fee.bps > 0 ? " of the liquidated value" : ""} (read from chain on ${fee.readOn}, UTC).`;
-  return `<section aria-labelledby="liqtitle" class="card liqcost"><h2 id="liqtitle">What a liquidation costs</h2><p>Below 1.00× Phoenix can liquidate the account. ${esc(rate)} No dollar amount is given for a liquidation: how much Phoenix closes, and at what price, is not modelled.</p></section>`;
+  return `<section aria-labelledby="liqtitle" class="card liqcost"><h2 id="liqtitle">Liquidation on Phoenix</h2><p>Below 1.00× Phoenix can liquidate the account. ${esc(rate)} No dollar amount is given for a liquidation: how much Phoenix closes, and at what price, is not modelled.</p></section>`;
 }
 
 /** The stops below the chart, in path order, with their state at the step in words. */
