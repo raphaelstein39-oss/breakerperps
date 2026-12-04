@@ -212,3 +212,10 @@ test("H57: the start step's cost block is worded for a sale still to come", () =
   const done = "What the sale cost Taker fee $4.89 Sold below the mark $28 (99.8% of the mark) Minimum sale price 98.5% of the mark You no longer hold the 200 SOL. If SOL returned to its starting price after the sale, the account with the rule would hold $437 less than without it.";
   for (const step of ["sale", "outcome"] as const) expect(block(page(step), "card salecost")).toBe(done);
 });
+
+// REPORT-H11 task 4 (H57), advisor review: the NVDA test is its own state, not the start step; its
+// cost block stays as it was before H11, whichever step the test was opened from.
+test("H57: the NVDA test keeps the cost block as it was", () => {
+  const done = "What the sale cost Taker fee $4.89 Sold below the mark $28 (99.8% of the mark) Minimum sale price 98.5% of the mark You no longer hold the 200 SOL. If SOL returned to its starting price after the sale, the account with the rule would hold $437 less than without it.";
+  for (const step of STEPS) expect(block(comparePageHtml({ step, nvdaTest: true, fee: null }), "card salecost")).toBe(done);
+});
