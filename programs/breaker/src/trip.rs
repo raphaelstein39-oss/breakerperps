@@ -335,7 +335,7 @@ fn arena_group(
 
 /// Long sells no lower than mark * (1 - s), rounded up; short buys no higher
 /// than mark * (1 + s), rounded down. Both round toward the tighter limit.
-fn price_limit(side: PositionSide, slippage_bps: u16, mark_price_ticks: u64) -> Result<u64, ProgramError> {
+pub fn price_limit(side: PositionSide, slippage_bps: u16, mark_price_ticks: u64) -> Result<u64, ProgramError> {
     let s = slippage_bps as u128;
     if s >= BPS {
         return Err(fail(code::MATH, "slippage"));
@@ -356,7 +356,7 @@ fn price_limit(side: PositionSide, slippage_bps: u16, mark_price_ticks: u64) -> 
     u64::try_from(limit).map_err(|_| fail(code::MATH, "limit"))
 }
 
-fn post_check(
+pub fn post_check(
     rule: &Rule,
     margin_before: &ViewMarginReturn,
     asset_before: &ViewAssetReturn,
