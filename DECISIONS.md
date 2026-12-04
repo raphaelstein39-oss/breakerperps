@@ -68,3 +68,8 @@ One line per decision: date, decision, reason. Newest at the bottom. See `CLAUDE
 | 2026-12-04 | The NVDA row of the liquidation fee read was lost when the terminal output was copied into the chat; the file is right | Owner's answer to REPORT-H7 question 4 |
 | 2026-12-04 | The H32 and H45 wordings stand, except "Your first stop would trigger earlier, at −x%." (H49); the signed move on the rule page (H43) is right | Owner's answer to REPORT-H7 |
 | 2026-12-04 | The comparison's third block is headed "Liquidation on Phoenix" | Owner, H8 task 2 |
+| 2026-12-04 | `summary`, `small` and `svg` text are secondary text (14 px) | Owner's answer to REPORT-H8 question 3 |
+| 2026-12-04 | The rule page's values are values: 16 px, 14 px below 700 px | Owner's answer to REPORT-H8 question 4 |
+| 2026-12-04 | Text kinds: only inline elements (span, b, a, em, strong, i, code) take the kind of the block they stand in; block elements never inherit and are body text without an entry of their own. `.legend li` and `.foot p` are secondary text, `.choices li` is a value, `.permission li` and `.about p` are body text | Owner, H10 task 1 (H50); SPEC draft 23 section 8 |
+| 2026-12-04 | Every wording of the finding says "can be liquidated": below 1.00× Phoenix can liquidate, the model does not simulate a liquidation | Owner, H10 task 2 (H51); SPEC draft 23 section 8.1 |
+| 2026-12-04 | Where liquidation and the first stop show the same value after rounding: "Your first stop sits at about the same point, at −x%.", and the events list gives no difference of 0.0 points | Owner, H10 task 3 (H52); SPEC draft 23 section 8.1 |
