@@ -205,6 +205,32 @@ async function stressLayout(page, w) {
  * collateral value, the sale's cost and the liquidation block on the right;
  * below that one column in the same order. Returns failures.
  */
+/**
+ * REPORT-H7 task 3 (H39, SPEC 8.1 draft 19): a difference in favour of the rule stands on the pale
+ * green surface, a difference against it on a neutral one. The sign is the one the page shows
+ * ("$486 more", "$33 less", "No difference"), which comes from the model. Returns failures.
+ */
+async function diffSurface(page) {
+  return page.evaluate(() => {
+    const out = [];
+    const d = document.querySelector(".cmpside .diff");
+    if (!d) return ["no difference block"];
+    const t = d.textContent.trim();
+    const green = getComputedStyle(document.documentElement).getPropertyValue("--diff-bg").trim();
+    const probe = document.createElement("i");
+    probe.style.color = green;
+    document.body.append(probe);
+    const greenRgb = getComputedStyle(probe).color;
+    probe.remove();
+    const bg = getComputedStyle(d).backgroundColor;
+    const favour = /\bmore\b/.test(t);
+    if (favour && bg !== greenRgb) out.push(`"${t}" stands on ${bg}, want the pale green ${greenRgb}`);
+    if (!favour && bg === greenRgb) out.push(`"${t}" stands on the pale green surface, but it is not in favour of the rule`);
+    if (!favour && (bg === "rgba(0, 0, 0, 0)" || bg === "transparent")) out.push(`"${t}" has no surface of its own`);
+    return out;
+  });
+}
+
 async function compareLayout(page, w, step) {
   return page.evaluate(([w, step]) => {
     const out = [];
@@ -894,6 +920,7 @@ for (const vp of VIEWPORTS) {
     await page.mouse.move(1, 1);
     await page.waitForTimeout(300);
     for (const f of await compareLayout(page, vp.width, step)) fail(where, f);
+    for (const f of await diffSurface(page)) fail(where, f);
     await stateChecks(where);
     for (const f of await plainChecks(page)) fail(where, f);
     await page.screenshot({ path: join(screens, `${vp.name}-compare-${step}.png`), fullPage: true });

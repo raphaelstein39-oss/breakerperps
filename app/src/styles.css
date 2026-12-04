@@ -304,8 +304,13 @@ a{color:inherit}
 .dollars{display:block;font-size:36px;line-height:1.1;font-weight:600;letter-spacing:-.03em;overflow-wrap:anywhere}
 .dollars.critical{color:var(--critical)}
 .colstate{font-size:14px;color:var(--text-2)}
-.diff{margin-top:16px;padding:14px 16px;background:var(--diff-bg);border-radius:8px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
-.diff b{font-size:28px;font-weight:600;letter-spacing:-.02em;color:var(--diff-text)}
+/* REPORT-H7 task 3 (H39): a difference in favour of the rule on the pale green surface, one against it (or none) on a neutral one. */
+.diff{margin-top:16px;padding:14px 16px;border-radius:8px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+.diff.favour{background:var(--diff-bg)}
+.diff.against{background:var(--workspace)}
+.diff.none{background:var(--workspace)}
+.diff b{font-size:28px;font-weight:600;letter-spacing:-.02em;color:var(--text)}
+.diff.favour b{color:var(--diff-text)}
 .diff span{font-size:16px;color:var(--text)}
 .collateral .note{margin-top:12px}
 .roomline{font-size:16px;margin-top:8px}

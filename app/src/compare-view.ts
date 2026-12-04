@@ -100,7 +100,8 @@ function collateralHtml(id: CompareStepId): string {
   const diff =
     d === 0
       ? `<div class="diff none"><span>No difference at this step</span></div>`
-      : `<div class="diff${d < 0 ? " less" : ""}"><b>${money(Math.abs(d))} ${d > 0 ? "more" : "less"}</b> <span>with the rule ${when}</span></div>`;
+      : // REPORT-H7 task 3 (H39): the surface follows the sign from the model, not the step.
+        `<div class="diff ${d > 0 ? "favour" : "against"}"><b>${money(Math.abs(d))} ${d > 0 ? "more" : "less"}</b> <span>with the rule ${when}</span></div>`;
   const notes =
     id !== "outcome"
       ? ""

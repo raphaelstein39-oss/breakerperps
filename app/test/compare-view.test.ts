@@ -166,3 +166,28 @@ test("the NVDA stop test is its own state: its own context, heading and readings
   for (const stale of ["0.91×", "1.39×", "$1,642", "$2,128"]) expect(text(html)).not.toContain(stale);
   for (const want of ["NVDA −5.0% / SOL 0.0%", "NVDA reaches its stop level; SOL does not", "1.78×", "2.09×", "Stop level reached"]) expect(text(html)).toContain(want);
 });
+
+// REPORT-H7 task 3 (H39), SPEC 8.1 (draft 19): a difference in favour of the rule stands on the pale green
+// surface, a difference against it on a neutral one. The surface follows the sign from the model, not the step.
+test("H39: the difference's surface follows the sign of the model's values", () => {
+  const steps = comparison();
+  const want = (d: number) => (d > 0 ? "diff favour" : d < 0 ? "diff against" : "diff none");
+  const ids: CompareStepId[] = ["start", "sale", "outcome"];
+  ids.forEach((id, k) => {
+    const s = steps[k]!;
+    const d = Math.round(s.withEc) - Math.round(s.withoutEc);
+    const cls = page(id).match(/<div class="(diff[^"]*)"/)?.[1];
+    expect([id, cls]).toEqual([id, want(d)]);
+  });
+  // The sale step: $33 less with the rule, so not on green.
+  expect(page("sale")).toContain('<div class="diff against"><b>$33 less</b>');
+  expect(page("outcome")).toContain('<div class="diff favour"><b>$486 more</b>');
+});
+
+test("H39: only a difference in favour of the rule has the pale green surface", () => {
+  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  const rule = (sel: string) => css.match(new RegExp(`(^|\n)${sel.replace(/\./g, "\.")}\{([^}]*)\}`))?.[2] ?? "";
+  expect(rule(".diff")).not.toContain("--diff-bg");
+  expect(rule(".diff.favour")).toContain("background:var(--diff-bg)");
+  for (const sel of [".diff.against", ".diff.none"]) expect([sel, rule(sel)]).toEqual([sel, expect.stringContaining("background:var(--workspace)")]);
+});
