@@ -354,7 +354,11 @@ async function plainChecks(page) {
       }
     }
     const SECONDARY = ".note,.fieldhint,.reason,.stand,.moves,.bufferline,.second,small,.trail,.foot,.choices,.about,.permission,.statements,.calc,.context,.rangeends,.thead,.env,.tab,.event,.tag,.legend,label,summary,.pair span,.fielderror,.error,.addr,.txlink,.evtext";
-    const texts = all.filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && visible(e));
+    // REPORT-H7 task 7 (H42): every visible element that holds text itself, whatever its tag (div and
+    // span too) and wherever it stands (header, main, the foot of the page, an open dialog).
+    const texts = [...document.body.querySelectorAll("*")].filter(
+      (e) => !e.closest(".sr, script, style, noscript, template") && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && visible(e) && !(e.closest("dialog") && !e.closest("dialog").open),
+    );
     for (const e of texts) {
       const cs = getComputedStyle(e);
       const t = e.textContent.trim().slice(0, 40);
@@ -363,7 +367,7 @@ async function plainChecks(page) {
       const px = parseFloat(cs.fontSize) * (svg ? e.getScreenCTM()?.a ?? 1 : 1);
       if (px < 12.95) out.push(`text ${px.toFixed(1)} px: "${t}"`);
       else if (px < 13.95 && !e.closest(".second")) out.push(`text ${px.toFixed(1)} px outside a table cell's second line: "${t}"`);
-      else if (!svg && px < 15.95 && e.matches("p, li, dd, .bodycopy") && !e.closest(SECONDARY)) out.push(`body text ${px.toFixed(1)} px: "${t}"`);
+      else if (!svg && px < 15.95 && !e.closest(SECONDARY)) out.push(`body text ${px.toFixed(1)} px in ${e.tagName.toLowerCase()}${e.classList.length ? "." + [...e.classList].join(".") : ""}: "${t}"`);
     }
     const strings = [document.querySelector("main")?.innerText ?? "", document.querySelector("header")?.innerText ?? "", ...[...document.querySelectorAll("[aria-label],[title],option")].map((e) => e.getAttribute("aria-label") ?? e.getAttribute("title") ?? e.textContent)];
     for (const str of strings) for (const m of str.matchAll(/[^\n·]{0,30}·[^\n·]{0,30}/g)) out.push(`middle dot: "${m[0].trim()}"`);
