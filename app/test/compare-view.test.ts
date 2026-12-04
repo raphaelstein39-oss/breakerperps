@@ -201,3 +201,14 @@ test("H48: the third block's heading", () => {
   expect(page("outcome")).toContain('<h2 id="liqtitle">Liquidation on Phoenix</h2>');
   expect(page("outcome")).not.toContain("What a liquidation costs");
 });
+
+// REPORT-H11 task 4 (H57), SPEC 8.1 (draft 25): in the start step the block speaks of a sale that has
+// not happened yet; in Sale and Outcome it stays as it is.
+test("H57: the start step's cost block is worded for a sale still to come", () => {
+  expect(block(page("start"), "card salecost")).toBe(
+    "What the sale will cost Taker fee $4.89 Sells below the mark $28 (99.8% of the mark) Minimum sale price 98.5% of the mark The rule sells 200 SOL at SOL −2.8%. If SOL returned to its starting price after the sale, the account with the rule would hold $437 less than without it.",
+  );
+  expect(block(page("start"), "card salecost")).not.toMatch(/\bsold\b|no longer hold|sale cost\b/i);
+  const done = "What the sale cost Taker fee $4.89 Sold below the mark $28 (99.8% of the mark) Minimum sale price 98.5% of the mark You no longer hold the 200 SOL. If SOL returned to its starting price after the sale, the account with the rule would hold $437 less than without it.";
+  for (const step of ["sale", "outcome"] as const) expect(block(page(step), "card salecost")).toBe(done);
+});

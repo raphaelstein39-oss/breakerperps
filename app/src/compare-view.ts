@@ -119,16 +119,22 @@ function collateralHtml(id: CompareStepId): string {
   );
 }
 
-function saleCostHtml(): string {
+/**
+ * The cost of the sale. REPORT-H11 task 4 (H57), SPEC 8.1 (draft 25): in the start step the sale has
+ * not happened yet, so the block is worded for one still to come; in Sale and Outcome it is unchanged.
+ */
+function saleCostHtml(step: CompareStepId): string {
   const c = saleCost();
+  const ahead = step === "start";
   const row = (k: string, v: string) => `<div class="pair"><dt>${k}</dt><dd>${v}</dd></div>`;
   const back = shown(c.backAtStart.without) - shown(c.backAtStart.with);
+  const lead = ahead ? `The rule sells ${c.soldUnits} SOL at SOL ${moveLabel(comparison()[1]!.sol)}.` : `You no longer hold the ${c.soldUnits} SOL.`;
   return (
-    `<section aria-labelledby="costtitle" class="card salecost"><h2 id="costtitle">What the sale cost</h2><dl class="costs">` +
+    `<section aria-labelledby="costtitle" class="card salecost"><h2 id="costtitle">${ahead ? "What the sale will cost" : "What the sale cost"}</h2><dl class="costs">` +
     row("Taker fee", usd(c.fee)) +
-    row("Sold below the mark", `${money(c.belowMark)} (${pct(c.fillOfMark)} of the mark)`) +
+    row(ahead ? "Sells below the mark" : "Sold below the mark", `${money(c.belowMark)} (${pct(c.fillOfMark)} of the mark)`) +
     row("Minimum sale price", `${pct(c.minSaleOfMark)} of the mark`) +
-    `</dl><p class="note costnote">You no longer hold the ${c.soldUnits} SOL. If SOL returned to its starting price after the sale, the account with the rule would hold ${money(Math.abs(back))} ${back >= 0 ? "less" : "more"} than without it.</p></section>`
+    `</dl><p class="note costnote">${lead} If SOL returned to its starting price after the sale, the account with the rule would hold ${money(Math.abs(back))} ${back >= 0 ? "less" : "more"} than without it.</p></section>`
   );
 }
 
@@ -216,7 +222,7 @@ export function comparePageHtml(i: ComparePageInput): string {
     `<div class="cmpactions"><button class="lightbtn" id="nvdatest" aria-pressed="${i.nvdaTest}">${i.nvdaTest ? "Back to the comparison path" : "Test NVDA at its stop"}</button>` +
     `<details class="foot-details"><summary>Simulation assumptions</summary><p class="note">${esc(ASSUMPTIONS)}</p></details></div></div>`;
   const right =
-    `<aside class="cmpside" aria-label="Collateral value and costs">${test ? "" : collateralHtml(i.step)}${saleCostHtml()}${liquidationCostHtml(i.fee === undefined ? sampleFee() : i.fee)}` +
+    `<aside class="cmpside" aria-label="Collateral value and costs">${test ? "" : collateralHtml(i.step)}${saleCostHtml(i.step)}${liquidationCostHtml(i.fee === undefined ? sampleFee() : i.fee)}` +
     `<div class="sideactions"><button class="darkbtn" data-nav="rule">${ruleAction(false)}</button><button class="lightbtn" data-nav="stress">Back to stress test</button></div></aside>`;
   return `${head}${stepRow}<div class="cmpgrid">${left}${right}</div>`;
 }
