@@ -186,6 +186,8 @@ fn trip_sells_the_whole_position_when_it_is_below_the_maximum() {
     assert!(logs_contain(&logs, "base_lots=180 "), "a) Breaker read a position of 180 lots");
     assert!(logs_contain(&logs, "order_lots=180 "), "a) Breaker ordered min(200, 180) = 180 lots");
     assert!(logs_contain(&logs, "min_fill=160 "), "a) minimum fill 160 lots");
+    // Positive control for case b's "no Phoenix order": here the order is a Phoenix CPI.
+    assert!(logs_contain(&logs, &format!("Program {} invoke [2]", phoenix_id())), "a) Phoenix order placed");
 
     assert_eq!(c.btc_lots(), 0, "a) 180 lots sold, position flat");
     let after = hawkeye_margin(&mut c.context, trader);
