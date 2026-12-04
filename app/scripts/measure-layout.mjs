@@ -1109,6 +1109,9 @@ for (const vp of VIEWPORTS) {
     const HEADLINE = "With the rule, the account is still open at SOL −6.4% and holds $486 more in this simulation.";
     const rest = (await page.evaluate(() => [...document.querySelector("main").children].filter((e) => !e.matches(".steps")).map((e) => e.textContent).join(" "))).replace(HEADLINE, "");
     for (const stale of ["SOL −6.4%", "0.91×", "1.39×", "$1,642", "$2,128", "before either stop"]) if (rest.includes(stale)) fail(`${vp.name} nvda test`, `still shows "${stale}"`);
+    // REPORT-H14 task 6 (H76), SPEC 8.1 (draft 28): no block on what the sale cost in the NVDA test.
+    if (await page.evaluate(() => !!document.querySelector(".salecost") || /What the sale (will )?cost/.test(document.querySelector("main").textContent)))
+      fail(`${vp.name} nvda test`, 'shows the block "What the sale cost"');
     if (await sideways(page)) fail(`${vp.name} nvda test`, "scrolls sideways");
     await page.screenshot({ path: join(screens, `${vp.name}-compare-nvda-test.png`), fullPage: true });
   }

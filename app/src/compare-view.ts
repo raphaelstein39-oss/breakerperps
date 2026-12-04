@@ -122,11 +122,11 @@ function collateralHtml(id: CompareStepId): string {
 /**
  * The cost of the sale. REPORT-H11 task 4 (H57), SPEC 8.1 (draft 25): in the start step the sale has
  * not happened yet, so the block is worded for one still to come; in Sale and Outcome it is unchanged.
+ * The NVDA test does not show it (REPORT-H14 task 6, H76): its sale happens at another point.
  */
-function saleCostHtml(step: CompareStepId, nvdaTest: boolean): string {
+function saleCostHtml(step: CompareStepId): string {
   const c = saleCost();
-  // The NVDA test is its own state and keeps the block as it was.
-  const ahead = step === "start" && !nvdaTest;
+  const ahead = step === "start";
   const row = (k: string, v: string) => `<div class="pair"><dt>${k}</dt><dd>${v}</dd></div>`;
   const back = shown(c.backAtStart.without) - shown(c.backAtStart.with);
   const lead = ahead ? `The rule sells ${c.soldUnits} SOL at SOL ${moveLabel(comparison()[1]!.sol)}.` : `You no longer hold the ${c.soldUnits} SOL.`;
@@ -223,7 +223,7 @@ export function comparePageHtml(i: ComparePageInput): string {
     `<div class="cmpactions"><button class="lightbtn" id="nvdatest" aria-pressed="${i.nvdaTest}">${i.nvdaTest ? "Back to the comparison path" : "Test NVDA at its stop"}</button>` +
     `<details class="foot-details"><summary>Simulation assumptions</summary><p class="note">${esc(ASSUMPTIONS)}</p></details></div></div>`;
   const right =
-    `<aside class="cmpside" aria-label="Collateral value and costs">${test ? "" : collateralHtml(i.step)}${saleCostHtml(i.step, i.nvdaTest)}${liquidationCostHtml(i.fee === undefined ? sampleFee() : i.fee)}` +
+    `<aside class="cmpside" aria-label="Collateral value and costs">${test ? "" : collateralHtml(i.step) + saleCostHtml(i.step)}${liquidationCostHtml(i.fee === undefined ? sampleFee() : i.fee)}` +
     `<div class="sideactions"><button class="darkbtn" data-nav="rule">${ruleAction(false)}</button><button class="lightbtn" data-nav="stress">Back to stress test</button></div></aside>`;
   return `${head}${stepRow}<div class="cmpgrid">${left}${right}</div>`;
 }

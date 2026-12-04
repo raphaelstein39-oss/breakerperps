@@ -218,9 +218,15 @@ test("H57: the start step's cost block is worded for a sale still to come", () =
   for (const step of ["sale", "outcome"] as const) expect(block(page(step), "card salecost")).toBe(done);
 });
 
-// REPORT-H11 task 4 (H57), advisor review: the NVDA test is its own state, not the start step; its
-// cost block stays as it was before H11, whichever step the test was opened from.
-test("H57: the NVDA test keeps the cost block as it was", () => {
-  const done = "What the sale cost Taker fee $4.89 Sold below the mark $28 (99.8% of the mark) Minimum sale price 98.5% of the mark You no longer hold the 200 SOL. If SOL returned to its starting price after the sale, the account with the rule would hold $437 less than without it.";
-  for (const step of STEPS) expect(block(comparePageHtml({ step, nvdaTest: true, fee: null }), "card salecost")).toBe(done);
+// REPORT-H14 task 6 (H76), SPEC 8.1 (draft 28): the NVDA test does not show the block on what the sale
+// cost: the sale it shows happens at another point than the comparison's sale and has other costs.
+// Reverses H57's "the NVDA test keeps the cost block as it was"; the comparison's steps keep it.
+test("H76: the NVDA test has no block on what the sale cost, whichever step it was opened from", () => {
+  for (const step of STEPS) {
+    const html = comparePageHtml({ step, nvdaTest: true, fee: null });
+    expect(html).not.toContain("salecost");
+    expect(text(html)).not.toMatch(/What the sale (will )?cost/);
+    expect(html).toContain('class="card liqcost"');
+    expect(comparePageHtml({ step, nvdaTest: false, fee: null })).toContain('class="card salecost"');
+  }
 });
