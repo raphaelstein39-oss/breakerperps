@@ -91,11 +91,19 @@ binary.
 | Compute units, trip that cancels an own resting bid | 191,666 | 203,527 | 203,556 |
 | Compute units, trip on a local validator with mainnet's BTC book and a real trader account | not measured on this file | 302,394 (3 December) | not measured |
 
-The compute units of the two v3 columns come from different test code, not
-only from different files: the 3 December file (`9b208cd7…`) measured 43,168,
-172,538 / 187,806 and 191,637 under the tests of 4 December (commit 0f940b5).
-Under the same tests the file to deploy uses 29 compute units more per trip
-and the same for arm.
+The compute units of the two v3 columns cannot be compared. The
+3 December file (`9b208cd7…`) measured 43,168, 172,538 / 187,806 and 191,637
+on 4 December (commit 0f940b5). The cause of the difference to its
+3 December row is not determined:
+- between the two commits the test files only gained tests;
+- the Phoenix programs the tests load were fetched again from mainnet on
+  4 December at 19:03 UTC;
+- Phoenix Eternal and Flight were last deployed on mainnet on 2 December
+  (20:42 and 22:59 UTC).
+
+When the 3 December copy was fetched is not known. Under the same tests and
+the same Phoenix programs, the file to deploy uses 29 compute units more per
+trip and the same for arm.
 
 With `--with-compute-unit-price 1` the same deploy cost 45,176 lamports more
 (1.161992176 SOL), on a local validator.
@@ -217,8 +225,12 @@ Placeholders:
   print it and never write it to a file. Do not add `-v` (`--verbose`) to
   these commands: it prints `RPC URL: …` (checked locally).
 
-Every command names the URL and the keypair, so nothing comes from the CLI
-config file.
+Every command names the URL, and every command that needs a keypair names
+it, so nothing comes from the CLI config file.
+- Checked locally with a config file whose URL was dead and whose keypair
+  did not exist: every command of steps a, d, e and f ran.
+- In that setup `solana program show` failed without `-k` ("No default
+  signer found"), so it carries `-k` here too.
 
 ### a) Preparation (proven on a local validator)
 
@@ -332,7 +344,7 @@ Not used:
 ### e) After the deploy (proven locally, except that the address is `FSsN…` and the RPC is mainnet)
 
 ```
-solana program show FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro -u "$DEPLOY_RPC_URL"
+solana program show FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro -k <DEPLOY_WALLET_KEYPAIR> -u "$DEPLOY_RPC_URL"
 solana program dump FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro /tmp/breaker-mainnet.so -u "$DEPLOY_RPC_URL"
 ```
 
@@ -371,13 +383,13 @@ VITE_RPC_URL=https://example.invalid bun run --cwd app build && grep -rl "<COMMI
 ### f) If something goes wrong (proven on a local validator, 4 December)
 
 1. **Is the program there already?** Run `solana program show
-   FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro -u "$DEPLOY_RPC_URL"`. If
+   FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro -k <DEPLOY_WALLET_KEYPAIR> -u "$DEPLOY_RPC_URL"`. If
    it shows `Data Length: 166488` and your authority, the deploy landed: go
    to step e.
 2. **Find open buffers:**
 
    ```
-   solana program show --buffers --buffer-authority <DEPLOY_WALLET_ADDRESS> -u "$DEPLOY_RPC_URL"
+   solana program show --buffers --buffer-authority <DEPLOY_WALLET_ADDRESS> -k <DEPLOY_WALLET_KEYPAIR> -u "$DEPLOY_RPC_URL"
    ```
 
    Locally, after Ctrl-C at about half of the writes:

@@ -102,3 +102,5 @@ One line per decision: date, decision, reason. Newest at the bottom. See `CLAUDE
 | 2026-12-04 | The comparison's line below the headline says that the page opens on the outcome | Owner, H15 task 5 (H81); SPEC draft 29 section 8.1 |
 | 2026-12-04 | Below 700 px the stress test folds the scenario controls and the positions behind one line each that shows their state; the comparison's stops list is one sentence with the list folded behind it | Owner, H15 task 6 (H82); SPEC draft 29 section 8.1 |
 | 2026-12-04 | An event marker never covers an axis label; the measurement checks it at every width | Owner, H15 task 7 (H83); SPEC draft 29 section 8.1 |
+| 2026-12-04 | The deployed file is the build with `post_check` and `price_limit` pub (SHA-256 551b51b778d7192f4967261c3f87fe6d5c941060b20ac0a386e5772069aa831b, 166,488 bytes); the functions stay pub, no cfg, no #[inline] | Owner, answer 1 to REPORT-H13 (variant a); H13b |
+| 2026-12-04 | For trip with a position below the maximum, the log line `order_lots=180` is enough evidence of the order size | Owner, answer 2 to REPORT-H13; H13b |
