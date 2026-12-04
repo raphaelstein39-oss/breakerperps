@@ -525,6 +525,31 @@ async function readOnlyLine(page) {
   });
 }
 
+/**
+ * REPORT-H15 task 7 (H83), SPEC 8.1 (draft 29): an event marker never covers an axis label. Measured on
+ * screen, without tolerance: the marker's circle (centre and radius as drawn) against the box of every
+ * visible axis label (the y values "1x" and the x ticks), on every chart and in every state.
+ */
+async function markerAxis(page) {
+  return page.evaluate(() => {
+    const out = [];
+    for (const svg of document.querySelectorAll("main svg[role=img]")) {
+      if (svg.getBoundingClientRect().width === 0) continue;
+      const labels = [...svg.querySelectorAll("text.ax")].filter((t) => t.textContent.trim() && getComputedStyle(t).display !== "none" && t.getBoundingClientRect().width > 0);
+      for (const c of svg.querySelectorAll(".marker circle")) {
+        const r = c.getBoundingClientRect();
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2, rad = r.width / 2;
+        for (const t of labels) {
+          const b = t.getBoundingClientRect();
+          const dx = Math.max(b.left - cx, 0, cx - b.right), dy = Math.max(b.top - cy, 0, cy - b.bottom);
+          if (dx * dx + dy * dy < rad * rad) out.push(`marker ${c.closest(".marker").textContent.trim()} covers the axis label "${t.textContent.trim()}"`);
+        }
+      }
+    }
+    return [...new Set(out)];
+  });
+}
+
 async function plainChecks(page) {
   return page.evaluate(() => {
     const out = [];
@@ -1046,6 +1071,7 @@ for (const vp of VIEWPORTS) {
     for (const o of await chartOverlaps(page)) fail(where, o);
     for (const e of await eventRows(page)) fail(where, e);
     for (const b of await marketBreaks(page)) fail(where, b);
+    for (const m of await markerAxis(page)) fail(where, m);
     await collectActions(page, where);
   };
   for (const pg of PAGES) {
@@ -1111,6 +1137,7 @@ for (const vp of VIEWPORTS) {
     }
     for (const f of await plainChecks(page)) fail(where, f);
     for (const f of await mottoChecks(page, vp.width)) fail(where, f);
+    for (const m of await markerAxis(page)) fail(where, m);
     for (const f of await saidOnce(page, vp.width)) fail(where, f);
     for (const b of await marketBreaks(page)) fail(where, b);
     if (pg.name === "rule") for (const f of await worstEdge(page)) fail(where, f);
