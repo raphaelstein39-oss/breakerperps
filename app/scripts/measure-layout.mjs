@@ -230,7 +230,7 @@ async function stressLayout(page, w) {
  * REPORT-H6 H33 (SPEC 8.1 draft 17, design/wide/compare-1920-outcome.png): the
  * comparison in one step. The outcome in money leads; three step buttons in
  * one row, the chosen one with aria-current="step" and a dark fill; below
- * 700 px the row shows number and name only and the chosen step's line stands
+ * 900 px (H68; 700 px until H12) the row shows number and name only and the chosen step's line stands
  * below it. From 1200 px the chart, the stops and the actions on the left and
  * collateral value, the sale's cost and the liquidation block on the right;
  * below that one column in the same order. Returns failures.
@@ -278,9 +278,10 @@ async function compareLayout(page, w, step) {
     if (chosen && getComputedStyle(chosen).backgroundColor !== "rgb(23, 39, 29)") out.push(`the chosen step's fill is ${getComputedStyle(chosen).backgroundColor}, not dark`);
     const lines = steps.map((b) => vis(b.querySelector(".stepline")));
     const now = document.querySelector(".stepnow");
-    if (w < 700) {
-      if (lines.some(Boolean)) out.push("below 700 px a step button still shows its line");
-      if (!vis(now) || now.textContent.trim() !== chosen?.querySelector(".stepline")?.textContent.trim()) out.push("below 700 px the chosen step's line does not stand below the row");
+    // REPORT-H12 task 8 (H68), SPEC 8.1 (draft 27): the short form below 900 px (was 700 px).
+    if (w < 900) {
+      if (lines.some(Boolean)) out.push("below 900 px a step button still shows its line");
+      if (!vis(now) || now.textContent.trim() !== chosen?.querySelector(".stepline")?.textContent.trim()) out.push("below 900 px the chosen step's line does not stand below the row");
       for (const b of steps) if (!vis(b.querySelector(".stepnum")) || !vis(b.querySelector(".stepname"))) out.push("a step button lacks its number or name");
     } else {
       if (lines.some((x) => !x)) out.push("a step button lacks its line");
@@ -1080,6 +1081,9 @@ for (const vp of VIEWPORTS) {
     if (!/Nothing is signed or sent, and no wallet is asked/.test(dlg)) fail(`${vp.name} flow`, "the demo confirm step does not say it is local");
     if (!dlg.includes("Permission you grant on Phoenix")) fail(`${vp.name} flow`, 'the confirm step has no heading "Permission you grant on Phoenix"');
     for (const w of await wordFindings(page)) fail(`${vp.name} flow confirm`, w);
+    // REPORT-H12 task 6 (H66), SPEC 8 (draft 27): the sentences of the dialog before signing are body
+    // text; the text sizes are checked while it is open (plainChecks reads an open dialog's text).
+    for (const f of await plainChecks(page)) fail(`${vp.name} flow confirm`, f);
     await page.click("#confirmDemo");
     await page.waitForTimeout(100);
     const at = await page.evaluate(() => ({ hash: location.hash, text: document.querySelector("main")?.textContent ?? "" }));
@@ -1100,6 +1104,9 @@ for (const vp of VIEWPORTS) {
     const order = await page.evaluate(() => [...document.querySelectorAll(".event b")].map((b) => b.textContent.trim()));
     if (order[0] !== "Position reduced" || order.at(-1) !== "Rule armed") fail(`${vp.name} flow`, `the activity log is not newest first: ${order.join(" / ")}`);
     await stateChecks(`${vp.name} flow executed`);
+    // REPORT-H12 task 7 (H67), SPEC 8 (draft 27): the titles of the log entries ("Position reduced",
+    // "Execution refused. Nothing changed.", "Rule armed") are body text; checked after the fill.
+    for (const f of await plainChecks(page)) fail(`${vp.name} flow executed`, f);
     await page.screenshot({ path: join(screens, `${vp.name}-flow-activity.png`), fullPage: true });
 
     // Arm again, then revoke locally.

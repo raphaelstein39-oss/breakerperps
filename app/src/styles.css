@@ -329,11 +329,13 @@ a{color:inherit}
 @media (min-width:1200px){
   .cmpgrid{grid-template-columns:minmax(0,1fr) 480px;column-gap:32px}
 }
-/* Below 700 px the row shows number and name only; the chosen step's line stands below it. */
-@media (max-width:699px){
+/* REPORT-H12 task 8 (H68): below 900 px the row shows number and name only (700 px until H12). */
+@media (max-width:899px){
   .step{flex:1 1 0;min-height:56px;padding:8px 10px;gap:8px}
   .stepline{display:none}
   .stepnow{display:block;font-size:14px;color:var(--text-2);margin-top:8px}
+}
+@media (max-width:699px){
   /* REPORT-H11 task 8 (H61): the block with the two collateral values comes before the chart. */
   .cmpgrid{display:flex;flex-direction:column;gap:16px}
   .cmpmain,.cmpside{display:contents}
@@ -360,6 +362,8 @@ a{color:inherit}
 .permission h3{margin:14px 0 4px}
 .permission ul,.statements{margin:6px 0 0;padding-left:18px;color:var(--text-2);font-size:14px}
 .permission li,.statements li{margin:3px 0}
+/* REPORT-H12 task 6 (H66): the sentences of the dialog before signing are body text. */
+.statements li{font-size:16px}
 /* REPORT-H10 task 1 (H50), SPEC 8 (draft 23): what the trader is told before signing is body text. */
 .permission li{font-size:16px}
 /* REPORT-H11 task 7 (H60): the plain sentences of the permission block are body text. */
@@ -433,6 +437,8 @@ a{color:inherit}
 .event i{width:9px;height:9px;border:2px solid var(--text-2);border-radius:50%;margin-top:6px}
 .event.failed i{border-color:var(--critical)}
 .event small{display:block;color:var(--text-2);margin-top:2px;overflow-wrap:anywhere}
+/* REPORT-H12 task 7 (H67): the title of a log entry is body text, in the example and live. */
+.event b{font-size:16px}
 .tag{display:inline-block;font-size:14px;color:var(--text-2);margin-left:6px}
 .snapshot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:14px}
 .snapshot small{display:block}
