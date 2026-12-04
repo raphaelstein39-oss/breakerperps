@@ -59,15 +59,18 @@ export function helpNotes(
       ? "mainnet values, read from chain on 2 December 2026"
       : `read from the perp asset map on chain${risksReadAt === undefined ? "" : ` at ${utc(Math.floor(risksReadAt / 1000))}`}`;
   const usedBps = Math.min(r.maintenanceFactorBps, MAX_MAINTENANCE_FACTOR_BPS);
-  const factor = `maintenance factor ${(usedBps / 100).toFixed(0)}%${usedBps !== r.maintenanceFactorBps ? ` (stored ${(r.maintenanceFactorBps / 100).toFixed(0)}%, the cap uses at most 50%)` : ""}`;
-  const fee = `taker fee ${Number(TAKER_FEE_MICRO) / 10_000}%`;
+  // REPORT-H12 task 5 (H69), SPEC 8.2 and 9 (draft 27): leverage and maintenance factor are read from
+  // chain, with the date; the taker fee is a fixed value in the program (TAKER_FEE_MICRO), not read.
+  const stored = usedBps !== r.maintenanceFactorBps ? `; stored ${(r.maintenanceFactorBps / 100).toFixed(0)}%, the cap uses at most 50%` : "";
+  const read = `${r.maxLeverage}× leverage and maintenance factor ${(usedBps / 100).toFixed(0)}% (${src}${stored})`;
+  const fee = `a taker fee of ${Number(TAKER_FEE_MICRO) / 10_000}% (a fixed value in the Breaker program, not read from chain)`;
   const freed = ((usedBps / 100) / Number(r.maxLeverage)).toFixed(2);
   const why =
     h === null
       ? ""
       : `The price limit has a cap because a sale at the limit lowers the collateral value by the price difference plus the taker fee, ` +
         `and lowers the maintenance margin by the maintenance factor divided by the leverage. ` +
-        `With ${r.maxLeverage}× leverage, ${factor} and ${fee} (${src}), a sale of ${sym} lowers the maintenance margin by ${freed}% of the value sold, so the price limit plus the taker fee must stay below ${freed}%: for ${sym} the cap is ${(h / 100).toFixed(2)}%. ` +
+        `With ${read} and ${fee}, a sale of ${sym} lowers the maintenance margin by ${freed}% of the value sold, so the price limit plus the taker fee must stay below ${freed}%: for ${sym} the cap is ${(h / 100).toFixed(2)}%. ` +
         `With these values a fill at the price limit still raises the dollar buffer. ` +
         `Arming checks the cap again with the leverage and maintenance factor on chain at that moment.`;
   return {

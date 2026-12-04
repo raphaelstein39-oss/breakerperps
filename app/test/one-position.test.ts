@@ -195,18 +195,18 @@ test("H56: the derivation under About these limits names leverage, maintenance f
     expect(n.cap).toBe("For SOL the price limit can be at most 1.96%.");
     expect(n.why).toContain("25× leverage");
     expect(n.why).toContain("maintenance factor 50%");
-    expect(n.why).toContain("taker fee 0.035%");
+    expect(n.why).toContain("a taker fee of 0.035% (a fixed value in the Breaker program, not read from chain)");
     expect(n.why).toContain(kind === "demo" ? "read from chain on 2 December 2026" : "read from the perp asset map on chain at 2026-12-04 15:36 UTC");
     expect(n.why).toContain("With these values a fill at the price limit still raises the dollar buffer.");
   }
   const { html } = screen([SOL, ETH], "2.2", 53.32, "SOL");
   const about = html.slice(html.indexOf("<summary>About these limits</summary>"), html.indexOf("</details>", html.indexOf("<summary>About these limits</summary>")));
-  expect(about).toContain("taker fee 0.035%");
+  expect(about).toContain("a taker fee of 0.035% (a fixed value in the Breaker program, not read from chain)");
   // Every paragraph that says the dollar buffer rises carries the values it was calculated with.
   for (const t of paragraphs(html).filter((t) => /dollar buffer/i.test(t))) {
     expect(t).toMatch(/\d+× leverage/);
     expect(t).toMatch(/maintenance factor \d+%/);
-    expect(t).toMatch(/taker fee 0\.035%/);
+    expect(t).toMatch(/taker fee of 0\.035% \(a fixed value in the Breaker program, not read from chain\)/);
     expect(t).toMatch(/read from/);
   }
 });
@@ -218,4 +218,27 @@ test("H56: no source sentence says every fill raises the dollar buffer", async (
     const src = readFileSync(dir + f, "utf8");
     expect([f, /every (accepted )?fill raises/i.test(src)]).toEqual([f, false]);
   }
+});
+
+// REPORT-H12 task 5 (H69), SPEC 8.2 and 9 (draft 27): leverage and maintenance factor are read from
+// chain, with the date; the taker fee is not. The dated parenthesis qualifies leverage and factor
+// only, and the fee carries its own parenthesis.
+test("H69: the read date does not stand in the same parenthesis as the taker fee", () => {
+  for (const kind of ["demo", "account"] as const) {
+    const why = helpNotes(SOL, risk(0), kind, false, Date.UTC(2026, 11, 4, 15, 36)).why;
+    const start = why.indexOf("With ");
+    const groups = [...why.slice(start).matchAll(/([^()]*)\(([^()]*)\)/g)].map((m) => ({ before: m[1]!, inside: m[2]! }));
+    const dated = groups.filter((g) => /read from (chain on|the perp asset map)/.test(g.inside));
+    expect(dated.length).toBe(1);
+    // What the dated parenthesis qualifies: leverage and maintenance factor, no fee.
+    expect(dated[0]!.before).toMatch(/\d+× leverage and maintenance factor \d+% $/);
+    expect(dated[0]!.before).not.toMatch(/fee/);
+    expect(dated[0]!.inside).not.toMatch(/fee/);
+    // The fee's own parenthesis.
+    const fee = groups.find((g) => /taker fee of 0\.035% $/.test(g.before))!;
+    expect(fee.inside).toBe("a fixed value in the Breaker program, not read from chain");
+  }
+  expect(helpNotes(SOL, risk(0), "demo", false).why).toContain(
+    "With 25× leverage and maintenance factor 50% (mainnet values, read from chain on 2 December 2026) and a taker fee of 0.035% (a fixed value in the Breaker program, not read from chain), a sale of SOL lowers",
+  );
 });

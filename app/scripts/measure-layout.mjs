@@ -117,7 +117,7 @@ async function ruleScreenChecks(page, vp) {
     if (!/\(simulated\)/.test(document.getElementById("choices")?.textContent ?? "")) out.push("no buffer after the sale per position (simulated)");
     const about = [...document.querySelectorAll("main details")].find((d) => d.querySelector("summary")?.textContent.trim() === "About these limits");
     if (!about || !about.textContent.includes("The rule applies to whatever")) out.push('no folded "About these limits" with the rest of the help text');
-    else if (!/× leverage, maintenance factor \d+%.* and taker fee 0\.035% \((mainnet values, )?read from/.test(about.textContent)) out.push('"About these limits" does not derive the cap with leverage, maintenance factor, taker fee and read date');
+    else if (!/× leverage and maintenance factor \d+% \((mainnet values, )?read from[^)]*\) and a taker fee of 0\.035% \(a fixed value in the Breaker program, not read from chain\)/.test(about.textContent)) out.push('"About these limits" does not derive the cap with leverage, maintenance factor, taker fee and read date');
     // Review H15: no field leaves a gap beside it; the H14 sentence and the per-position list run across the form.
     const fields = document.querySelector("#ruleform .fields");
     if (fields && w >= 1024) {
