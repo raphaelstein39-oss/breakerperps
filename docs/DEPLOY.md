@@ -194,3 +194,227 @@ features set as on mainnet):
 | Default deploy | 175,784 bytes | match, 0 bytes padding |
 | Deploy with `--max-len 250000` | 250,000 bytes | match at 175,784, 74,216 zero bytes |
 | The test-only build, compared with the default build's hash | 279,624 bytes | mismatch, exit 1 |
+
+## Mainnet deploy, step by step (owner)
+
+Only the owner runs this section. Each step says whether it is **proven on
+a local validator** (4 December, solana-cli 4.1.2, the file `551b51b7…`,
+throwaway keypairs in place of the placeholders, a local URL in place of
+the RPC variable) or **not provable locally**.
+
+Placeholders:
+
+- `<DEPLOY_WALLET_KEYPAIR>`: keypair file of the wallet used only for
+  deploys (SPEC.md 11b). It pays and becomes the upgrade authority.
+- `<DEPLOY_WALLET_ADDRESS>`: its address, `solana-keygen pubkey <DEPLOY_WALLET_KEYPAIR>`.
+- `<PROGRAM_KEYPAIR>`: keypair file of the program address
+  `FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro`.
+- `<BUFFER_KEYPAIR>`: a new keypair file for the deploy buffer (step d).
+- `$DEPLOY_RPC_URL`: the mainnet RPC address. Set it yourself in the shell,
+  for example `read -rs DEPLOY_RPC_URL && export DEPLOY_RPC_URL`. Never
+  print it and never write it to a file. Do not add `-v` (`--verbose`) to
+  these commands: it prints `RPC URL: …` (checked locally).
+
+Every command names the URL and the keypair, so nothing comes from the CLI
+config file.
+
+### a) Preparation (proven on a local validator)
+
+```
+solana --version
+solana feature status B8JJXCy5amZyWG9r7EnUYLwzXSXTxG7GZ1qZ1qggo83g -u "$DEPLOY_RPC_URL"
+solana balance -k <DEPLOY_WALLET_KEYPAIR> -u "$DEPLOY_RPC_URL"
+solana-keygen pubkey <PROGRAM_KEYPAIR>
+git status --short
+git rev-parse HEAD
+git diff fe84cd8..HEAD -- programs/breaker/src
+```
+
+- `solana --version`: every local check used `solana-cli 4.1.2 (…, client:Agave)`.
+  Write down a different version.
+- SIMD-0500: the v3 file deployed locally with the feature inactive (mainnet
+  on 4 December) and active. Write down the status.
+- Balance: the deploy cost 1.161947 SOL locally without a priority fee.
+  Keep at least 1.25 SOL for the priority fee and a resumed deploy.
+- `solana-keygen pubkey <PROGRAM_KEYPAIR>` must print
+  `FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro`. Otherwise stop.
+- `git status --short` and `git diff fe84cd8..HEAD -- programs/breaker/src`
+  must print nothing. Write down the commit from `git rev-parse HEAD`:
+  `<COMMIT>` below.
+
+### b) Build (proven locally in a fresh clone)
+
+```
+git clone <REPO_URL> breaker-deploy
+cd breaker-deploy
+git checkout <COMMIT>
+git submodule update --init
+cargo build-sbf --manifest-path programs/breaker/Cargo.toml --arch v3
+sha256sum programs/breaker/target/deploy/breaker.so
+for w in breaker-probe close-position withdraw-all; do echo "$w: $(strings programs/breaker/target/deploy/breaker.so | grep -c -- "$w")"; done
+```
+
+- `sha256sum` must print
+  `551b51b778d7192f4967261c3f87fe6d5c941060b20ac0a386e5772069aa831b`.
+  Otherwise stop.
+- The loop must print 0 for all three words.
+- Proven with a clone of the local repo, with `vendor/rise-public` at
+  930d600 taken from the local copy. A clone from GitHub was not tried.
+- `cargo build-sbf` writes a new random
+  `programs/breaker/target/deploy/breaker-keypair.json` in a fresh clone.
+  That file is not `<PROGRAM_KEYPAIR>`.
+- Instead of a fresh clone: `cargo clean --manifest-path programs/breaker/Cargo.toml`
+  in the working copy. That also removes `target/test-only` (step c builds
+  it again) and the cached Phoenix programs (step c fetches them again).
+
+### c) Tests on exactly this file (proven locally in the fresh clone: 79 and 95 passed)
+
+```
+export PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1
+export BREAKER_SO="$PWD/programs/breaker/target/deploy/breaker.so"
+cargo build-sbf --manifest-path programs/breaker/Cargo.toml --arch v3 --features test-only --sbf-out-dir programs/breaker/target/test-only
+sha256sum "$BREAKER_SO"
+cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture
+cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture --features test-only
+```
+
+- The summaries must read `79 tests run: 79 passed, 0 skipped` and
+  `95 tests run: 95 passed, 0 skipped`. Any failure: stop.
+- The test-only build does not touch the deploy file: `sha256sum` still
+  prints `551b51b7…` (checked).
+- The gate tests load the test-only build from `target/test-only` and
+  ignore `BREAKER_SO`. All other LiteSVM tests load `BREAKER_SO`; a path
+  that does not exist fails them ("BREAKER_SO points to a missing file").
+- In a fresh clone the first run reads the Phoenix programs from mainnet
+  (public RPC, read only; `PHOENIX_MAINNET_RPC_URL` overrides the address)
+  into `programs/breaker/target/deploy/.cache`. On 4 December they were
+  byte for byte the ones the repo's tests used.
+
+### d) Deploy exactly this file (command proven locally; priority fee and RPC behaviour not provable locally)
+
+```
+solana-keygen new --no-bip39-passphrase -o <BUFFER_KEYPAIR>
+sha256sum programs/breaker/target/deploy/breaker.so
+solana program deploy programs/breaker/target/deploy/breaker.so \
+  --program-id <PROGRAM_KEYPAIR> \
+  --upgrade-authority <DEPLOY_WALLET_KEYPAIR> \
+  -k <DEPLOY_WALLET_KEYPAIR> \
+  --buffer <BUFFER_KEYPAIR> \
+  --with-compute-unit-price <MICRO_LAMPORTS_PER_CU> \
+  --max-sign-attempts 20 \
+  --use-rpc \
+  -u "$DEPLOY_RPC_URL"
+```
+
+Check the hash again directly before the deploy command; it must still be
+`551b51b7…`. Every flag is in `solana program deploy --help` of solana-cli
+4.1.2 (the output of 4 December is kept with REPORT-H13b).
+
+| Flag | Why | Proof |
+| --- | --- | --- |
+| `--program-id <PROGRAM_KEYPAIR>` | Deploys to `FSsN…`. The help says the program id "must be a signer for initial deploys". | Local |
+| `--upgrade-authority <DEPLOY_WALLET_KEYPAIR>` | SPEC.md 11b: the authority is kept and held by the deploy wallet. Named, so that no keypair from a config file becomes the authority. | Local: `Authority:` was the deploying wallet |
+| `-k <DEPLOY_WALLET_KEYPAIR>` | Pays rent and fees. | Local |
+| `--buffer <BUFFER_KEYPAIR>` | A known buffer. After an interruption the same command continues and writes only the missing parts (step f). | Local |
+| `--with-compute-unit-price <MICRO_LAMPORTS_PER_CU>` | Priority fee, so that the about 170 transactions land when mainnet is busy. | The flag ran locally (value 1: 45,176 lamports more). The right value is **not provable locally**: take it from the RPC provider's fee estimate on the day. |
+| `--max-sign-attempts 20` | The default is 5, about 5 minutes ("Each blockhash is valid for about 60 seconds"). 20 gives unconfirmed writes more rounds of re-signing and resending. | The flag ran locally. The effect needs a busy network: **not provable locally**. |
+| `--use-rpc` | Sends the write transactions to `$DEPLOY_RPC_URL` instead of the validators' TPU ports (help text). | The flag ran locally. Whether the mainnet RPC accepts the writes without a rate limit is **not provable locally**. If it refuses, run the same command again; with `--buffer` it continues. |
+
+Not used:
+- `--max-len`: without it the account gets exactly the file's length
+  (checked on 3 December); the help offers `--no-auto-extend`, so the CLI
+  extends the account on an upgrade.
+- `--final`: it would remove the upgrade authority, against SPEC.md 11b.
+- `--skip-preflight` and `--skip-feature-verify`.
+
+### e) After the deploy (proven locally, except that the address is `FSsN…` and the RPC is mainnet)
+
+```
+solana program show FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro -u "$DEPLOY_RPC_URL"
+solana program dump FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro /tmp/breaker-mainnet.so -u "$DEPLOY_RPC_URL"
+```
+
+`solana program show` must give:
+- `Program Id: FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro`;
+- `Owner: BPFLoaderUpgradeab1e11111111111111111111111`;
+- `Authority:` `<DEPLOY_WALLET_ADDRESS>`;
+- `Data Length: 166488 (0x28a58) bytes`.
+
+Write down `Last Deployed In Slot`.
+
+In the working copy at `<COMMIT>`, write `deployments/mainnet.json` as
+described in "Record the deployment":
+- `commit`: `<COMMIT>`;
+- `sha256`: `551b51b7…`, in full;
+- `date`: the date in UTC;
+- `slot`: the slot written down above.
+
+Then:
+
+```
+bun run scripts/compare-deployed.ts /tmp/breaker-mainnet.so deployments/mainnet.json
+VITE_RPC_URL=https://example.invalid bun run --cwd app build && grep -rl "<COMMIT>" app/dist
+```
+
+- `compare-deployed.ts` must print `MATCH: the first 166488 bytes hash to
+  551b51b7…` and exit 0.
+- `grep` must name one file in `app/dist/assets/`. Locally: one file with
+  the record, none without it.
+- Proven locally:
+  - `show`, `dump` and the comparison, against a local validator, with a
+    record in a scratch folder;
+  - the app build with a record, in a scratch clone. The repo has no
+    `deployments/mainnet.json` until the owner writes it.
+
+### f) If something goes wrong (proven on a local validator, 4 December)
+
+1. **Is the program there already?** Run `solana program show
+   FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro -u "$DEPLOY_RPC_URL"`. If
+   it shows `Data Length: 166488` and your authority, the deploy landed: go
+   to step e.
+2. **Find open buffers:**
+
+   ```
+   solana program show --buffers --buffer-authority <DEPLOY_WALLET_ADDRESS> -u "$DEPLOY_RPC_URL"
+   ```
+
+   Locally, after Ctrl-C at about half of the writes:
+
+   ```
+   Buffer Address                               | Authority                                    | Balance
+   F4a3BUFg2Er2G8PNcFXGgbHjDWvpwHxcBZbmGQbSonNw | GQkYp4FTL6UxH2NiqreWRNCbKwWMZKpn62WCKRzWbjjU | 1.15996056 SOL
+   ```
+
+3. **Continue.** Run the same deploy command from step d, with the same
+   `--buffer <BUFFER_KEYPAIR>`. It writes only what is missing:
+   - locally, 94 fees of 5,000 lamports (plus the program account's rent)
+     against 169 for a whole deploy, after 83 of 163 one-kilobyte blocks
+     were written;
+   - the deployed program then matched the hash.
+
+   The buffer address alone in place of the keypair (`--buffer <BUFFER_ADDRESS>`)
+   also worked locally. The help names a signer, so the keypair is the way
+   to rely on.
+4. **Give up and get the lamports back:**
+
+   ```
+   solana program close <BUFFER_ADDRESS> -k <DEPLOY_WALLET_KEYPAIR> -u "$DEPLOY_RPC_URL"
+   solana program close --buffers -k <DEPLOY_WALLET_KEYPAIR> -u "$DEPLOY_RPC_URL"
+   ```
+
+   - The first closes one buffer, the second every buffer of that
+     authority.
+   - The buffer's lamports go back to the wallet. Locally a buffer held
+     1.15996056 SOL and the wallet rose by 1.15991056 SOL. The difference
+     of 50,000 lamports is fees. I did not separate the close's own fee
+     from writes still landing after Ctrl-C.
+   - Each new deploy without `--buffer` opens another buffer that holds
+     about 1.16 SOL until it is used or closed.
+5. **What the CLI prints.**
+   - After Ctrl-C it prints nothing (locally: no output, exit 130). The
+     buffer is then found only with step 2.
+   - After an error it prints a 12-word phrase for the buffer keypair and
+     the `solana program close <BUFFER_ADDRESS>` command. This was seen on
+     the local validator on 3 December, when SIMD-0500 refused the v0 file.
+   - `solana-keygen recover -o <BUFFER_KEYPAIR>` turns that phrase back
+     into a keypair file. That command was not run locally.
