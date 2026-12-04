@@ -67,7 +67,7 @@ export function helpNotes(
       ? ""
       : `The price limit has a cap because a sale at the limit lowers the collateral value by the price difference plus the taker fee, ` +
         `and lowers the maintenance margin by the maintenance factor divided by the leverage. ` +
-        `For ${sym}: ${r.maxLeverage}× leverage, ${factor} and ${fee} (${src}) free ${freed}% of the value sold, so the cap is ${(h / 100).toFixed(2)}%. ` +
+        `With ${r.maxLeverage}× leverage, ${factor} and ${fee} (${src}), a sale of ${sym} lowers the maintenance margin by ${freed}% of the value sold, so the price limit plus the taker fee must stay below ${freed}%: for ${sym} the cap is ${(h / 100).toFixed(2)}%. ` +
         `With these values a fill at the price limit still raises the dollar buffer. ` +
         `Arming checks the cap again with the leverage and maintenance factor on chain at that moment.`;
   return {
