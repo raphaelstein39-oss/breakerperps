@@ -74,22 +74,25 @@ function stopAt(l: Leg, scenario: Scenario): number | null {
   return stopReached(stop, l.side, l.mark * (1 - (f * (s + 1e-9)) / 100)) ? s : null;
 }
 
-/** "The account reaches liquidation when SOL is down 6.2%. Your first stop would only trigger at −7.0%." */
-function placesSentence(scenario: Scenario, f: number, liq: number | null, firstStop: number | null): string | null {
-  if (liq === null || firstStop === null) return null;
-  const subject = moveSubject(scenario);
-  const verb = subject === "markets" ? "are" : "is";
-  const way = f * liq >= 0 ? "down" : "up";
-  const size = moveLabel(f * liq).replace(/^[−+]/, "");
-  const stop = moveLabel(f * firstStop);
+/**
+ * "The account reaches the liquidation level at SOL −6.2%. Your first stop, on NVDA, would only trigger
+ * at SOL −7.0%." REPORT-H11 task 2 (H55), SPEC 8.1 (draft 25): both places name the move the way the
+ * slider does, and the second names the market of the first stop.
+ */
+function placesSentence(scenario: Scenario, f: number, liq: number | null, first: { s: number; symbol: string } | null): string | null {
+  if (liq === null || first === null) return null;
+  const at = (s: number) => `${moveSubject(scenario)} ${moveLabel(f * s)}`;
+  const liqAt = at(liq);
+  const stopAt = at(first.s);
+  const on = `Your first stop, on ${first.symbol},`;
   // H52, SPEC 8.1 (draft 23): the same value after rounding is neither "earlier" nor "only".
   const second =
-    stop === moveLabel(f * liq)
-      ? `Your first stop sits at about the same point, at ${stop}.`
-      : firstStop < liq
-        ? `Your first stop would trigger earlier, at ${stop}.`
-        : `Your first stop would only trigger at ${stop}.`;
-  return `The account reaches liquidation when ${subject} ${verb} ${way} ${size}. ${second}`;
+    stopAt === liqAt
+      ? `${on} sits at about the same point, at ${stopAt}.`
+      : first.s < liq
+        ? `${on} would trigger earlier, at ${stopAt}.`
+        : `${on} would only trigger at ${stopAt}.`;
+  return `The account reaches the liquidation level at ${liqAt}. ${second}`;
 }
 
 export function stressFinding(i: FindingInput): Finding {
@@ -155,5 +158,5 @@ export function stressFinding(i: FindingInput): Finding {
         : stopsInAccount === 2
           ? "This account can be liquidated before either stop triggers."
           : `This account can be liquidated before any of its ${stopsInAccount} stops triggers.`;
-  return { sentence, events: numbered, liq, liqWith, stopsInAccount, places: placesSentence(scenario, f, liq, stops[0]?.s ?? null) };
+  return { sentence, events: numbered, liq, liqWith, stopsInAccount, places: placesSentence(scenario, f, liq, stops[0] ? { s: stops[0].s, symbol: stops[0].l.symbol } : null) };
 }
