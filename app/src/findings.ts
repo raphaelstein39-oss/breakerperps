@@ -82,7 +82,13 @@ function placesSentence(scenario: Scenario, f: number, liq: number | null, first
   const way = f * liq >= 0 ? "down" : "up";
   const size = moveLabel(f * liq).replace(/^[−+]/, "");
   const stop = moveLabel(f * firstStop);
-  const second = firstStop < liq ? `Your first stop would trigger earlier, at ${stop}.` : `Your first stop would only trigger at ${stop}.`;
+  // H52, SPEC 8.1 (draft 23): the same value after rounding is neither "earlier" nor "only".
+  const second =
+    stop === moveLabel(f * liq)
+      ? `Your first stop sits at about the same point, at ${stop}.`
+      : firstStop < liq
+        ? `Your first stop would trigger earlier, at ${stop}.`
+        : `Your first stop would only trigger at ${stop}.`;
   return `The account reaches liquidation when ${subject} ${verb} ${way} ${size}. ${second}`;
 }
 
@@ -112,9 +118,15 @@ export function stressFinding(i: FindingInput): Finding {
   for (const { l, s } of stops.filter((x) => x.s <= max + 1e-9).slice(0, 3)) {
     const stop = nearestStop(l)!;
     const beyond = ref !== null && s > ref;
-    const text = beyond
-      ? `${l.symbol} stop at ${dollar(stop.triggerPrice)}, ${pointsBetween(f * s, f * ref)} points after liquidation${effect && acts ? " with the rule" : ""}.`
-      : `${l.symbol} stop at ${dollar(stop.triggerPrice)} is reached.`;
+    const points = beyond ? pointsBetween(f * s, f * ref!) : null;
+    const withTheRule = effect && acts ? " with the rule" : "";
+    // H52: no difference of 0.0 points.
+    const text =
+      points === "0.0"
+        ? `${l.symbol} stop at ${dollar(stop.triggerPrice)}, at about the same point as liquidation${withTheRule}.`
+        : beyond
+          ? `${l.symbol} stop at ${dollar(stop.triggerPrice)}, ${points} points after liquidation${withTheRule}.`
+          : `${l.symbol} stop at ${dollar(stop.triggerPrice)} is reached.`;
     events.push({ kind: "stop", s, b: 0, at: at(s), text, symbol: l.symbol });
   }
   if (effect && acts) {
