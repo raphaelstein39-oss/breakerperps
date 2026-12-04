@@ -109,7 +109,8 @@ a{color:inherit}
 
 /* buttons */
 .darkbtn,.lightbtn,.ghost{display:inline-flex;align-items:center;justify-content:center;gap:9px;border-radius:8px;font-size:14px;font-weight:600;line-height:1.2;min-height:44px;padding:10px 16px;text-decoration:none}
-.darkbtn{background:var(--primary);color:var(--on-primary)}
+/* REPORT-H8 task 1 (H47), SPEC 8: the button for a page's main action is at least 16 px. */
+.darkbtn{background:var(--primary);color:var(--on-primary);font-size:16px}
 .darkbtn:hover:not(:disabled){background:var(--primary-hover)}
 .lightbtn{background:var(--surface);border:1px solid var(--input-line);color:var(--text)}
 .ghost{color:var(--text-2);text-decoration:underline;text-underline-offset:3px}
@@ -361,7 +362,9 @@ a{color:inherit}
 .consequence{font-size:16px;color:var(--on-dark);margin-bottom:12px}
 .consequence b{color:var(--with)}
 .pair{display:flex;align-items:baseline;justify-content:space-between;gap:14px;border-top:1px solid var(--line);padding:9px 0;font-size:14px}
-.pair b{text-align:right;font-weight:600;overflow-wrap:anywhere}
+/* H47: values the reader acts on, in a table or a receipt: 16 px, 14 px below 700 px. */
+.pair b{text-align:right;font-weight:600;overflow-wrap:anywhere;font-size:16px}
+@media (max-width:699px){.pair b{font-size:14px}}
 .summary .pair{border-color:var(--dark-line)}
 .summary .pair span{color:var(--on-dark-2)}
 .summary .bodycopy{color:var(--on-dark)}

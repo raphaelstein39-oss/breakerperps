@@ -353,7 +353,36 @@ async function plainChecks(page) {
         }
       }
     }
-    const SECONDARY = ".note,.fieldhint,.reason,.stand,.moves,.bufferline,.second,small,.trail,.foot,.choices,.about,.permission,.statements,.calc,.context,.rangeends,.thead,.env,.tab,.event,.tag,.legend,label,summary,.pair span,.fielderror,.error,.addr,.txlink,.evtext";
+    // REPORT-H8 task 1 (H47), SPEC 8 (draft 22): text sizes by kind. The one list of what is what:
+    // an element is classed by its own tag or class, else by its nearest classed ancestor; an element
+    // with no class anywhere above it is body text. Order at each level: second line, main action,
+    // value, secondary text.
+    const TEXT_KINDS = [
+      // The second line of a table cell: at least 13 px.
+      { kind: "second line", min: 13, sel: ".second" },
+      // The button for a page's main action: at least 16 px.
+      { kind: "main action", min: 16, sel: ".darkbtn" },
+      // Values the reader acts on, in a table or a receipt: at least 16 px, 14 px below 700 px.
+      { kind: "value", min: 16, narrow: 14, sel: ".pair b, .statusline b, .cell-stop" },
+      // Secondary text: labels, captions, column heads, legends, notes, the digits in markers and the
+      // labels of controls: at least 14 px. Tags first, then named classes.
+      {
+        kind: "secondary",
+        min: 14,
+        sel:
+          "dt, th, label, button, figcaption, legend, summary, small, svg, " +
+          ".note, .fieldhint, .reason, .stand, .moves, .bufferline, .trail, .foot, .choices, .about, .permission, .statements, .calc, .context, .rangeends, .thead, .env, .tab, .event, .tag, .legend, .pair span, .fielderror, .error, .addr, .txlink, .evtext, " +
+          ".evnum, .stepnum, .stepname, .stepline, .collabel, .caption, .inlabel",
+      },
+    ];
+    const narrowPage = window.innerWidth < 700;
+    const kindOf = (e) => {
+      for (let n = e; n && n !== document.body; n = n.parentElement) {
+        const k = TEXT_KINDS.find((k) => n.matches(k.sel));
+        if (k) return k;
+      }
+      return { kind: "body text", min: 16 };
+    };
     // REPORT-H7 task 7 (H42): every visible element that holds text itself, whatever its tag (div and
     // span too) and wherever it stands (header, main, the foot of the page, an open dialog).
     const texts = [...document.body.querySelectorAll("*")].filter(
@@ -365,9 +394,9 @@ async function plainChecks(page) {
       if (cs.textTransform === "uppercase") out.push(`label in capitals: "${t}"`);
       const svg = e instanceof SVGElement;
       const px = parseFloat(cs.fontSize) * (svg ? e.getScreenCTM()?.a ?? 1 : 1);
-      if (px < 12.95) out.push(`text ${px.toFixed(1)} px: "${t}"`);
-      else if (px < 13.95 && !e.closest(".second")) out.push(`text ${px.toFixed(1)} px outside a table cell's second line: "${t}"`);
-      else if (!svg && px < 15.95 && !e.closest(SECONDARY)) out.push(`body text ${px.toFixed(1)} px in ${e.tagName.toLowerCase()}${e.classList.length ? "." + [...e.classList].join(".") : ""}: "${t}"`);
+      const k = kindOf(e);
+      const min = narrowPage && k.narrow ? k.narrow : k.min;
+      if (px < min - 0.05) out.push(`${k.kind} ${px.toFixed(1)} px, want ${min} px, in ${e.tagName.toLowerCase()}${e.classList.length ? "." + [...e.classList].join(".") : ""}: "${t}"`);
     }
     const strings = [document.querySelector("main")?.innerText ?? "", document.querySelector("header")?.innerText ?? "", ...[...document.querySelectorAll("[aria-label],[title],option")].map((e) => e.getAttribute("aria-label") ?? e.getAttribute("title") ?? e.textContent)];
     for (const str of strings) for (const m of str.matchAll(/[^\n·]{0,30}·[^\n·]{0,30}/g)) out.push(`middle dot: "${m[0].trim()}"`);
