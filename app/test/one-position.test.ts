@@ -112,7 +112,9 @@ test("H14c: a trigger the opening scenario never reaches, and an invalid trigger
 test("H14b: a position with nothing open is not named; the screen leaves out the position the rule reduces", () => {
   expect(consequence(ethRule(), [SOL, leg("BTC", 1, 0n, 4, 90_000)]).join(" ")).not.toContain("BTC");
   const t = text(screen([SOL, ETH], "2.2").html);
-  const summary = t.slice(t.indexOf("Consequence"), t.indexOf("Worst accepted outcome"));
+  // H11 task 3 renamed the block; the end of the slice must exist, or the slice would run to the page's end.
+  expect(t.indexOf("Worst accepted fill")).toBeGreaterThan(t.indexOf("Consequence"));
+  const summary = t.slice(t.indexOf("Consequence"), t.indexOf("Worst accepted fill"));
   expect(summary).toContain("Your 2.26 SOL long stays as it is.");
   expect(summary).not.toContain("ETH long stays as it is");
 });
@@ -125,7 +127,7 @@ test("H17: at Position to reduce, still count toward the buffer appears once; th
 });
 
 // REPORT-H6 H31, SPEC 8.2 draft 17: Permission and Deployment stand in the right
-// column under "Worst accepted outcome"; the bar with the button spans both.
+// column under "Worst accepted fill" (named "Worst accepted outcome" until H11); the bar with the button spans both.
 /** The element that opens at `from`, up to its own closing tag (div nesting counted). */
 const element = (html: string, from: number): string => {
   const re = /<(\/?)div\b[^>]*>/g;
