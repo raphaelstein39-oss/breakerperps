@@ -1062,7 +1062,10 @@ for (const vp of VIEWPORTS) {
     for (const want of ["NVDA −5.0% / SOL 0.0%", "NVDA reaches its stop level; SOL does not", "1.78×", "2.09×", "Stop level reached"])
       if (!t.includes(want)) fail(`${vp.name} nvda test`, `lacks "${want}"`);
     // The step buttons name their own moves ("SOL −6.4%: with and without the rule"); the stale check reads the rest (REPORT-H6).
-    const rest = await page.evaluate(() => [...document.querySelector("main").children].filter((e) => !e.matches(".steps")).map((e) => e.textContent).join(" "));
+    // REPORT-H11 task 9 (H62): the headline names the end of the path and is the same in every state;
+    // only that exact sentence is taken out, any other "SOL −6.4%" still fails.
+    const HEADLINE = "With the rule, the account is still open at SOL −6.4% and holds $486 more in this simulation.";
+    const rest = (await page.evaluate(() => [...document.querySelector("main").children].filter((e) => !e.matches(".steps")).map((e) => e.textContent).join(" "))).replace(HEADLINE, "");
     for (const stale of ["SOL −6.4%", "0.91×", "1.39×", "$1,642", "$2,128", "before either stop"]) if (rest.includes(stale)) fail(`${vp.name} nvda test`, `still shows "${stale}"`);
     if (await sideways(page)) fail(`${vp.name} nvda test`, "scrolls sideways");
     await page.screenshot({ path: join(screens, `${vp.name}-compare-nvda-test.png`), fullPage: true });
