@@ -140,3 +140,27 @@ test("H55: no value without what it is a value of", () => {
     expect(places).toMatch(/^The account reaches the liquidation level at (SOL|markets) [−+]\d+\.\d%\. Your first stop, on [A-Z]+, /);
   }
 });
+
+// REPORT-H14 task 3 (H73), SPEC 8.1 (draft 28): with the rule's effect, exactly the same level reads
+// "stays at"; two levels that differ but show the same value read "stays at about"; never the same
+// value twice ("moves from SOL −6.2% to SOL −6.2%").
+const withRule = (maxUnits: number) =>
+  stressFinding({ account: DEMO_ACCOUNT, scenario: paired, legs: demoLegs(), max, rule: { symbol: "SOL", maxUnits, threshold: DEMO_RULE.threshold }, ruleOn: true, opts: DEMO_RULE_OPTIONS });
+
+test("H73: the rule acts but the level is exactly the same: stays at", () => {
+  // A sale of 0 SOL: the line with the rule is the line without it.
+  const f = withRule(0);
+  expect(f.liqWith).toBe(f.liq);
+  expect(f.sentence).toBe("The rule acts at SOL −2.8%, but the liquidation level stays at SOL −6.2%.");
+});
+
+test("H73: the level moves but shows the same value: stays at about, the value named once", () => {
+  // A sale of 1 SOL moves the level from −6.158% to −6.163%: both show as −6.2%.
+  const f = withRule(1);
+  expect(f.liqWith).not.toBe(f.liq);
+  expect(f.sentence).toBe("The rule acts at SOL −2.8%, but the liquidation level stays at about SOL −6.2%.");
+});
+
+test("H73: a move that shows another value still names both", () => {
+  expect(withRule(DEMO_RULE.maxUnits).sentence).toBe("With the rule, the liquidation level moves from SOL −6.2% to SOL −7.6%.");
+});
