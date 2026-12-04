@@ -8,13 +8,13 @@ import type { RuleOptions, Scenario, StressAccount } from "../../packages/core/s
 import { tripPoint, worstAccepted } from "../../packages/core/src/stress";
 import type { DeploymentRecord } from "../../packages/core/src/deployment";
 import type { Leg } from "./account";
+import { moveLabel, moveSubject } from "./stress-view";
 import { priceLimitLine, utc } from "./wording";
 import { armBlocker, parseDraft, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
 
 const ratio = (n: number) => n.toFixed(2) + "×";
 const dollar = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const qty = (n: number, decimals: number) => Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: decimals });
-const fall = (s: number) => (s === 0 ? "0.0%" : "−" + s.toFixed(1) + "%");
 
 /** The form field an error belongs to, so the screen can show it there. */
 export type Field = "threshold" | "symbol" | "max" | "min" | "limit" | "days";
@@ -116,15 +116,19 @@ export function worstOutcome(account: StressAccount, scenario: Scenario, p: Pars
   const t = tripPoint(account, scenario, rule, opts.step);
   const w = worstAccepted(account, scenario, t ?? 0, { symbol: p.leg.symbol, minUnits: p.minUnits, limitBps: p.limitBps });
   const d = p.leg.baseLotsDecimals;
+  // REPORT-H7 task 8 (H43), SPEC 8.1: a place in the scenario is named as on the stress test:
+  // "markets −x%" when every market moves alike, else the moving market's name.
+  const f = scenario.factors[scenario.primary] ?? 1;
+  const at = (s: number) => `${moveSubject(scenario)} ${moveLabel(f * s)}`;
   const done = `${qty(p.minUnits, d)} ${p.leg.symbol} ${p.leg.side === "long" ? "sold" : "bought back"} at exactly the price limit, ${dollar(w.fillPrice)}`;
   const where =
     t === null
       ? `, at the current snapshot: the buffer goes from ${ratio(w.before)} to ${ratio(w.buffer)} (simulated).`
-      : `, when the buffer falls below ${ratio(rule.threshold)} at ${scenario.primary} ${fall(t)}: the buffer goes from ${ratio(w.before)} to ${ratio(w.buffer)} (simulated).`;
+      : `, when the buffer falls below ${ratio(rule.threshold)} at ${at(t)}: the buffer goes from ${ratio(w.before)} to ${ratio(w.buffer)} (simulated).`;
   const after =
     w.liquidationAt === null
       ? " The account can still be liquidated afterwards."
-      : ` The account can still be liquidated afterwards, in this path at ${scenario.primary} ${fall(w.liquidationAt)}.`;
+      : ` The account can still be liquidated afterwards, in this path at ${at(w.liquidationAt)}.`;
   return { value: ratio(w.buffer), tripAt: t, text: `${done}${where} A smaller or worse fill is refused and the rule stays armed.${after}` };
 }
 

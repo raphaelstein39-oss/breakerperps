@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { DEMO_ACCOUNT, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
+import { accountScenarios } from "../../packages/core/src/scenarios";
 import type { Leg } from "../src/account";
 import type { MarketRisk } from "../src/chain";
 import { armBlocker, parseDraft, type Draft, type GateInput } from "../src/rule-form";
@@ -112,4 +113,22 @@ test("F1 stays fail-closed: an account view without a trader account check block
 test("Arm demo rule keeps the confirmed values; it lives in demo-activity.ts, away from the gate", () => {
   const d = demoArm(parsed, 1_800_000_000, 7);
   expect(d).toEqual({ symbol: "SOL", side: "long", threshold: 2.2, maxUnits: 200, minUnits: 160, limitBps: 150, armedAt: 1_800_000_000, expiresAt: 1_800_604_800, local: true });
+});
+
+// REPORT-H7 task 8 (H43), SPEC 8.1 (draft 19): in a scenario that moves every market by the slider value,
+// the rule page names the move as the markets' move wherever it names a place in that scenario (the worst
+// accepted outcome); where only one market moves, the move carries that market's name.
+test("H43: the worst accepted outcome names the markets' move in a scenario that moves every market", () => {
+  const [fallAll, , nvdaOnly] = accountScenarios(DEMO_ACCOUNT.positions);
+  const w = worstOutcome(DEMO_ACCOUNT, fallAll!, parsed, DEMO_RULE_OPTIONS);
+  expect(w.tripAt).not.toBeNull();
+  expect(w.text).toMatch(/when the buffer falls below 2\.20× at markets −\d+\.\d%:/);
+  expect(w.text).toMatch(/in this path at markets −\d+\.\d%\.$/);
+  expect(w.text).not.toMatch(/\b(SOL|NVDA) [−+]\d/);
+  // One market moves: its name.
+  const n = worstOutcome(DEMO_ACCOUNT, nvdaOnly!, parsed, DEMO_RULE_OPTIONS);
+  expect(n.text).not.toContain("markets");
+  if (n.tripAt !== null) expect(n.text).toMatch(/at NVDA −\d+\.\d%/);
+  // The sample's paired scenario is named by SOL, as on the stress test.
+  expect(worstOutcome(DEMO_ACCOUNT, DEMO_SCENARIOS[0]!, parsed, DEMO_RULE_OPTIONS).text).toContain("at SOL −2.8%");
 });
