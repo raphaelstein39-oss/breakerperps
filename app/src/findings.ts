@@ -147,7 +147,7 @@ export function stressFinding(i: FindingInput): Finding {
   else if (effect && !acts) sentence = `The buffer stays above the trigger of ${ratio(rule.threshold)} up to ${at(max)}, so the rule does not act in this range.`;
   else if (effect && liq === null) sentence = `The rule acts at ${at(tp!)}; the buffer stays above 1.00× up to ${at(max)} either way.`;
   else if (effect && liqWith === null) sentence = `With the rule, the account stays above the liquidation level up to ${at(max)}; without it, it reaches the liquidation level at ${at(liq!)}.`;
-  else if (effect && Math.abs(liqWith! - liq!) < 1e-9) sentence = `The rule acts at ${at(tp!)}, but liquidation stays at ${at(liq!)}.`;
+  else if (effect && Math.abs(liqWith! - liq!) < 1e-9) sentence = `The rule acts at ${at(tp!)}, but the liquidation level stays at ${at(liq!)}.`;
   else if (effect) sentence = `With the rule, the liquidation level moves from ${at(liq!)} to ${at(liqWith!)}.`;
   else if (liq === null) sentence = `The buffer stays above 1.00× up to ${at(max)}, the end of this scenario's range.`;
   else if (stopsInAccount === 0) sentence = `This account has no stops and can be liquidated at ${at(liq)}.`;

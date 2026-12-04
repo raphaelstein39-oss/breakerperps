@@ -241,7 +241,7 @@ export function nvdaAtStop(): { stops: StopRow[]; buffer: number; sentence: stri
   const without = evaluate(DEMO_ACCOUNT, sc, s).buffer;
   const tripAt = tripPoint(DEMO_ACCOUNT, sc, rule, DEMO_RULE_OPTIONS.step);
   const w = tripAt !== null && tripAt <= s ? withRule(DEMO_ACCOUNT, sc, s, rule, tripAt, DEMO_RULE_OPTIONS) : null;
-  const below = (b: number) => (b <= 1 ? "Liquidation threshold crossed" : b < DEMO_RULE.threshold ? "Below the trigger, nothing sold" : "Above the trigger");
+  const below = (b: number) => (b <= 1 ? "Liquidation level crossed" : b < DEMO_RULE.threshold ? "Below the trigger, nothing sold" : "Above the trigger");
   return {
     stops: stopRows(demoLegs(), sc, s, false),
     buffer: without,
