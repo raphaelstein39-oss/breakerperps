@@ -263,7 +263,7 @@ git diff fe84cd8..HEAD -- programs/breaker/src
 - SIMD-0500: the v3 file deployed locally with the feature inactive (mainnet
   on 4 December) and active. Write down the status.
 - Balance: the deploy cost 1.161947 SOL on a local validator without a
-  priority fee; on mainnet the rent was 0.84746 SOL (4 December 2026).
+  priority fee; on mainnet the rent was 0.847471 SOL (4 December 2026).
   Keep at least 1.25 SOL for the priority fee and a resumed deploy.
 - `solana-keygen pubkey <PROGRAM_KEYPAIR>` must print
   `FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro`. Otherwise stop.
