@@ -102,7 +102,7 @@ export function stressFinding(i: FindingInput): Finding {
   const withStops = legs.filter((l) => nearestStop(l));
   const stopsInAccount = withStops.length;
   const rises = evaluate(account, scenario, 1).buffer > evaluate(account, scenario, 0).buffer;
-  if (rises) return { sentence: "In this scenario the buffer rises, so the account cannot be liquidated.", events: [], liq: null, liqWith: null, stopsInAccount, places: null };
+  if (rises) return { sentence: "In this scenario the buffer rises, so the account does not reach the liquidation level.", events: [], liq: null, liqWith: null, stopsInAccount, places: null };
 
   const liq = crossing(account, scenario, 1, max);
   const stops = withStops
@@ -115,7 +115,7 @@ export function stressFinding(i: FindingInput): Finding {
   const liqWith = effect && acts ? crossing(account, scenario, 1, max, rule, opts) : null;
 
   const events: Omit<StressEvent, "n">[] = [];
-  if (liq !== null) events.push({ kind: "liq", s: liq, b: 1, at: at(liq), text: effect && acts ? "Liquidation without the rule. The buffer reaches 1.00×." : "Liquidation. The buffer reaches 1.00×." });
+  if (liq !== null) events.push({ kind: "liq", s: liq, b: 1, at: at(liq), text: effect && acts ? "Liquidation level without the rule. The buffer reaches 1.00×." : "Liquidation level. The buffer reaches 1.00×." });
   // The liquidation level the shown line reaches: with the rule's effect, the one with the rule.
   const ref = effect && acts ? liqWith : liq;
   for (const { l, s } of stops.filter((x) => x.s <= max + 1e-9).slice(0, 3)) {
@@ -123,13 +123,14 @@ export function stressFinding(i: FindingInput): Finding {
     const beyond = ref !== null && s > ref;
     const points = beyond ? pointsBetween(f * s, f * ref!) : null;
     const withTheRule = effect && acts ? " with the rule" : "";
-    // H52: no difference of 0.0 points.
-    const text =
-      points === "0.0"
-        ? `${l.symbol} stop at ${dollar(stop.triggerPrice)}, at about the same point as liquidation${withTheRule}.`
-        : beyond
-          ? `${l.symbol} stop at ${dollar(stop.triggerPrice)}, ${points} points after liquidation${withTheRule}.`
-          : `${l.symbol} stop at ${dollar(stop.triggerPrice)} is reached.`;
+    // H52: no difference of 0.0 points. REPORT-H12 task 4 (H65), SPEC 8.1 (draft 27): the same shown
+    // value as the liquidation level, on either side of it, reads "at about the same point".
+    const same = ref !== null && at(s) === at(ref);
+    const text = same
+      ? `${l.symbol} stop at ${dollar(stop.triggerPrice)}, at about the same point as the liquidation level${withTheRule}.`
+      : beyond
+        ? `${l.symbol} stop at ${dollar(stop.triggerPrice)}, ${points} points after the liquidation level${withTheRule}.`
+        : `${l.symbol} stop at ${dollar(stop.triggerPrice)} is reached.`;
     events.push({ kind: "stop", s, b: 0, at: at(s), text, symbol: l.symbol });
   }
   if (effect && acts) {
@@ -137,7 +138,7 @@ export function stressFinding(i: FindingInput): Finding {
     const before = evaluate(account, scenario, tp).buffer;
     const decimals = legs.find((l) => l.symbol === rule.symbol)?.baseLotsDecimals ?? 4;
     events.push({ kind: "sale", s: tp, b: w.bufferAfterTrip, at: at(tp), text: `Breaker sells ${fmtUnits(w.soldUnits, decimals)} ${rule.symbol}: buffer ${ratio(before)} to ${ratio(w.bufferAfterTrip)}.`, symbol: rule.symbol });
-    if (liqWith !== null) events.push({ kind: "liqWith", s: liqWith, b: 1, at: at(liqWith), text: `Liquidation with the rule${liq !== null ? `, instead of ${moveLabel(f * liq)}` : ""}.` });
+    if (liqWith !== null) events.push({ kind: "liqWith", s: liqWith, b: 1, at: at(liqWith), text: `Liquidation level with the rule${liq !== null ? `, instead of ${moveLabel(f * liq)}` : ""}.` });
   }
   const numbered = events.sort((a, b) => a.s - b.s || ORDER[a.kind] - ORDER[b.kind]).map((e, k) => ({ ...e, n: k + 1 }));
 
@@ -145,12 +146,16 @@ export function stressFinding(i: FindingInput): Finding {
   if (ruleOn && rule === null) sentence = "The rule has no position in this account to reduce.";
   else if (effect && !acts) sentence = `The buffer stays above the trigger of ${ratio(rule.threshold)} up to ${at(max)}, so the rule does not act in this range.`;
   else if (effect && liq === null) sentence = `The rule acts at ${at(tp!)}; the buffer stays above 1.00× up to ${at(max)} either way.`;
-  else if (effect && liqWith === null) sentence = `With the rule, the account cannot be liquidated up to ${at(max)}; without it, it can be liquidated at ${at(liq!)}.`;
+  else if (effect && liqWith === null) sentence = `With the rule, the account stays above the liquidation level up to ${at(max)}; without it, it reaches the liquidation level at ${at(liq!)}.`;
   else if (effect && Math.abs(liqWith! - liq!) < 1e-9) sentence = `The rule acts at ${at(tp!)}, but liquidation stays at ${at(liq!)}.`;
-  else if (effect) sentence = `With the rule, liquidation moves from ${at(liq!)} to ${moveLabel(f * liqWith!)}.`;
+  else if (effect) sentence = `With the rule, the liquidation level moves from ${at(liq!)} to ${at(liqWith!)}.`;
   else if (liq === null) sentence = `The buffer stays above 1.00× up to ${at(max)}, the end of this scenario's range.`;
   else if (stopsInAccount === 0) sentence = `This account has no stops and can be liquidated at ${at(liq)}.`;
-  else if (stops.length && stops[0]!.s <= liq) sentence = `The ${stops[0]!.l.symbol} stop level is reached first, at ${at(stops[0]!.s)}, before liquidation at ${at(liq)}.`;
+  else if (stops.length && stops[0]!.s <= liq)
+    sentence =
+      at(stops[0]!.s) === at(liq)
+        ? `The ${stops[0]!.l.symbol} stop level is reached at about the same point as the liquidation level, at ${at(liq)}.`
+        : `The ${stops[0]!.l.symbol} stop level is reached first, at ${at(stops[0]!.s)}, before the liquidation level at ${at(liq)}.`;
   else
     sentence =
       stopsInAccount === 1

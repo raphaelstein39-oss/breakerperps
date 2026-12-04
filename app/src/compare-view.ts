@@ -98,7 +98,7 @@ function collateralHtml(id: CompareStepId): string {
   const side = (label: string, ec: number, buffer: number, state: string) =>
     `<div class="colside"><span class="collabel">${label}</span><b class="dollars${buffer <= 1 ? " critical" : ""}">${money(ec)}</b><p class="colstate note">Buffer ${ratio(buffer)}. ${esc(state)}</p></div>`;
   const state = (buffer: number, liqAt: number | undefined, sold: string): string =>
-    id === "start" ? "Both positions are open." : id === "sale" ? sold : buffer <= 1 ? `Liquidation was reached at SOL ${moveLabel(liqAt!)}.` : "The account is still open.";
+    id === "start" ? "Both positions are open." : id === "sale" ? sold : buffer <= 1 ? `The liquidation level was reached at SOL ${moveLabel(liqAt!)}.` : "The account is still open.";
   const d = shown(st.withEc) - shown(st.withoutEc);
   const when = id === "outcome" ? "on this path" : "at this moment";
   const diff =

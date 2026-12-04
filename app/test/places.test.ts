@@ -74,6 +74,9 @@ test("H32: in a scenario that moves every market alike, the move is the markets'
   const f = stressFinding({ account: DEMO_ACCOUNT, scenario: sc, legs: demoLegs(), max: sliderMax(DEMO_ACCOUNT, sc), rule, ruleOn: false, opts: DEMO_RULE_OPTIONS });
   // NVDA's stop at −5.00%, liquidation at −5.02%: both show as 5.0 (H52).
   expect(f.places).toBe("The account reaches the liquidation level at markets −5.0%. Your first stop, on NVDA, sits at about the same point, at markets −5.0%.");
+  // REPORT-H12 task 4 (H65), SPEC 8.1 (draft 27): the finding names the shared value once, and so does the event.
+  expect(f.sentence).toBe("The NVDA stop level is reached at about the same point as the liquidation level, at markets −5.0%.");
+  expect(f.events.find((e) => e.kind === "stop" && e.symbol === "NVDA")!.text).toMatch(/^NVDA stop at \$[\d.,]+, at about the same point as the liquidation level\.$/);
 });
 
 // REPORT-H10 task 3 (H52), SPEC 8.1 (draft 23): where both places show the same value after rounding,
@@ -90,7 +93,7 @@ test("H52: a first stop just beyond liquidation, the same value after rounding",
   const off = find({ legs });
   const sol = off.events.find((e) => e.kind === "stop" && e.symbol === "SOL")!;
   expect(sol.at).toBe("SOL −6.2%");
-  expect(sol.text).toMatch(/^SOL stop at \$[\d.,]+, at about the same point as liquidation\.$/);
+  expect(sol.text).toMatch(/^SOL stop at \$[\d.,]+, at about the same point as the liquidation level\.$/);
   for (const e of off.events) expect(e.text).not.toContain("0.0 points");
 });
 
@@ -99,11 +102,22 @@ test("H52: a first stop just before liquidation, the same value after rounding",
   const legs = demoLegs().map((l) => (l.symbol === "SOL" ? { ...l, stops: l.stops.map((s) => ({ ...s, triggerPrice: l.mark * (1 - 0.06155) })) } : l));
   const f = find({ legs });
   expect(f.places).toBe("The account reaches the liquidation level at SOL −6.2%. Your first stop, on SOL, sits at about the same point, at SOL −6.2%.");
+  // REPORT-H12 task 4 (H65): the stop comes first, but both show −6.2%: one value, named once.
+  expect(f.sentence).toBe("The SOL stop level is reached at about the same point as the liquidation level, at SOL −6.2%.");
+  const sol = f.events.find((e) => e.kind === "stop" && e.symbol === "SOL")!;
+  expect(sol.text).toMatch(/^SOL stop at \$[\d.,]+, at about the same point as the liquidation level\.$/);
+});
+
+// REPORT-H12 task 4 (H65): a first stop just after the level with the same shown value keeps the
+// finding that names no value ("before either stop triggers"); only the places and the event say so.
+test("H65: a first stop just after the level keeps its finding", () => {
+  const legs = demoLegs().map((l) => (l.symbol === "SOL" ? { ...l, stops: l.stops.map((s) => ({ ...s, triggerPrice: l.mark * (1 - 0.0618) })) } : l));
+  expect(find({ legs }).sentence).toBe("This account can be liquidated before either stop triggers.");
 });
 
 test("H52: values that differ after rounding keep their wording", () => {
   expect(find().places).toBe("The account reaches the liquidation level at SOL −6.2%. Your first stop, on NVDA, would only trigger at SOL −7.0%.");
-  expect(find().events.find((e) => e.symbol === "NVDA")!.text).toBe("NVDA stop at $143.30, 0.8 points after liquidation.");
+  expect(find().events.find((e) => e.symbol === "NVDA")!.text).toBe("NVDA stop at $143.30, 0.8 points after the liquidation level.");
 });
 
 // REPORT-H11 task 2 (H55), SPEC 8.1 (draft 25): both sentences name the move the way the slider does

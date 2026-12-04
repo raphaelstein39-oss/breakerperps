@@ -58,7 +58,7 @@ test("H33: collateral value without and with the rule, buffer and state in words
     "Collateral value at SOL −2.8% (simulated) Without the rule $4,037 Buffer 2.18×. Nothing is sold. With the rule $4,004 Buffer 2.54×. Breaker sold 200 SOL. $33 less with the rule at this moment",
   );
   expect(block(page("outcome"), "card collateral")).toBe(
-    "Collateral value at SOL −6.4% (simulated) Without the rule $1,642 Buffer 0.91×. Liquidation was reached at SOL −6.2%. With the rule $2,128 Buffer 1.39×. The account is still open. $486 more with the rule on this path " +
+    "Collateral value at SOL −6.4% (simulated) Without the rule $1,642 Buffer 0.91×. The liquidation level was reached at SOL −6.2%. With the rule $2,128 Buffer 1.39×. The account is still open. $486 more with the rule on this path " +
       "$1,642 is a calculated continuation with unchanged positions. The rule buys room; it does not rule out liquidation. With the rule the account reaches the liquidation level at SOL −7.6%.",
   );
   // The value without the rule is set apart only while its buffer is at or below 1.00×.
@@ -133,10 +133,10 @@ test("H33: below the chart the numbered events as on the stress test, the line o
   const html = page("outcome");
   expect([...html.matchAll(/<li class="ev[^"]*">([\s\S]*?)<\/li>/g)].map((m) => text(m[1]!))).toEqual([
     "1 SOL −2.8% Breaker sells 200 SOL: buffer 2.18× to 2.54×.",
-    "2 SOL −6.2% Liquidation without the rule. The buffer reaches 1.00×.",
+    "2 SOL −6.2% Liquidation level without the rule. The buffer reaches 1.00×.",
     "3 SOL −7.0% NVDA stop at $143.30 is reached.",
-    "4 SOL −7.6% Liquidation with the rule, instead of −6.2%.",
-    "5 SOL −8.0% SOL stop at $66.30, 0.4 points after liquidation with the rule.",
+    "4 SOL −7.6% Liquidation level with the rule, instead of −6.2%.",
+    "5 SOL −8.0% SOL stop at $66.30, 0.4 points after the liquidation level with the rule.",
   ]);
   expect(text(html)).toContain("The dashed part below 1.00× is a calculated continuation with unchanged positions.");
   const stops = [...html.matchAll(/<div class="card stopstate">([\s\S]*?)<\/div><\/div>/g)].map((m) => text(m[1]!));

@@ -79,9 +79,10 @@ export function sentenceAgrees(cls: AccountClass, sentence: string): boolean {
     case "stopsBeyond":
       return /^This account can be liquidated before (its stop|either stop|any of its \d+ stops) triggers\.$/.test(sentence);
     case "stopFirst":
-      return /^The \S+ stop level is reached first, at /.test(sentence);
+      // REPORT-H12 task 4 (H65): where both show the same value the finding names it once.
+      return /^The \S+ stop level is reached (first, at |at about the same point as the liquidation level, at )/.test(sentence);
     case "notReached":
-      return /^The buffer stays above 1\.00× up to /.test(sentence) || sentence === "In this scenario the buffer rises, so the account cannot be liquidated.";
+      return /^The buffer stays above 1\.00× up to /.test(sentence) || sentence === "In this scenario the buffer rises, so the account does not reach the liquidation level.";
     case "singleMarket":
       return true;
     case "noPosition":

@@ -73,3 +73,18 @@ test("H9: the mixed account opens on rising markets", () => {
 test("H9: maintenance margin of zero with an open position is not classed", () => {
   expect(() => classifyAccount([sol(), eth()], { ec: 3000, mm: 0 })).toThrow(/maintenance margin/);
 });
+
+// REPORT-H12 tasks 3 and 4 (H64, H65): the finding's wording changed; the classes did not. The class
+// still agrees with the sentence the stress test shows.
+test("H12: a first stop at about the same point as the liquidation level is still stopFirst", () => {
+  const liq = classifyAccount([sol(), eth()], { ec: 3000, mm }).liq!;
+  // The SOL stop 0.002 points before the level: both show the same value after rounding.
+  const r = classifyAccount([sol([72 * (1 - (liq - 0.002) / 100)]), eth([3000 * 0.85])], { ec: 3000, mm });
+  expect(r.cls).toBe("stopFirst");
+  expect(r.finding!.sentence).toMatch(/^The SOL stop level is reached at about the same point as the liquidation level, at markets −\d+\.\d%\.$/);
+  expect(sentenceAgrees(r.cls, r.finding!.sentence)).toBe(true);
+});
+
+test("H12: the rising buffer's sentence is notReached", () => {
+  expect(sentenceAgrees("notReached", "In this scenario the buffer rises, so the account does not reach the liquidation level.")).toBe(true);
+});

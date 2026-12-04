@@ -948,7 +948,7 @@ for (const vp of VIEWPORTS) {
       for (const f of await valueFit(page)) fail(where, f);
       for (const f of await stressContent(page, {
         finding: "This account can be liquidated before either stop triggers.",
-        events: ["1 SOL −6.2% Liquidation. The buffer reaches 1.00×.", "2 SOL −7.0% NVDA stop at $143.30, 0.8 points after liquidation.", "3 SOL −8.0% SOL stop at $66.30, 1.8 points after liquidation."],
+        events: ["1 SOL −6.2% Liquidation level. The buffer reaches 1.00×.", "2 SOL −7.0% NVDA stop at $143.30, 0.8 points after the liquidation level.", "3 SOL −8.0% SOL stop at $66.30, 1.8 points after the liquidation level."],
       }))
         fail(where, f);
     }
@@ -968,13 +968,13 @@ for (const vp of VIEWPORTS) {
         await box.check();
         await page.waitForTimeout(100);
         for (const f of await stressContent(page, {
-          finding: "With the rule, liquidation moves from SOL −6.2% to −7.6%.",
+          finding: "With the rule, the liquidation level moves from SOL −6.2% to SOL −7.6%.",
           events: [
             "1 SOL −2.8% Breaker sells 200 SOL: buffer 2.18× to 2.54×.",
-            "2 SOL −6.2% Liquidation without the rule. The buffer reaches 1.00×.",
+            "2 SOL −6.2% Liquidation level without the rule. The buffer reaches 1.00×.",
             "3 SOL −7.0% NVDA stop at $143.30 is reached.",
-            "4 SOL −7.6% Liquidation with the rule, instead of −6.2%.",
-            "5 SOL −8.0% SOL stop at $66.30, 0.4 points after liquidation with the rule.",
+            "4 SOL −7.6% Liquidation level with the rule, instead of −6.2%.",
+            "5 SOL −8.0% SOL stop at $66.30, 0.4 points after the liquidation level with the rule.",
           ],
         }))
           fail(where2, f);

@@ -49,7 +49,7 @@ test("H20: one line says what the buffer is; the right column holds buffer now, 
 test("H20: the events carry their numbers, the slider value and the text", () => {
   const f = stressFinding({ account: DEMO_ACCOUNT, scenario: paired, legs: demoLegs(), max: 9, rule: input().rule, ruleOn: false, opts: DEMO_RULE_OPTIONS });
   expect(text(eventsHtml(f.events))).toBe(
-    "1 SOL −6.2% Liquidation. The buffer reaches 1.00×. 2 SOL −7.0% NVDA stop at $143.30, 0.8 points after liquidation. 3 SOL −8.0% SOL stop at $66.30, 1.8 points after liquidation.",
+    "1 SOL −6.2% Liquidation level. The buffer reaches 1.00×. 2 SOL −7.0% NVDA stop at $143.30, 0.8 points after the liquidation level. 3 SOL −8.0% SOL stop at $66.30, 1.8 points after the liquidation level.",
   );
 });
 

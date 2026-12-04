@@ -29,30 +29,30 @@ test("H20: sample, rule effect off: liquidated before either stop; liquidation, 
   const f = stressFinding(sample());
   expect(f.sentence).toBe("This account can be liquidated before either stop triggers.");
   expect(brief(f)).toEqual([
-    [1, "liq", "SOL −6.2%", "Liquidation. The buffer reaches 1.00×."],
-    [2, "stop", "SOL −7.0%", "NVDA stop at $143.30, 0.8 points after liquidation."],
-    [3, "stop", "SOL −8.0%", "SOL stop at $66.30, 1.8 points after liquidation."],
+    [1, "liq", "SOL −6.2%", "Liquidation level. The buffer reaches 1.00×."],
+    [2, "stop", "SOL −7.0%", "NVDA stop at $143.30, 0.8 points after the liquidation level."],
+    [3, "stop", "SOL −8.0%", "SOL stop at $66.30, 1.8 points after the liquidation level."],
   ]);
 });
 
 test("H20: sample, rule effect on: liquidation moves from −6.2% to −7.6%; sale at −2.8% from 2.18× to 2.54×", () => {
   const f = stressFinding(sample({ ruleOn: true }));
-  expect(f.sentence).toBe("With the rule, liquidation moves from SOL −6.2% to −7.6%.");
+  expect(f.sentence).toBe("With the rule, the liquidation level moves from SOL −6.2% to SOL −7.6%.");
   expect(brief(f)).toEqual([
     [1, "sale", "SOL −2.8%", "Breaker sells 200 SOL: buffer 2.18× to 2.54×."],
-    [2, "liq", "SOL −6.2%", "Liquidation without the rule. The buffer reaches 1.00×."],
+    [2, "liq", "SOL −6.2%", "Liquidation level without the rule. The buffer reaches 1.00×."],
     [3, "stop", "SOL −7.0%", "NVDA stop at $143.30 is reached."],
-    [4, "liqWith", "SOL −7.6%", "Liquidation with the rule, instead of −6.2%."],
-    [5, "stop", "SOL −8.0%", "SOL stop at $66.30, 0.4 points after liquidation with the rule."],
+    [4, "liqWith", "SOL −7.6%", "Liquidation level with the rule, instead of −6.2%."],
+    [5, "stop", "SOL −8.0%", "SOL stop at $66.30, 0.4 points after the liquidation level with the rule."],
   ]);
 });
 
 test("H20: a stop level is reached first (sample, NVDA only, range 10% by SPEC 8.1)", () => {
   const f = stressFinding(sample({ scenario: nvdaOnly }));
-  expect(f.sentence).toBe("The NVDA stop level is reached first, at NVDA −5.0%, before liquidation at NVDA −7.8%.");
+  expect(f.sentence).toBe("The NVDA stop level is reached first, at NVDA −5.0%, before the liquidation level at NVDA −7.8%.");
   expect(brief(f)).toEqual([
     [1, "stop", "NVDA −5.0%", "NVDA stop at $143.30 is reached."],
-    [2, "liq", "NVDA −7.8%", "Liquidation. The buffer reaches 1.00×."],
+    [2, "liq", "NVDA −7.8%", "Liquidation level. The buffer reaches 1.00×."],
   ]);
 });
 
@@ -66,7 +66,7 @@ test("H20: the liquidation level is not reached within the slider range", () => 
 test("H20: an account without stops", () => {
   const f = stressFinding(sample({ legs: demoLegs().map((l) => ({ ...l, stops: [] })) }));
   expect(f.sentence).toBe("This account has no stops and can be liquidated at SOL −6.2%.");
-  expect(brief(f)).toEqual([[1, "liq", "SOL −6.2%", "Liquidation. The buffer reaches 1.00×."]]);
+  expect(brief(f)).toEqual([[1, "liq", "SOL −6.2%", "Liquidation level. The buffer reaches 1.00×."]]);
   expect(f.stopsInAccount).toBe(0);
 });
 
@@ -74,7 +74,7 @@ test("H20: a scenario that raises the buffer says so, with and without the rule'
   const rise = accountScenarios(DEMO_ACCOUNT.positions)[1]!;
   for (const ruleOn of [false, true]) {
     const f = stressFinding(sample({ scenario: rise, max: 50, ruleOn }));
-    expect(f.sentence).toBe("In this scenario the buffer rises, so the account cannot be liquidated.");
+    expect(f.sentence).toBe("In this scenario the buffer rises, so the account does not reach the liquidation level.");
     expect(f.events).toEqual([]);
   }
 });
@@ -102,7 +102,7 @@ test("H20: with the rule's effect, a trigger not reached in range and a liquidat
   // Without the effect, nothing lies in a range that short: the SOL stop (−8.0%) is beyond it.
   expect(stressFinding(sample({ scenario: solOnly, max: 5 })).events).toEqual([]);
   const f = stressFinding(sample({ scenario: solOnly, max: 18, ruleOn: true }));
-  expect(f.sentence).toBe("With the rule, the account cannot be liquidated up to SOL −18.0%; without it, it can be liquidated at SOL −14.2%.");
+  expect(f.sentence).toBe("With the rule, the account stays above the liquidation level up to SOL −18.0%; without it, it reaches the liquidation level at SOL −14.2%.");
   expect(f.events.map((e) => e.kind)).toEqual(["sale", "stop", "liq"]);
   expect(stressFinding(sample({ rule: null, ruleOn: true })).sentence).toBe("The rule has no position in this account to reduce.");
 });
@@ -144,4 +144,6 @@ test("H20: a stop the path moves away from is no event (a short's stop above the
 test("H51: no finding source says the account is liquidated", () => {
   const src = require("node:fs").readFileSync(require("node:path").join(import.meta.dir, "../src/findings.ts"), "utf8");
   expect(src).not.toMatch(/\bis (not )?liquidated\b/);
+  // REPORT-H12 task 3 (H64), SPEC 8.1 (draft 27): no finding says the account cannot be liquidated.
+  expect(src).not.toMatch(/cannot be liquidated/);
 });
