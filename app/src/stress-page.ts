@@ -67,7 +67,11 @@ export function stressPageHtml(i: StressPageInput): string {
   const start = evaluate(i.account, i.scenario, 0).buffer;
   const max = i.max;
   const left =
-    `<div class="stressmain"><div class="heading stresshead"><div><div class="trail">${i.trail}</div><h1 id="finding" class="finding">${esc(f.sentence)}</h1>${f.places ? `<p class="places" id="places">${esc(f.places)}</p>` : ""}</div>${i.action}</div>` +
+    `<div class="stressmain"><div class="heading stresshead"><div><div class="trail">${i.trail}</div><h1 id="finding" class="finding">${esc(f.sentence)}</h1>${f.places ? `<p class="places" id="places">${esc(f.places)}</p>` : ""}` +
+    // REPORT-H11 task 1 (H54), SPEC 8.1 (draft 25): for the sample account the comparison is the page's
+    // main action, directly below the finding and before "Open your account", at every width.
+    (demo ? `<div class="findactions"><button class="darkbtn" id="comparebtn" data-nav="compare">Compare with and without Breaker</button>${i.action}</div></div>` : `</div>${i.action}`) +
+    `</div>` +
     `<section class="stresspanel" aria-labelledby="charttitle"><div class="charthead"><h2 id="charttitle">${esc(chartTitle(i.scenario))}</h2><label class="effecttoggle"><input type="checkbox" id="ruleeffect" ${i.ruleOn ? "checked" : ""}> Show the effect of the proposed rule</label></div>` +
     `<p class="bufferline">The buffer is the collateral value divided by the maintenance margin.</p><div id="chart"></div>` +
     `<ol class="events" id="events" aria-label="Along this scenario">${eventsHtml(f.events)}</ol>` +
@@ -80,7 +84,7 @@ export function stressPageHtml(i: StressPageInput): string {
     `<div class="rangehead"><label for="shock" id="rangelabel"></label><output id="out" for="shock"></output></div><input id="shock" class="range" type="range" min="0" max="${max}" step=".1" value="${i.shock}"><div class="rangeends"><span>0%</span><span>${moveLabel(factor(i.scenario) * max)}</span></div><p class="moves" id="moves"></p>` +
     `<div class="inscenario"><span class="inlabel">Buffer in this scenario (simulated)</span><b class="valuefit" id="b1"></b></div><p class="chip" id="chip"></p><p class="verdict" id="verdict"></p><p class="ruleout" id="ruleout" role="status"></p></section>`;
   const stops = `<section class="card stopscard" aria-labelledby="stoptitle"><div class="cardhead"><h2 id="stoptitle">Positions and stops</h2><p class="stand" id="stopcount"></p></div><div class="tablewrap" role="table" aria-label="Positions and stops"><div class="row thead" role="row"><div role="columnheader">Position</div><div class="mark" role="columnheader">Mark</div><div role="columnheader">In scenario</div><div role="columnheader">Stop</div></div><div id="rows" role="rowgroup"></div></div></section>`;
-  const actions = `<div class="sideactions">${demo ? `<button class="darkbtn" data-nav="compare">Compare with and without Breaker</button>` : ""}<button class="${demo ? "lightbtn" : "darkbtn"}" data-nav="rule">${ruleAction(i.kind === "account" && !!i.canArm)}</button></div><details class="metrics"><summary>Margin breakdown</summary><dl id="margins"></dl></details>`;
+  const actions = `<div class="sideactions"><button class="${demo ? "lightbtn" : "darkbtn"}" data-nav="rule">${ruleAction(i.kind === "account" && !!i.canArm)}</button></div><details class="metrics"><summary>Margin breakdown</summary><dl id="margins"></dl></details>`;
   return `${i.snapshot}<div class="stressgrid">${left}<aside class="stressside" aria-label="Buffer, scenario and positions">${now}${scenario}${stops}${actions}</aside></div>${i.footer}`;
 }
 

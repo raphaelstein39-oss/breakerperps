@@ -60,3 +60,32 @@ test("H20: the chart title names the moving market, or all markets", () => {
   expect(chartTitle({ ...paired, factors: { SOL: 1, NVDA: 0 } })).toBe("Account buffer as SOL falls");
   expect(chartTitle({ ...paired, factors: { SOL: -1, ETH: -1 } })).toBe("Account buffer as markets rise");
 });
+
+// REPORT-H11 task 1 (H54), SPEC 8.1 (draft 25): for the sample account the button that opens the
+// comparison stands directly below the finding, before "Open your account", and is the page's main
+// action; the right column keeps only the way to the rule page. A real account is unchanged.
+const OPEN = `<button class="lightbtn" id="openyouraccount">Open your account</button>`;
+test("H54: the sample's comparison button below the finding, before Open your account", () => {
+  const html = stressPageHtml(input({ action: OPEN }));
+  expect(html).toContain('<button class="darkbtn" id="comparebtn" data-nav="compare">Compare with and without Breaker</button>');
+  const at = (needle: string) => html.indexOf(needle);
+  expect(at('id="places"')).toBeLessThan(at('id="comparebtn"'));
+  expect(at('id="comparebtn"')).toBeLessThan(at('id="openyouraccount"'));
+  expect(at('id="openyouraccount"')).toBeLessThan(at('id="chart"'));
+  // Nothing but the places sentence between the finding and the button row.
+  expect(html).toMatch(/<p class="places" id="places">[^<]*<\/p><div class="findactions"><button class="darkbtn" id="comparebtn"/);
+  const side = html.slice(html.indexOf('<div class="sideactions">'));
+  expect(side).not.toContain('data-nav="compare"');
+  expect(side).toMatch(/^<div class="sideactions"><button class="lightbtn" data-nav="rule">Preview a rule<\/button><\/div>/);
+  expect(html.match(/class="darkbtn"/g)!.length).toBe(1);
+});
+
+test("H54: a real account keeps its heading and right column", () => {
+  const html = stressPageHtml(input({ kind: "account", action: OPEN }));
+  expect(html).not.toContain("comparebtn");
+  expect(html).not.toContain("findactions");
+  expect(html).not.toContain('data-nav="compare"');
+  // The action stays beside the heading's text block, as before.
+  expect(html).toMatch(/<\/h1>(<p class="places" id="places">[^<]*<\/p>)?<\/div><button class="lightbtn" id="openyouraccount">Open your account<\/button><\/div>/);
+  expect(html).toContain('<div class="sideactions"><button class="darkbtn" data-nav="rule">Preview a rule</button></div>');
+});

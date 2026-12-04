@@ -194,6 +194,28 @@ async function stressLayout(page, w) {
       if (rects[3][1].left < leftRight - 1) out.push("the right column (Buffer now) is not to the right of the chart");
       if (rects[3][1].top > rects[1][1].top) out.push("the right column does not start beside the finding");
     } else out.push(...chain(rects));
+    // REPORT-H11 task 1 (H54), SPEC 8.1 (draft 25): for the sample account the button that opens the
+    // comparison stands directly below the finding, before "Open your account", at every width, and is
+    // the page's main action; the right column no longer holds it. A real account has neither.
+    const sample = /Sample/.test(document.querySelector("#accountlink")?.textContent ?? "");
+    const cmp = document.querySelector("#comparebtn");
+    if (document.querySelector(".sideactions [data-nav=compare]")) out.push("the comparison button is still in the right column");
+    if (!sample && cmp) out.push("a real account shows the comparison button");
+    if (sample) {
+      if (!cmp || cmp.offsetParent === null) out.push("no visible comparison button below the finding");
+      else {
+        const c = cmp.getBoundingClientRect();
+        const lead = (document.querySelector("#places") ?? document.querySelector("#finding")).getBoundingClientRect();
+        const open = document.querySelector("#openyouraccount")?.getBoundingClientRect();
+        const chartTop = document.querySelector(".stresspanel").getBoundingClientRect().top;
+        if (!cmp.classList.contains("darkbtn")) out.push("the comparison button is not the main action (darkbtn)");
+        if (c.top < lead.bottom - 1) out.push("the comparison button is not below the finding");
+        if (c.bottom > chartTop + 1) out.push("the comparison button is not above the chart");
+        if (c.top - lead.bottom > 40) out.push(`the comparison button stands ${Math.round(c.top - lead.bottom)} px below the finding`);
+        if (!open) out.push('no "Open your account"');
+        else if (!(c.top < open.top - 1 || (Math.abs(c.top - open.top) <= 1 && c.left < open.left))) out.push('the comparison button does not come before "Open your account"');
+      }
+    }
     // Content up to 1720 px with 56 px side padding (design/wide/README.md): from 1832 px it is exactly 1720 wide.
     const main = document.querySelector("main").getBoundingClientRect();
     if (w >= 1832 && Math.abs(main.width - 1720) > 1) out.push(`the content is ${Math.round(main.width)} px wide, not 1720`);
@@ -266,7 +288,12 @@ async function compareLayout(page, w, step) {
     for (const [n, r] of rects) if (!r) out.push(`no ${n}`);
     if (rects.some(([, r]) => !r)) return out;
     const below = (list) => list.slice(1).map((x, k) => (x[1].top >= list[k][1].bottom - 1 ? null : `${x[0]} is not below ${list[k][0]}`)).filter(Boolean);
-    if (w >= 1200) {
+    // REPORT-H11 task 8 (H61): below 700 px the block with the two collateral values stands before the
+    // chart; from 700 px the order stays.
+    if (w < 700) {
+      const coll = rects.find(([n]) => n === "Collateral value");
+      out.push(...below([coll, ...rects.filter(([n]) => n !== "Collateral value")]));
+    } else if (w >= 1200) {
       out.push(...below(rects.slice(0, 3)), ...below(rects.slice(3)));
       const leftRight = Math.max(...rects.slice(0, 3).map(([, r]) => r.right));
       if (rects[3][1].left < leftRight - 1) out.push("the right column is not to the right of the chart");

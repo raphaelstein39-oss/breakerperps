@@ -235,6 +235,9 @@ a{color:inherit}
 .second{display:block;font-size:13px;color:var(--text-2);font-weight:400}
 .second.reached{color:var(--critical);font-weight:600}
 .sideactions{display:flex;flex-direction:column;gap:10px}
+/* REPORT-H11 task 1 (H54): the sample's comparison button and "Open your account" in one row below the finding. */
+.findactions{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
+.findactions button{min-height:48px;font-size:16px}
 .sideactions button{width:100%;min-height:48px;font-size:16px}
 @media (min-width:1200px){
   .stressgrid{grid-template-columns:minmax(0,1fr) 480px;column-gap:32px}
@@ -331,6 +334,10 @@ a{color:inherit}
   .step{flex:1 1 0;min-height:56px;padding:8px 10px;gap:8px}
   .stepline{display:none}
   .stepnow{display:block;font-size:14px;color:var(--text-2);margin-top:8px}
+  /* REPORT-H11 task 8 (H61): the block with the two collateral values comes before the chart. */
+  .cmpgrid{display:flex;flex-direction:column;gap:16px}
+  .cmpmain,.cmpside{display:contents}
+  .cmpside .collateral{order:-1}
 }
 @media (max-width:420px){
   .step{flex-direction:column;justify-content:center;gap:2px;padding:6px 4px;text-align:center}
