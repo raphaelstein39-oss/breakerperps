@@ -8,6 +8,7 @@ import {
   demoRevoke,
   demoStatusLines,
   localExecution,
+  newestFirst,
   permissionLine,
   ruleLine,
   type DemoArmed,
@@ -46,14 +47,16 @@ test("Simulate fill executes where the rule trips: the comparison's sale, SOL �
   const r = st.receipt!;
   expect([r.move, r.before, r.after]).toEqual([`SOL −${sale.sol.toFixed(1)}%`, sale.without.toFixed(2) + "×", sale.with.toFixed(2) + "×"]);
   expect([r.move, r.before, r.after]).toEqual(["SOL −2.8%", "2.18×", "2.54×"]);
+  // REPORT-H11 task 5 (H58): the title names action and amount; the move moves into the rows.
+  expect(r.title).toBe("Sold 200 of 400 SOL");
   expect(r.rows).toEqual([
+    ["Price move", "SOL −2.8%"],
     ["Sold", "200 SOL of 400"],
     ["Fill price", "$69.91 (99.8% of the mark)"],
     ["Signed minimum sale price", "$69.00 (98.5% of the mark)"],
     ["Fee", "$4.89"],
     ["Position left", "200 SOL long"],
   ]);
-  expect(r.recorded).toBe("Recorded at execution");
   expect(r.label).toBe("Local example, simulated, nothing on chain");
   expect(demoStatusLines(st).map((l) => l.value)).toEqual(["Executed once", "Used up"]);
   expect(st.events.at(-1)).toEqual({ title: "Position reduced", detail: "At SOL −2.8%: 200 SOL sold at $69.91, buffer 2.18× → 2.54×, recorded at execution.", tag: "Local example" });
@@ -91,4 +94,15 @@ test("the demo path imports no gate, wallet, transaction or chain code", () => {
   const src = readFileSync(new URL("../src/demo-activity.ts", import.meta.url), "utf8");
   const imports = [...src.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
   for (const banned of ["./actions", "./wallet", "./tx", "./rpc", "./chain", "./revoke", "./rule-form", "./rule-view"]) expect(imports).not.toContain(banned);
+});
+
+// REPORT-H11 task 5 (H58), SPEC 8.3 (draft 25): the activity list shows the newest entry first.
+test("H58: the demo log, newest first", () => {
+  const armedState = demoArmedState(armed());
+  const declinedState = demoAttempt(armedState, paired, 4.2, true);
+  const st = demoAttempt(declinedState, paired, 4.2, false);
+  expect(st.events.map((e) => e.title)).toEqual(["Rule armed", "Execution refused. Nothing changed.", "Position reduced"]);
+  expect(newestFirst(st.events).map((e) => e.title)).toEqual(["Position reduced", "Execution refused. Nothing changed.", "Rule armed"]);
+  // The state keeps the order it happened in; only the list is shown newest first.
+  expect(st.events[0]!.title).toBe("Rule armed");
 });

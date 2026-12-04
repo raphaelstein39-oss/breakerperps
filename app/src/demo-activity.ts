@@ -74,13 +74,17 @@ export interface DemoEvent {
 }
 
 export interface DemoReceipt {
+  /** REPORT-H11 task 5 (H58): action and amount, e.g. "Sold 200 of 400 SOL". */
+  title: string;
   move: string;
   before: string;
   after: string;
   rows: [string, string][];
-  recorded: string;
   label: string;
 }
+
+/** REPORT-H11 task 5 (H58), SPEC 8.3 (draft 25): the list shows the newest entry first; the state keeps the order it happened in. */
+export const newestFirst = <T>(events: readonly T[]): T[] => [...events].reverse();
 
 export interface DemoState {
   armed: DemoArmed;
@@ -141,17 +145,18 @@ export function demoAttempt(state: DemoState, scenario: Scenario, upTo: number, 
   if (x.kind === "declined") return declined(x.reason);
   const pct = (100 - a.limitBps / 100).toFixed(2).replace(/\.?0+$/, "");
   const receipt: DemoReceipt = {
+    title: `${a.side === "long" ? "Sold" : "Bought back"} ${x.sold} of ${x.total} ${a.symbol}`,
     move: where(x.at),
     before: ratio(x.beforeBuffer),
     after: ratio(x.afterBuffer),
     rows: [
+      ["Price move", where(x.at)],
       ["Sold", `${x.sold} ${a.symbol} of ${x.total}`],
       ["Fill price", `${dollar(x.fillPrice)} (99.8% of the mark)`],
       [a.side === "long" ? "Signed minimum sale price" : "Signed maximum buy price", `${dollar(x.floor)} (${a.side === "long" ? pct : (100 + a.limitBps / 100).toFixed(2).replace(/\.?0+$/, "")}% of the mark)`],
       ["Fee", dollar(x.fee)],
       ["Position left", `${x.left} ${a.symbol} ${a.side}`],
     ],
-    recorded: "Recorded at execution",
     label: `${LOCAL}, simulated, nothing on chain`,
   };
   return {

@@ -206,3 +206,17 @@ test("task 1: live activity without a rule and with an expired rule, in both sta
     expect(labels(liveActivityHtml(input({ rule: solRule({ expiresAt: 1n }), state: "expired", permission: "expired", canArm })))).toEqual([want]);
   }
 });
+
+// REPORT-H11 task 5 (H58), SPEC 8.3 (draft 25): the live receipt keeps its title ("Bought back 0.5405
+// BTC") and labels its two buffer values "Buffer before execution" and "Buffer immediately after
+// execution". The live log keeps the order the chain read returns, newest first (chain.ts activity).
+test("H58: the live receipt's two buffer values and the log's order", () => {
+  const r = solRule({ status: "tripped" });
+  const t = text(liveActivityHtml(input({ rule: r, state: "tripped", permission: "used-up", events: [event("T2", "trip", tripLog), event("T1", "arm", armLog(r))] })));
+  expect(t).toContain("Buffer before execution");
+  expect(t).toContain("Buffer immediately after execution");
+  expect(t).not.toContain("Before, recorded at execution");
+  const log = t.slice(t.indexOf("Activity log"));
+  expect(log.indexOf("Position reduced")).toBeGreaterThan(-1);
+  expect(log.indexOf("Position reduced")).toBeLessThan(log.indexOf("Rule armed"));
+});

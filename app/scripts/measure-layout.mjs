@@ -824,7 +824,7 @@ async function liveActivity(page, vp, stateChecks) {
     const SIG = "3eqmajdh5dD6PdszJYypEgYzSYxVCdmVimRQmevsKp6wxpfXuG7AgMGF7DfvHkLM3wrveyFmmboP2byCEwGfnqLr";
     const LIVE = {
       armed: { want: ["Rule armed", "Armed", "Granted (1 order)", "buy back up to 0.5405 BTC", "Minimum fill0.0001 BTC", "Maximum buy price101% of the mark at execution", "Shown in the keeper's own log", "Fixture, not a live account"], links: 0 },
-      executed: { want: ["Executed once", "Used up", "Bought back 0.5405 BTC", "0.5405 BTC short → flat", "0.0001–0.5405 BTC", "Buffer immediately after execution", "Position reduced"], links: 3 },
+      executed: { want: ["Executed once", "Used up", "Bought back 0.5405 BTC", "0.5405 BTC short → flat", "0.0001–0.5405 BTC", "Buffer before execution", "Buffer immediately after execution", "Position reduced"], links: 3 },
       expired: { want: ["Rule expired", "Expired", "can no longer execute", "arming a new rule replaces it", "Preview a rule"], links: 0 },
       leftover: { want: ["No rule armed", "Granted, rule disarmed (arming nonce 7)", "Connect wallet"], links: 0 },
       unreadable: { want: ["Executed once", "Details could not be read from the transaction log.", "Account buffer now"], links: 3 },
@@ -1094,8 +1094,11 @@ for (const vp of VIEWPORTS) {
     await page.screenshot({ path: join(screens, `${vp.name}-flow-armed.png`), fullPage: true });
     await page.click("#demofill");
     const done = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
-    for (const want of ["Executed once", "Used up", "SOL −2.8%", "2.18×", "2.54×", "recorded at execution"])
+    for (const want of ["Executed once", "Used up", "SOL −2.8%", "2.18×", "2.54×", "recorded at execution", "Sold 200 of 400 SOL", "Buffer before execution", "Buffer immediately after execution"])
       if (!done.includes(want)) fail(`${vp.name} flow`, `activity after "Simulate fill" lacks "${want}"`);
+    // REPORT-H11 task 5 (H58), SPEC 8.3 (draft 25): the log shows the newest entry first.
+    const order = await page.evaluate(() => [...document.querySelectorAll(".event b")].map((b) => b.textContent.trim()));
+    if (order[0] !== "Position reduced" || order.at(-1) !== "Rule armed") fail(`${vp.name} flow`, `the activity log is not newest first: ${order.join(" / ")}`);
     await stateChecks(`${vp.name} flow executed`);
     await page.screenshot({ path: join(screens, `${vp.name}-flow-activity.png`), fullPage: true });
 
