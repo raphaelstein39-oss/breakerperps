@@ -242,3 +242,21 @@ test("H69: the read date does not stand in the same parenthesis as the taker fee
     "With 25× leverage and maintenance factor 50% (mainnet values, read from chain on 2 December 2026) and a taker fee of 0.035% (a fixed value in the Breaker program, not read from chain), a sale of SOL lowers",
   );
 });
+
+// REPORT-H14 task 4 (H74), SPEC 8.2 (draft 28): where the chain stores a maintenance factor above 50%,
+// the page names 50% as the factor the cap uses and says so in the same bracket as the date, with this
+// wording. On mainnet SOL, BTC and ETH store 50% (read 2 December), so only a stored 67% shows it.
+test("H74: a stored factor above 50% is named in the dated bracket, the cap uses 50%", () => {
+  const high = { assetId: 0, maxLeverage: 25n, maintenanceFactorBps: 6700 };
+  const account = helpNotes(SOL, high, "account", false, Date.UTC(2026, 11, 4, 15, 36)).why;
+  expect(account).toContain(
+    "With 25× leverage and maintenance factor 50% (read from the perp asset map on chain at 2026-12-04 15:36 UTC; stored 67%, the cap uses at most 50%) and a taker fee of 0.035%",
+  );
+  const demo = helpNotes(SOL, high, "demo", false).why;
+  expect(demo).toContain("maintenance factor 50% (mainnet values, read from chain on 2 December 2026; stored 67%, the cap uses at most 50%)");
+  // The cap is the one for 50%: 2.00% of the value sold, 1.96% after the fee.
+  expect(demo).toContain("lowers the maintenance margin by 2.00% of the value sold");
+  expect(demo).toContain("for SOL the cap is 1.96%");
+  // At 50% stored there is no note.
+  expect(helpNotes(SOL, risk(0), "demo", false).why).not.toContain("stored");
+});
