@@ -82,8 +82,10 @@ binary.
 | --- | --- | --- | --- |
 | File | 166,488 bytes, `e_machine` 247, `e_flags` 3 | 166,392 bytes, `e_machine` 247, `e_flags` 3 | 175,784 bytes, `e_machine` 263, `e_flags` 0 |
 | SHA-256 | `551b51b778d7192f4967261c3f87fe6d5c941060b20ac0a386e5772069aa831b` | `9b208cd7b88d518581737c006ba277a9a73b80d90b3d5ea8eb6f1fffe329c404` | `e6305de1…2437ee97` |
-| Rent, programdata account (file + 45 bytes) | 1.15996056 SOL (`solana rent 166533`) | 1.1592924 SOL | 1.22466072 SOL |
-| Rent, program account (36 bytes) | 0.00114144 SOL | 0.00114144 SOL | 0.00114144 SOL |
+| Rent on mainnet, programdata account (file + 45 bytes), 5,080 lamports per byte, measured at the deploy on 4 December 2026 | 0.84663788 SOL | not deployed | not deployed |
+| Rent on mainnet, program account (36 bytes), same rate | 0.00083312 SOL | not deployed | not deployed |
+| Rent, programdata account, local validator (6,960 lamports per byte) | 1.15996056 SOL (`solana rent 166533`) | 1.1592924 SOL | 1.22466072 SOL |
+| Rent, program account, local validator (6,960 lamports per byte) | 0.00114144 SOL | 0.00114144 SOL | 0.00114144 SOL |
 | Paid by the deployer on a local validator, all in | 1.161947 SOL: the two rents and 169 fees of 5,000 lamports | 1.16127884 SOL | 1.22669216 SOL |
 | Program suites, `BREAKER_SO` on this file | 79 and 95 passed, 0 skipped | 49 and 65 passed, 0 skipped (with the v3 and arm-cost tests) | 47 and 62 passed, 0 skipped (2 December, before the v3 and arm-cost tests) |
 | Compute units, arm transaction (create permission, set permission, arm) | 43,168 | 43,170 | 43,178 |
@@ -108,13 +110,25 @@ trip and the same for arm.
 With `--with-compute-unit-price 1` the same deploy cost 45,176 lamports more
 (1.161992176 SOL), on a local validator.
 
+**Rent on mainnet is lower than on the local validator.**
+- At the deploy on 4 December 2026 the programdata account on mainnet held
+  0.84663788 SOL and the program account 0.00083312 SOL. That is 5,080
+  lamports per byte (SIMD-0437-2), and `solana rent 166533` and `solana rent 36`
+  against mainnet gave the same values.
+- A local validator (solana-cli 4.1.2) charged 6,960 lamports per byte, even
+  with that feature active.
+- The rate can fall further with later stages of SIMD-0437. On 4 December the
+  stages for 2,575, 1,322 and 696 lamports per byte were inactive on mainnet.
+- Read it against mainnet again before an upgrade, for example
+  `solana rent <bytes> -u "$DEPLOY_RPC_URL"`.
+
 The fixture numbers understate a real book: the keeper's trip against a cloned
 mainnet account and order book used 302,394 compute units. The keeper sets
 the limit from a simulation (plus 20%), so this needs no change.
 
 The deploy first writes a buffer account of the same size and then moves
-its lamports into the programdata account, so about 1.16 SOL plus fees is
-needed once. A later upgrade needs a second buffer of the new size for the
+its lamports into the programdata account, so about 0.85 SOL plus fees is
+needed once on mainnet (4 December 2026; 1.16 SOL on a local validator). A later upgrade needs a second buffer of the new size for the
 duration of the upgrade; its lamports come back when it is consumed.
 
 `solana program deploy` without `--max-len` allocates exactly the file
@@ -248,7 +262,8 @@ git diff fe84cd8..HEAD -- programs/breaker/src
   Write down a different version.
 - SIMD-0500: the v3 file deployed locally with the feature inactive (mainnet
   on 4 December) and active. Write down the status.
-- Balance: the deploy cost 1.161947 SOL locally without a priority fee.
+- Balance: the deploy cost 1.161947 SOL on a local validator without a
+  priority fee; on mainnet the rent was 0.84746 SOL (4 December 2026).
   Keep at least 1.25 SOL for the priority fee and a resumed deploy.
 - `solana-keygen pubkey <PROGRAM_KEYPAIR>` must print
   `FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro`. Otherwise stop.
@@ -423,7 +438,8 @@ VITE_RPC_URL=https://example.invalid bun run --cwd app build && grep -rl "<COMMI
      of 50,000 lamports is fees. I did not separate the close's own fee
      from writes still landing after Ctrl-C.
    - Each new deploy without `--buffer` opens another buffer that holds
-     about 1.16 SOL until it is used or closed.
+     the rent for the whole file (0.85 SOL on mainnet on 4 December 2026)
+     until it is used or closed.
 5. **What the CLI prints.**
    - After Ctrl-C it prints nothing (locally: no output, exit 130). The
      buffer is then found only with step 2.
