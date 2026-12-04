@@ -2,7 +2,7 @@
 // main.ts and the measurement's account fixture render the same page. No
 // state: main.ts passes what it holds (form, gate result, chain reads).
 
-import { defaultPriceLimitBps, highestAcceptedBps } from "../../packages/core/src/cap";
+import { defaultPriceLimitBps, highestAcceptedBps, MAX_MAINTENANCE_FACTOR_BPS, TAKER_FEE_MICRO } from "../../packages/core/src/cap";
 import type { DeploymentRecord } from "../../packages/core/src/deployment";
 import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
 import { tripPoint, withRule, type RuleOptions, type Scenario, type StressAccount } from "../../packages/core/src/stress";
@@ -36,19 +36,45 @@ export function worstHtml(p: Parsed | null, account: StressAccount, scenario: Sc
  * under "About these limits". `risksLoading`: a real account whose market
  * risks are still being read.
  */
-export function helpNotes(l: Leg | undefined, r: MarketRisk | null, kind: "demo" | "account", risksLoading: boolean): { markets: string; cap: string; rest: string } {
+export function helpNotes(
+  l: Leg | undefined,
+  r: MarketRisk | null,
+  kind: "demo" | "account",
+  risksLoading: boolean,
+  risksReadAt?: number,
+): { markets: string; cap: string; rest: string; why: string } {
   // Review H14a, then the markets note (H17: without its second half, which repeated H14a).
   const markets =
     "One rule reduces one position, once. Your other positions are not touched and still count toward the buffer. Only crypto positions (SOL, BTC, ETH) can be reduced in v1.";
-  if (!l) return { markets, cap: "", rest: "" };
+  if (!l) return { markets, cap: "", rest: "", why: "" };
   const rest = `The rule applies to whatever ${esc(l.symbol)} ${l.side} position is open when it executes, until it expires, including one you close and open again.`;
-  if (!r) return { markets, cap: kind === "account" && risksLoading ? READING_CAP : "The price cap could not be read from chain; arming is disabled.", rest };
+  if (!r) return { markets, cap: kind === "account" && risksLoading ? READING_CAP : "The price cap could not be read from chain; arming is disabled.", rest, why: "" };
+  // REPORT-H11 task 3 (H56), SPEC 8.2 and 9 (draft 25): at the field only the cap; why it exists, and
+  // the values it was calculated with, under "About these limits". `arm` uses the smaller of 50% and
+  // the stored maintenance factor (packages/core/src/cap.ts), so the page names the one used.
   const h = highestAcceptedBps(r.maxLeverage, r.maintenanceFactorBps);
-  const src = kind === "demo" ? "mainnet values, read from chain on 2 December 2026" : "read from the perp asset map on chain";
+  const sym = esc(l.symbol);
+  const src =
+    kind === "demo"
+      ? "mainnet values, read from chain on 2 December 2026"
+      : `read from the perp asset map on chain${risksReadAt === undefined ? "" : ` at ${utc(Math.floor(risksReadAt / 1000))}`}`;
+  const usedBps = Math.min(r.maintenanceFactorBps, MAX_MAINTENANCE_FACTOR_BPS);
+  const factor = `maintenance factor ${(usedBps / 100).toFixed(0)}%${usedBps !== r.maintenanceFactorBps ? ` (stored ${(r.maintenanceFactorBps / 100).toFixed(0)}%, the cap uses at most 50%)` : ""}`;
+  const fee = `taker fee ${Number(TAKER_FEE_MICRO) / 10_000}%`;
+  const freed = ((usedBps / 100) / Number(r.maxLeverage)).toFixed(2);
+  const why =
+    h === null
+      ? ""
+      : `The price limit has a cap because a sale at the limit lowers the collateral value by the price difference plus the taker fee, ` +
+        `and lowers the maintenance margin by the maintenance factor divided by the leverage. ` +
+        `For ${sym}: ${r.maxLeverage}× leverage, ${factor} and ${fee} (${src}) free ${freed}% of the value sold, so the cap is ${(h / 100).toFixed(2)}%. ` +
+        `With these values a fill at the price limit still raises the dollar buffer. ` +
+        `Arming checks the cap again with the leverage and maintenance factor on chain at that moment.`;
   return {
     markets,
-    cap: `For ${esc(l.symbol)} the price limit must stay below the cap: at most ${h === null ? "—" : (h / 100).toFixed(2) + "%"} (${r.maxLeverage}× leverage, maintenance factor ${(r.maintenanceFactorBps / 100).toFixed(0)}%, ${src}), so every accepted fill raises the dollar buffer.`,
+    cap: h === null ? `For ${sym} no price limit is within the cap.` : `For ${sym} the price limit can be at most ${(h / 100).toFixed(2)}%.`,
     rest,
+    why,
   };
 }
 
@@ -83,9 +109,9 @@ export interface RuleScreenInput {
   risk: MarketRisk | null;
   risksLoading: boolean;
   account: StressAccount;
-  /** The scenario of the worst accepted outcome. */
-  scenario: Scenario;
-  /** The scenario the stress test opens with (review H14c). */
+  /** When the market risks were read (ms), for the cap's derivation; undefined for the sample. */
+  risksReadAt?: number;
+  /** The scenario the stress test opens with (review H14c); the worst accepted fill is computed in it (H11). */
   opening: Scenario;
   opts: RuleOptions;
   accountName: string;
@@ -121,7 +147,7 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
   const blocker = i.blocker;
   const l = i.legs.find((x) => x.symbol === draft.symbol);
   const symbolUnit = l ? esc(l.symbol) : "";
-  const notes = helpNotes(l, i.risk, kind, i.risksLoading);
+  const notes = helpNotes(l, i.risk, kind, i.risksLoading, i.risksReadAt);
   const hints: Partial<Record<Field, string>> = { symbol: notes.markets, limit: notes.cap };
   const described = (key: Field) => (hints[key] ? `hint-${key} err-${key}` : `err-${key}`);
   // Review H15: a field's hint stands in a full-width block right under the field's row, so no
@@ -158,10 +184,10 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
     label("limit", limitText, num("limit")) +
     wide("limit") +
     label("days", "Expires after", `<select name="days" id="days">${[1, 3, 7].map((n) => `<option value="${n}" ${n === draft.days ? "selected" : ""}>${n}${n === 1 ? " day" : " days"}</option>`).join("")}</select>`) +
-    `</div>${notes.rest ? `<details class="about"><summary>About these limits</summary><p>${notes.rest}</p></details>` : ""}</form></section>` +
+    `</div>${notes.rest ? `<details class="about"><summary>About these limits</summary><p>${notes.rest}</p>${notes.why ? `<p>${notes.why}</p>` : ""}</details>` : ""}</form></section>` +
     signedLimits(limitsHtml(ok, i.accountName, draft.days, kind)) +
     `</div><div class="rulecol"><section class="summary"><div class="caption">Consequence</div><div id="summary">${summaryHtml(ok, draft.days, i.legs)}</div></section>` +
-    `<div class="warning"><b>Worst accepted outcome</b><div id="worst">${worstHtml(ok, i.account, i.scenario, i.opts, kind)}</div></div>` +
+    `<div class="warning"><b>Worst accepted fill</b><div id="worst">${worstHtml(ok, i.account, i.opening, i.opts, kind)}</div></div>` +
     permission(l?.symbol) +
     deploymentBlock(i.deployment) +
     `</div><div class="signrow signbar"><small class="reason" id="reason">${esc(error || blocker || i.busy || hint)}</small><div class="btnrow">${action}</div></div><div id="error" class="error" role="status"></div></div>` +

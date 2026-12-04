@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Leg } from "../src/account";
 import { consequence, parseWithField } from "../src/rule-view";
-import { ruleScreenHtml, type RuleScreenInput } from "../src/rule-screen";
+import { helpNotes, ruleScreenHtml, type RuleScreenInput } from "../src/rule-screen";
 import { accountScenarios, openingScenario } from "../../packages/core/src/scenarios";
 import { tripPoint, withRule, type StressAccount } from "../../packages/core/src/stress";
 
@@ -62,8 +62,6 @@ function screen(legs: Leg[], threshold: string, ec = 53.32, symbol = "ETH"): { h
     risk: risk(l.assetId),
     risksLoading: false,
     account: acct,
-    // The worst outcome's scenario (the one selected on the stress test) may differ from the opening one.
-    scenario: scenarios.find((s) => s.id !== opening.id) ?? opening,
     opening,
     opts: {},
     accountName: "Fixture",
@@ -93,7 +91,6 @@ test("H14c: per choosable position, the buffer after selling half at the trigger
   expect(t).toContain(`SOL long: selling half, 1.13 SOL → ${expected("SOL", 1.13)}`);
   expect(t).toContain(`ETH long: selling half, 0.048 ETH → ${expected("ETH", 0.048)}`);
   expect(t).not.toContain("NVDA long: selling");
-  expect(input.scenario.label).not.toBe(input.opening.label);
 });
 
 test("H14c: half under one lot sells the whole position, and says so", () => {
@@ -147,7 +144,7 @@ test("H31: Permission and Deployment in the right column, under the worst accept
   expect(second).toBeGreaterThan(first);
   const left = element(html, first);
   const right = element(html, second);
-  const worst = right.indexOf("Worst accepted outcome");
+  const worst = right.indexOf("Worst accepted fill");
   const perm = right.indexOf("<h2>Permission you grant on Phoenix</h2>");
   const dep = right.indexOf("<h2>Deployment</h2>");
   expect(worst).toBeGreaterThan(-1);
@@ -168,4 +165,55 @@ test("H60: the permission block opens with the plain sentence", () => {
   );
   expect(html).not.toContain("Position authority for a one-time delegate address");
   expect(body).not.toContain('class="note"');
+});
+
+// REPORT-H11 task 3 (H56), SPEC 8.2 (draft 25): "Worst accepted fill"; at the field only the cap; the
+// derivation under "About these limits" with leverage, maintenance factor, taker fee and read date; no
+// sentence says a fill raises the dollar buffer without those values. Owner, H11: the worst accepted
+// fill is computed at the trigger in the opening scenario, whatever scenario the stress test shows.
+const paragraphs = (html: string) => [...html.matchAll(/<(p|small|li|div)[^>]*>([^<]*(?:<(?!\/?(p|small|li|div)\b)[^>]*>[^<]*)*)<\/\1>/g)].map((m) => text(m[2]!).trim());
+test("H56: the worst accepted fill, under that name, in the opening scenario", () => {
+  const { html, input } = screen([SOL, ETH], "2.2");
+  expect(html).toContain("<b>Worst accepted fill</b>");
+  expect(html).not.toContain("Worst accepted outcome");
+  const worst = text(html.slice(html.indexOf('<div id="worst">'), html.indexOf("</div></div>", html.indexOf('<div id="worst">'))));
+  expect(worst).toContain(`Scenario: “${input.opening.label}”.`);
+});
+
+test("H56: at the field only the cap, from the values read", () => {
+  const { html } = screen([SOL, ETH], "2.2", 53.32, "SOL");
+  const hint = text(html.slice(html.indexOf('id="hint-limit"'), html.indexOf("</small>", html.indexOf('id="hint-limit"'))));
+  expect(hint).toContain("For SOL the price limit can be at most 1.96%.");
+  expect(hint).not.toMatch(/dollar buffer|leverage|maintenance factor/);
+});
+
+test("H56: the derivation under About these limits names leverage, maintenance factor, taker fee and read date", () => {
+  for (const kind of ["demo", "account"] as const) {
+    const n = helpNotes(SOL, risk(0), kind, false, Date.UTC(2026, 11, 4, 15, 36) );
+    expect(n.cap).toBe("For SOL the price limit can be at most 1.96%.");
+    expect(n.why).toContain("25× leverage");
+    expect(n.why).toContain("maintenance factor 50%");
+    expect(n.why).toContain("taker fee 0.035%");
+    expect(n.why).toContain(kind === "demo" ? "read from chain on 2 December 2026" : "read from the perp asset map on chain at 2026-12-04 15:36 UTC");
+    expect(n.why).toContain("With these values a fill at the price limit still raises the dollar buffer.");
+  }
+  const { html } = screen([SOL, ETH], "2.2", 53.32, "SOL");
+  const about = html.slice(html.indexOf("<summary>About these limits</summary>"), html.indexOf("</details>", html.indexOf("<summary>About these limits</summary>")));
+  expect(about).toContain("taker fee 0.035%");
+  // Every paragraph that says the dollar buffer rises carries the values it was calculated with.
+  for (const t of paragraphs(html).filter((t) => /dollar buffer/i.test(t))) {
+    expect(t).toMatch(/\d+× leverage/);
+    expect(t).toMatch(/maintenance factor \d+%/);
+    expect(t).toMatch(/taker fee 0\.035%/);
+    expect(t).toMatch(/read from/);
+  }
+});
+
+test("H56: no source sentence says every fill raises the dollar buffer", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const dir = new URL("../src/", import.meta.url).pathname;
+  for (const f of readdirSync(dir).filter((x: string) => x.endsWith(".ts"))) {
+    const src = readFileSync(dir + f, "utf8");
+    expect([f, /every (accepted )?fill raises/i.test(src)]).toEqual([f, false]);
+  }
 });

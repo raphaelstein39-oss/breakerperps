@@ -77,6 +77,8 @@ interface View {
 interface Chain {
   deployment?: Deployment | "error";
   risks?: Map<string, MarketRisk> | "error";
+  /** When the market risks were read (ms); the rule page names it with the cap (H11 task 3). */
+  risksReadAt?: number;
   rule?: RuleOnChain | "error";
   events?: BoundEvent[] | "error";
   permission?: PermissionState;
@@ -222,6 +224,7 @@ async function loadChain(): Promise<void> {
   if (view.authority !== authority) return;
   chain.deployment = dep.status === "fulfilled" ? dep.value : "error";
   chain.risks = risks.status === "fulfilled" ? risks.value : "error";
+  chain.risksReadAt = risks.status === "fulfilled" ? Date.now() : undefined;
   chain.rule = rule.status === "fulfilled" ? rule.value : "error";
   if (chain.risks !== "error") draft = limitWhenRisksRead(draft, chain.risks, typed.has("limit"));
   render();
@@ -376,7 +379,6 @@ function parseForm(): { ok: Parsed | null; error: string; field?: Field } {
 
 /** The scenario the stress test opens with: the sample's first, an account's opening scenario. */
 const openingRuleScenario = () => (view.kind === "demo" ? DEMO_SCENARIOS[0]! : openingScenario(view.account, view.scenarios));
-const ruleScenario = () => (view.kind === "demo" ? DEMO_SCENARIOS[0]! : scenario());
 
 const deploymentRows = () => deploymentRowsHtml(view.kind, deploymentRecord, chain.deployment);
 
@@ -422,7 +424,7 @@ function rule(): string {
     risk: l ? riskFor(l.symbol) : null,
     risksLoading: chain.risks === undefined,
     account: view.account,
-    scenario: ruleScenario(),
+    risksReadAt: view.kind === "demo" ? undefined : chain.risksReadAt,
     opening: openingRuleScenario(),
     opts: ruleOpts(),
     accountName: accountName(),
@@ -456,7 +458,7 @@ function readForm(): void {
   $("summary")!.innerHTML = summaryHtml(ok, draft.days, view.legs);
   $("choices")!.innerHTML = choicesHtml(view.legs, draft.threshold, view.account, openingRuleScenario(), ruleOpts());
   $("limits")!.innerHTML = limitsHtml(ok, accountName(), draft.days, view.kind);
-  $("worst")!.innerHTML = worstHtml(ok, view.account, ruleScenario(), ruleOpts(), view.kind);
+  $("worst")!.innerHTML = worstHtml(ok, view.account, openingRuleScenario(), ruleOpts(), view.kind);
   for (const k of FIELD_KEYS) {
     const el = $("err-" + k);
     if (!el) continue;

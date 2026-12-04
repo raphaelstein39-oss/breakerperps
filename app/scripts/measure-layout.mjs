@@ -95,7 +95,7 @@ async function ruleScreenChecks(page, vp) {
       if (!b) out.push(`no block "${title}"`);
       return b ? b.getBoundingClientRect() : null;
     };
-    const exec = block("Execution limits"), lim = block("Limits enforced by Breaker"), cons = block("Consequence"), worst = block("Worst accepted outcome");
+    const exec = block("Execution limits"), lim = block("Limits enforced by Breaker"), cons = block("Consequence"), worst = block("Worst accepted fill");
     const perm = block("Permission you grant on Phoenix"), dep = block("Deployment");
     const reasonEl = document.querySelector("#reason"), arm = document.querySelector("#arm");
     const bar = reasonEl?.parentElement?.getBoundingClientRect();
@@ -108,13 +108,16 @@ async function ruleScreenChecks(page, vp) {
       const linked = (el?.getAttribute("aria-describedby") ?? "").split(/\s+/).map((x) => document.getElementById(x)?.textContent ?? "").join(" ");
       return own + " " + linked;
     };
-    if (!/price (limit must stay below the cap|cap)/.test(labelText("limit"))) out.push('the price limit note is not at the field "Price limit"');
+    // REPORT-H11 task 3 (H56): at the field only the cap; the derivation under "About these limits".
+    if (!/For [A-Z]+ the price limit can be at most \d+\.\d\d%\./.test(labelText("limit"))) out.push('the price limit cap is not at the field "Price limit"');
+    if (/dollar buffer|leverage/.test(labelText("limit"))) out.push("the field \"Price limit\" carries more than the cap");
     if (!labelText("symbol").includes("can be reduced in v1")) out.push('the markets note is not at the field "Position to reduce"');
     // Review H14a and c: one position per rule, and the buffer after selling half per choosable position.
     if (!labelText("symbol").includes("One rule reduces one position, once.")) out.push('"One rule reduces one position, once." is not at the field "Position to reduce"');
     if (!/\(simulated\)/.test(document.getElementById("choices")?.textContent ?? "")) out.push("no buffer after the sale per position (simulated)");
     const about = [...document.querySelectorAll("main details")].find((d) => d.querySelector("summary")?.textContent.trim() === "About these limits");
     if (!about || !about.textContent.includes("The rule applies to whatever")) out.push('no folded "About these limits" with the rest of the help text');
+    else if (!/× leverage, maintenance factor \d+%.* and taker fee 0\.035% \((mainnet values, )?read from/.test(about.textContent)) out.push('"About these limits" does not derive the cap with leverage, maintenance factor, taker fee and read date');
     // Review H15: no field leaves a gap beside it; the H14 sentence and the per-position list run across the form.
     const fields = document.querySelector("#ruleform .fields");
     if (fields && w >= 1024) {
@@ -148,17 +151,17 @@ async function ruleScreenChecks(page, vp) {
     if (w >= 1024) {
       if (!(near(lim.top, exec.bottom) && near(lim.left, exec.left, 2))) out.push('"Limits enforced by Breaker" is not directly below "Execution limits"');
       if (!(cons.left >= exec.right && near(cons.top, exec.top))) out.push('"Consequence" is not to the right of "Execution limits"');
-      if (!(near(worst.top, cons.bottom) && near(worst.left, cons.left, 2))) out.push('"Worst accepted outcome" is not directly below "Consequence"');
+      if (!(near(worst.top, cons.bottom) && near(worst.left, cons.left, 2))) out.push('"Worst accepted fill" is not directly below "Consequence"');
       // REPORT-H6 H31 (SPEC 8.2 draft 17) replaces H12's row of two: Permission and Deployment stand in the
-      // right column under "Worst accepted outcome", one below the other.
+      // right column under "Worst accepted fill", one below the other.
       for (const [name, r] of [["Permission", perm], ["Deployment", depAt]])
-        if (!(near(r.left, worst.left, 1) && near(r.right, worst.right, 1))) out.push(`${name} is not in the right column under "Worst accepted outcome"`);
-      if (!(perm.top >= worst.bottom - 1 && depAt.top >= perm.bottom - 1)) out.push('Permission and Deployment do not stand below "Worst accepted outcome", in that order');
+        if (!(near(r.left, worst.left, 1) && near(r.right, worst.right, 1))) out.push(`${name} is not in the right column under "Worst accepted fill"`);
+      if (!(perm.top >= worst.bottom - 1 && depAt.top >= perm.bottom - 1)) out.push('Permission and Deployment do not stand below "Worst accepted fill", in that order');
       if (!(near(bar.left, exec.left, 2) && near(bar.right, cons.right, 2) && bar.top >= Math.max(lim.bottom, depAt.bottom))) out.push("the reason and button bar does not span the page below both columns");
       if (!(reason.left < btn.left && near(btn.right, bar.right, 24))) out.push("the bar does not have the reason on the left and the button on the right");
     }
     if (w <= 650) {
-      const order = [["Execution limits", exec], ["Limits enforced by Breaker", lim], ["Consequence", cons], ["Worst accepted outcome", worst], ["Permission you grant on Phoenix", perm], ["Deployment", depAt], ["the button", btn]];
+      const order = [["Execution limits", exec], ["Limits enforced by Breaker", lim], ["Consequence", cons], ["Worst accepted fill", worst], ["Permission you grant on Phoenix", perm], ["Deployment", depAt], ["the button", btn]];
       for (let k = 1; k < order.length; k++) if (order[k][1].top < order[k - 1][1].bottom - 1) out.push(`on a phone, ${order[k][0]} is not below ${order[k - 1][0]}`);
     }
     return out;
@@ -758,10 +761,10 @@ async function chartOverlaps(page) {
 /** REPORT-H6 H31 (SPEC 8.2 draft 17): the worst accepted outcome has no red left edge. Returns failures. */
 async function worstEdge(page) {
   return page.evaluate(() => {
-    const worst = [...document.querySelectorAll("main .warning > b")].find((e) => e.textContent.trim() === "Worst accepted outcome")?.parentElement;
-    if (!worst) return ['no block "Worst accepted outcome"'];
+    const worst = [...document.querySelectorAll("main .warning > b")].find((e) => e.textContent.trim() === "Worst accepted fill")?.parentElement;
+    if (!worst) return ['no block "Worst accepted fill"'];
     const cs = getComputedStyle(worst);
-    return parseFloat(cs.borderLeftWidth) > 0 && cs.borderLeftStyle !== "none" ? [`"Worst accepted outcome" has a ${cs.borderLeftWidth} left edge`] : [];
+    return parseFloat(cs.borderLeftWidth) > 0 && cs.borderLeftStyle !== "none" ? [`"Worst accepted fill" has a ${cs.borderLeftWidth} left edge`] : [];
   });
 }
 

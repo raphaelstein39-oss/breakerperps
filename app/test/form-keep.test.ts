@@ -39,7 +39,7 @@ const screen = (risksLoading: boolean, limit: string) => {
   const opening = openingScenario(a, accountScenarios(a.positions));
   const draft = { ...accountDraft(legs), limit };
   const risk = risksLoading ? null : RISKS.get("ETH")!;
-  const input: RuleScreenInput = { kind: "account", heading: (n) => `<h1>${n}</h1>`, snapshot: "", footer: "", legs, draft, form: parseWithField(draft, ETH, risk), blocker: "", busy: "", risk, risksLoading, account: a, scenario: opening, opening, opts: {}, accountName: "Fixture", deployment: "" };
+  const input: RuleScreenInput = { kind: "account", heading: (n) => `<h1>${n}</h1>`, snapshot: "", footer: "", legs, draft, form: parseWithField(draft, ETH, risk), blocker: "", busy: "", risk, risksLoading, account: a, opening, opts: {}, accountName: "Fixture", deployment: "" };
   return ruleScreenHtml(input);
 };
 
@@ -118,7 +118,7 @@ test("item 1: when the risk values could not be read, the empty price limit name
   const a = acct(legs);
   const opening = openingScenario(a, accountScenarios(a.positions));
   const draft = accountDraft(legs);
-  const input: RuleScreenInput = { kind: "account", heading: (n) => `<h1>${n}</h1>`, snapshot: "", footer: "", legs, draft, form: parseWithField(draft, ETH, null), blocker: "", busy: "", risk: null, risksLoading: false, account: a, scenario: opening, opening, opts: {}, accountName: "Fixture", deployment: "" };
+  const input: RuleScreenInput = { kind: "account", heading: (n) => `<h1>${n}</h1>`, snapshot: "", footer: "", legs, draft, form: parseWithField(draft, ETH, null), blocker: "", busy: "", risk: null, risksLoading: false, account: a, opening, opts: {}, accountName: "Fixture", deployment: "" };
   const html = ruleScreenHtml(input);
   expect(text(html)).not.toContain("Enter the price limit in percent.");
   expect(html).not.toMatch(/<label class="bad">Price limit/);

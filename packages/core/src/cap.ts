@@ -2,8 +2,8 @@
 // (SPEC.md section 9), in BigInt so it matches the program's u128 math:
 // (s_bps * 100 + fee_micro) * 10_000 * L < min(m_bps, 5000) * 1_000_000.
 
-const TAKER_FEE_MICRO = 350n;
-const MAX_MAINTENANCE_FACTOR_BPS = 5000;
+export const TAKER_FEE_MICRO = 350n;
+export const MAX_MAINTENANCE_FACTOR_BPS = 5000;
 const BPS = 10_000n;
 const MICRO = 1_000_000n;
 const U16_MAX = 65_535;

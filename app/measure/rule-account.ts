@@ -65,7 +65,6 @@ document.getElementById("main")!.innerHTML = ruleScreenHtml({
   risk,
   risksLoading: false,
   account,
-  scenario: opening,
   opening,
   opts: {},
   accountName: "Fixture account",
