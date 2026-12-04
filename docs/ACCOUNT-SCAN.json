@@ -1,0 +1,45 @@
+{
+  "readStartedUtc": "2026-12-04T15:36:10.798Z",
+  "readFinishedUtc": "2026-12-04T15:38:02.713Z",
+  "seconds": 112,
+  "leaderboardAnchorTime": 1796397000,
+  "leaderboardEntries": 19762,
+  "selection": "first 100 of /v1/exchange/leaderboard (all entries, one response) sorted here by currentAccountValue, largest first; the API sorts only by pnl1d, pnl7d, pnl30d, pnl_lifetime",
+  "sortOptionsOffered": [
+    "pnl1d",
+    "pnl7d",
+    "pnl30d",
+    "pnl_lifetime"
+  ],
+  "scenario": "the stress test's opening scenario for a real account: every market alike, in the direction that lowers the buffer more, up to the slider's end (at most 50%)",
+  "methodCommit": "c1c65483c47c336163fac81e7c03a05faab18e43",
+  "methodFilesChangedAtRun": false,
+  "counts": {
+    "selected": 100,
+    "read": 100,
+    "failed": 0,
+    "open": 54,
+    "multi": 31,
+    "liquidationFirst": 13,
+    "noStop": 12,
+    "stopsBeyond": 1,
+    "stopFirst": 1,
+    "notReached": 17,
+    "singleMarket": 23,
+    "noPosition": 46,
+    "noCrossAccount": 0,
+    "traderPdaNot0": 0,
+    "unmodelledMarket": 0,
+    "maintenanceZero": 0
+  },
+  "openingScenarios": {
+    "Markets rise": 22,
+    "Markets fall": 9
+  },
+  "stopStatuses": {
+    "active": 18
+  },
+  "requests": 102,
+  "rateLimited429": 0,
+  "marginSource": "effectiveCollateral and maintenanceMargin of subaccount 0 in /v1/trader/state (the page reads them from Hawkeye; equivalence not verified)"
+}
