@@ -49,6 +49,7 @@ import { decimalField } from "./decimal";
 import { blockerWhileLoading, loadingPageHtml, pageWhenOpening, showsLoading } from "./loading";
 import { layoutEvents } from "./events-layout";
 import { accountDraft, minFollowingMax, choicesHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, refreshedDraft, whileRisksRead, blockerWhileRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
+import { DEMO_VIDEO_URL, MAINNET_EXECUTION_SIGNATURE, SOURCE_CODE_URL } from "./links";
 
 // ---------------------------------------------------------------------------
 // State
@@ -334,6 +335,7 @@ function stressInput(): StressPageInput {
     phase,
     threshold: t,
     opts: ruleOpts(),
+    intro: { deployment: deploymentRecord, links: { video: DEMO_VIDEO_URL, source: SOURCE_CODE_URL, execution: MAINNET_EXECUTION_SIGNATURE } },
     nowSource: view.kind === "demo" ? "Sample account, simulated." : view.marginRead === false ? "Hawkeye margin not read." : "From a Hawkeye simulation at load.",
   };
 }
@@ -835,6 +837,8 @@ function render(): void {
   $("envlabel")!.textContent = envLabel();
   fitHeader();
   $("main")!.innerHTML = page === "stress" ? stress() : page === "compare" ? compare() : page === "rule" ? rule() : activityPage();
+  // REPORT-H15 task 1 (H77): where the introduction carries the header line, the foot does not repeat it.
+  document.body.classList.toggle("hasintro", !!document.querySelector("#main .intro"));
   document.title = "Breaker — " + (page === "stress" ? "Stress test" : page === "compare" ? "With and without Breaker" : page === "rule" ? "Rule" : "Activity");
   bind("accountlink", "click", openAccount);
   bind("openaccount", "click", openAccount);

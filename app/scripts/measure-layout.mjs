@@ -402,6 +402,53 @@ async function marketBreaks(page) {
   });
 }
 
+/**
+ * REPORT-H15 task 1 (H77), SPEC 8 "First visit" (draft 29): with the sample account the stress test
+ * opens with an introduction above the finding, at every width, as body text (16 px), without a
+ * heading of its own; below 1200 px the header line comes first. A loaded account shows none.
+ * At 390x844 the h1 stands whole in the first screen above the bottom navigation; at 1920x1080 the
+ * 1.00x line of the chart is in the first screen.
+ */
+async function introChecks(page, vp, demo) {
+  return page.evaluate(([w, h, demo, MOTTO]) => {
+    const out = [];
+    const vis = (e) => !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden";
+    const intro = document.querySelector(".intro");
+    if (!demo) {
+      if (intro) out.push("a loaded account shows the introduction");
+      return out;
+    }
+    if (!vis(intro)) return ["no introduction above the finding"];
+    window.scrollTo(0, 0);
+    const h1 = document.querySelector("main h1");
+    if (intro.getBoundingClientRect().bottom > h1.getBoundingClientRect().top + 1) out.push("the introduction does not stand above the finding");
+    if (intro.querySelector("h1,h2,h3,h4,h5,h6")) out.push("the introduction has a heading of its own");
+    const det = intro.querySelector("details.howitworks");
+    if (!det || det.open) out.push('"How it works" is missing or open at first');
+    for (const e of intro.querySelectorAll("p, summary, a")) {
+      if (!vis(e)) continue;
+      const px = parseFloat(getComputedStyle(e).fontSize);
+      if (px < 16) out.push(`introduction text ${px}px: "${e.textContent.trim().slice(0, 40)}"`);
+    }
+    const first = [...intro.querySelectorAll("p")].find(vis);
+    const m = intro.querySelector(".intromotto");
+    if (w < 1200) {
+      if (!vis(m) || first !== m || m.textContent.trim() !== MOTTO) out.push("below 1200 px the introduction does not open with the header line");
+    } else if (vis(m)) out.push("from 1200 px the introduction repeats the header line");
+    if (w === 390 && h === 844) {
+      const nav = document.querySelector(".tabs").getBoundingClientRect();
+      const r = h1.getBoundingClientRect();
+      if (r.bottom > nav.top) out.push(`at 390x844 the h1 ends at ${r.bottom.toFixed(0)}px, below the navigation at ${nav.top.toFixed(0)}px`);
+    }
+    if (w === 1920 && h === 1080) {
+      const liq = document.querySelector("#chart path.l-liq");
+      const y = liq ? liq.getBoundingClientRect().top : Infinity;
+      if (y > h) out.push(`at 1920x1080 the 1.00x line is at ${y.toFixed(0)}px, outside the first screen`);
+    }
+    return out;
+  }, [vp.width, vp.height, demo, MOTTO]);
+}
+
 async function plainChecks(page) {
   return page.evaluate(() => {
     const out = [];
@@ -758,9 +805,16 @@ async function mottoChecks(page, w) {
       if (vis(foot)) out.push("from 1200 px the line also stands at the foot");
     } else {
       if (vis(motto)) out.push("below 1200 px the line is still in the header");
-      if (!vis(foot) || foot.textContent.trim() !== MOTTO) out.push("below 1200 px the line is not at the foot of the page");
+      // REPORT-H15 task 1 (H77), SPEC 8 (draft 29): where the introduction on the stress test carries the
+      // line, the foot of that page does not repeat it; everywhere else it stands at the foot.
+      const intro = document.querySelector(".intro .intromotto");
+      if (vis(intro)) {
+        if (vis(foot)) out.push("the introduction carries the line and the foot repeats it");
+      } else if (!vis(foot) || foot.textContent.trim() !== MOTTO) out.push("below 1200 px the line is not at the foot of the page");
       else if (foot.getBoundingClientRect().top < document.querySelector("main").getBoundingClientRect().bottom - 1) out.push("the foot line is not below the page's content");
     }
+    const shown = [motto, foot, ...document.querySelectorAll(".intromotto")].filter(vis).filter((e) => e.textContent.trim() === MOTTO).length;
+    if (shown !== 1) out.push(`the line "${MOTTO}" is visible ${shown} times`);
     return out;
   }, [w, MOTTO]);
 }
@@ -986,6 +1040,7 @@ for (const vp of VIEWPORTS) {
     for (const e of await eventRows(page)) fail(where, e);
     await collectActions(page, where);
     if (pg.name === "stress") {
+      for (const f of await introChecks(page, vp, true)) fail(where, f);
       for (const f of await stressLayout(page, vp.width)) fail(where, f);
       for (const f of await valueFit(page)) fail(where, f);
       for (const f of await stressContent(page, {
@@ -1056,6 +1111,7 @@ for (const vp of VIEWPORTS) {
       for (const f of await plainChecks(page)) fail(where, f);
       for (const f of await stressLayout(page, vp.width)) fail(where, f);
       for (const f of await stressContent(page, {})) fail(where, f);
+      for (const f of await introChecks(page, vp, false)) fail(where, f);
       if (state === "owner") await page.screenshot({ path: join(screens, `${vp.name}-account-stress.png`), fullPage: true });
       if (state === "owner-rule") await page.screenshot({ path: join(screens, `${vp.name}-account-stress-rule.png`), fullPage: true });
     }

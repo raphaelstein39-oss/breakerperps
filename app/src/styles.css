@@ -547,3 +547,18 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
 @media (max-width:360px){
   .reading b{font-size:clamp(22px,calc((100cqi - 56px) / (var(--chars,10) * .6)),38px)}
 }
+
+/* REPORT-H15 task 1 (H77), SPEC 8 "First visit": the introduction above the finding for the sample
+   account. Body text; the header line in it only below 1200 px, where the header does not carry it. */
+.intro{max-width:70ch;margin:4px 0 22px;font-size:16px;line-height:1.5;color:var(--text)}
+.intro p{margin:0 0 10px;font-size:16px}
+.intro .intromotto{font-weight:600}
+.intro a{text-decoration:underline;text-underline-offset:3px}
+.introlinks{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-wrap:wrap;gap:4px 20px}
+.introlinks li{font-size:16px;min-height:44px;display:flex;align-items:center}
+.programline a{display:inline-block;min-height:24px}
+.howitworks{margin:0 0 8px}
+.howitworks summary{font-size:16px;font-weight:600;color:var(--text)}
+.howitworks p{margin:6px 0 10px}
+@media (min-width:1200px){.intro .intromotto{display:none}}
+.hasintro .motto-foot{display:none}
