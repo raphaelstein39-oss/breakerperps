@@ -47,6 +47,12 @@ export interface Finding {
   liqWith: number | null;
   /** Positions with a stop in the account data: the stop table counts the same set. */
   stopsInAccount: number;
+  /**
+   * REPORT-H7 task 2 (H32), SPEC 8.1: the two places in the scenario's move, without the rule:
+   * where the liquidation level is reached and where the first stop level is reached. Null where
+   * the account has no stop on this path or the liquidation level is not reached within the range.
+   */
+  places: string | null;
 }
 
 const ORDER: Record<EventKind, number> = { sale: 0, liq: 1, stop: 2, liqWith: 3 };
@@ -68,6 +74,18 @@ function stopAt(l: Leg, scenario: Scenario): number | null {
   return stopReached(stop, l.side, l.mark * (1 - (f * (s + 1e-9)) / 100)) ? s : null;
 }
 
+/** "The account reaches liquidation when SOL is down 6.2%. Your first stop would only trigger at −7.0%." */
+function placesSentence(scenario: Scenario, f: number, liq: number | null, firstStop: number | null): string | null {
+  if (liq === null || firstStop === null) return null;
+  const subject = moveSubject(scenario);
+  const verb = subject === "markets" ? "are" : "is";
+  const way = f * liq >= 0 ? "down" : "up";
+  const size = moveLabel(f * liq).replace(/^[−+]/, "");
+  const stop = moveLabel(f * firstStop);
+  const second = firstStop < liq ? `Your first stop triggers earlier, at ${stop}.` : `Your first stop would only trigger at ${stop}.`;
+  return `The account reaches liquidation when ${subject} ${verb} ${way} ${size}. ${second}`;
+}
+
 export function stressFinding(i: FindingInput): Finding {
   const { account, scenario, legs, max, rule, ruleOn, opts } = i;
   const f = scenario.factors[scenario.primary] ?? 1;
@@ -75,7 +93,7 @@ export function stressFinding(i: FindingInput): Finding {
   const withStops = legs.filter((l) => nearestStop(l));
   const stopsInAccount = withStops.length;
   const rises = evaluate(account, scenario, 1).buffer > evaluate(account, scenario, 0).buffer;
-  if (rises) return { sentence: "In this scenario the buffer rises, so the account is not liquidated.", events: [], liq: null, liqWith: null, stopsInAccount };
+  if (rises) return { sentence: "In this scenario the buffer rises, so the account is not liquidated.", events: [], liq: null, liqWith: null, stopsInAccount, places: null };
 
   const liq = crossing(account, scenario, 1, max);
   const stops = withStops
@@ -125,5 +143,5 @@ export function stressFinding(i: FindingInput): Finding {
         : stopsInAccount === 2
           ? "This account is liquidated before either stop triggers."
           : `This account is liquidated before any of its ${stopsInAccount} stops triggers.`;
-  return { sentence, events: numbered, liq, liqWith, stopsInAccount };
+  return { sentence, events: numbered, liq, liqWith, stopsInAccount, places: placesSentence(scenario, f, liq, stops[0]?.s ?? null) };
 }

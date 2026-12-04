@@ -67,7 +67,7 @@ export function stressPageHtml(i: StressPageInput): string {
   const start = evaluate(i.account, i.scenario, 0).buffer;
   const max = i.max;
   const left =
-    `<div class="stressmain"><div class="heading stresshead"><div><div class="trail">${i.trail}</div><h1 id="finding" class="finding">${esc(f.sentence)}</h1></div>${i.action}</div>` +
+    `<div class="stressmain"><div class="heading stresshead"><div><div class="trail">${i.trail}</div><h1 id="finding" class="finding">${esc(f.sentence)}</h1>${f.places ? `<p class="places" id="places">${esc(f.places)}</p>` : ""}</div>${i.action}</div>` +
     `<section class="stresspanel" aria-labelledby="charttitle"><div class="charthead"><h2 id="charttitle">${esc(chartTitle(i.scenario))}</h2><label class="effecttoggle"><input type="checkbox" id="ruleeffect" ${i.ruleOn ? "checked" : ""}> Show the effect of the proposed rule</label></div>` +
     `<p class="bufferline">The buffer is the collateral value divided by the maintenance margin.</p><div id="chart"></div>` +
     `<ol class="events" id="events" aria-label="Along this scenario">${eventsHtml(f.events)}</ol>` +

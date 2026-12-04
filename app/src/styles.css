@@ -102,7 +102,7 @@ a{color:inherit}
 .heading{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin:28px 0 20px}
 .trail{font-size:14px;color:var(--text-2);margin-bottom:8px}
 .trail span{padding:0 6px}
-.lede{color:var(--text-2);margin-top:10px;max-width:70ch}
+.lede,.places{color:var(--text-2);margin-top:10px;max-width:70ch}
 .accountbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
 .accountbar .note{flex-basis:100%;text-align:right}
 .accountname{font-weight:600}
@@ -489,7 +489,7 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
   .accountbar{width:100%;justify-content:stretch}
   .accountbar .note{text-align:left}
   .accountbar .darkbtn,.accountbar .lightbtn{flex:1}
-  .lede{font-size:16px}
+  .lede,.places{font-size:16px}
   .heroleft{padding:18px 18px 4px}
   .readings{gap:14px}
   .reading b{font-size:clamp(24px,calc((100cqi - 56px) / (var(--chars,10) * .6)),46px)}
