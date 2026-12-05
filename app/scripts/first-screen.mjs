@@ -145,6 +145,13 @@ async function howWindow(page, win, where) {
   if (!state.focusTop) failures.push(`${where}: when the window opens the focus is not at its top (title or window)`);
   if (state.scrollTop !== 0 || !state.titleInView) failures.push(`${where}: the window does not show its start when it opens (scrollTop ${state.scrollTop}, title in view ${state.titleInView})`);
   if (JSON.stringify(state.windowLinks) !== JSON.stringify(WINDOW_LINKS)) failures.push(`${where}: the window's links are ${JSON.stringify(state.windowLinks)}`);
+  // The picture of the window as it opens (H112: its start, the focus on the title), before Tab moves on.
+  if (win.w === 1800 || win.w === 390) {
+    const ring = await page.evaluate(() => getComputedStyle(document.querySelector("#howtitle")).outlineStyle);
+    rows.push({ window: where, links: "title focus ring", ring });
+    if (ring !== "none") failures.push(`${where}: the focused title shows a ring (${ring})`);
+    await page.screenshot({ path: join(screens, `H21-howitworks-${win.w}-top.png`) });
+  }
   // H112: Close is reached with Tab from there.
   let tabs = 0;
   while (tabs < 12 && !(await focusIs(page, "#howclose"))) { await page.keyboard.press("Tab"); tabs++; }
@@ -157,7 +164,6 @@ async function howWindow(page, win, where) {
   if (win.w < 700 && state.downShown) failures.push(`${where}: below 700 px the line from the rule row to the program is shown`);
   if (win.w < 700 && !state.scrolls) failures.push(`${where}: below 700 px the window is expected to scroll inside`);
   if (win.w === 1800 || win.w === 390) {
-    await page.screenshot({ path: join(screens, `H21-howitworks-${win.w}-top.png`) });
     await page.evaluate((s) => { const e = document.querySelector(s); e.scrollTop = e.scrollHeight; }, d);
     await page.waitForTimeout(80);
     await page.screenshot({ path: join(screens, `H21-howitworks-${win.w}-end.png`) });

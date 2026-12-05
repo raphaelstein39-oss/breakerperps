@@ -115,6 +115,9 @@ try {
       sig: t.sig, err: t.err, blockTime: t.blockTime, slot: t.slot,
       before: { ec: b.ec, mm: b.mm, lots: b.base_lots }, after: { ec: a.ec, mm: a.mm, lots: a.base_lots },
       title: `Sold ${units(BigInt(b.base_lots) - BigInt(a.base_lots))} of ${units(b.base_lots)} SOL`,
+      fill: `${units(BigInt(b.base_lots) - BigInt(a.base_lots))} SOL / ${bound.length === 1 ? `${units(bound[0].min_base_lots)}–${units(bound[0].max_base_lots)} SOL` : "?"}`,
+      position: `${units(b.base_lots)} SOL long → ${units(a.base_lots)} SOL long`,
+      dollars: { ec: [Number(b.ec) / 1e6, Number(a.ec) / 1e6], mm: [Number(b.mm) / 1e6, Number(a.mm) / 1e6], buf: [(Number(b.ec) - Number(b.mm)) / 1e6, (Number(a.ec) - Number(a.mm)) / 1e6] },
       buffers: `${ratio2(b.ec, b.mm)} → ${ratio2(a.ec, a.mm)}`,
       detail: `${units(b.base_lots)} SOL long → ${units(a.base_lots)} SOL long. Buffer ${ratio2(b.ec, b.mm)} → ${ratio2(a.ec, a.mm)}, recorded at execution.`,
       time: utcMin(t.blockTime),
@@ -215,7 +218,7 @@ try {
           title: t(e.querySelector("b")), tag: t(e.querySelector(".tag")), detail: t(e.querySelector("small:not(.tag):not(.mono)")),
           href: e.querySelector("a.txlink")?.getAttribute("href") ?? null, text: t(e.querySelector("a.txlink")), time: t(e.querySelector(".txtime")),
         }));
-        const receipts = [...document.querySelectorAll("#main .receipt")].map((r) => ({ title: t(r.querySelector("h2")), vals: [...r.querySelectorAll(".receiptvals b")].map(t), href: r.querySelector("a.txlink")?.getAttribute("href") ?? null, time: t(r.querySelector(".txtime")), text: t(r) }));
+        const receipts = [...document.querySelectorAll("#main .receipt")].map((r) => ({ title: t(r.querySelector("h2")), vals: [...r.querySelectorAll(".receiptvals b")].map(t), pairs: Object.fromEntries([...r.querySelectorAll(".pair")].map((p) => [t(p.querySelector("span")), t(p.querySelector("b"))])), href: r.querySelector("a.txlink")?.getAttribute("href") ?? null, time: t(r.querySelector(".txtime")), text: t(r) }));
         return { main: document.querySelector("#main").innerText, events, receipts };
       });
       out[where] = { events: got.events, receipts: got.receipts.map(({ text, ...r }) => r) };
@@ -254,6 +257,20 @@ try {
           else pass(w2, `receipt buffers ${titled.vals.join(" → ")}`);
           if (titled.time !== t.time || titled.href !== t.href) fail(w2, `receipt link/time ${titled.href} ${titled.time}`);
           else pass(w2, `receipt link and time ${titled.time}`);
+          const pr = titled.pairs;
+          for (const [k, want] of [["Actual fill / signed range", t.fill], ["Position", t.position]]) {
+            if (pr[k] !== want) fail(w2, `receipt "${k}" ${JSON.stringify(pr[k])}, expected ${JSON.stringify(want)}`);
+            else pass(w2, `receipt "${k}" ${pr[k]}`);
+          }
+          // Dollar rows: the shown values must be the logged values at the precision shown (whole dollars or cents).
+          for (const [k, key] of [["Effective collateral (recorded)", "ec"], ["Maintenance margin (recorded)", "mm"], ["Dollar buffer (recorded)", "buf"]]) {
+            const shown = (pr[k] ?? "").split(" → ").map((x) => x.replace(/[$,]/g, "").replace("−", "-"));
+            const vals = t.dollars[key];
+            const ok = shown.length === 2 && shown.every((x, i) => { const dp = (x.split(".")[1] ?? "").length; return x !== "" && Math.abs(Number(x) - vals[i]) <= 0.5 * 10 ** -dp + 1e-9; });
+            const logged = vals.map((v) => `$${v.toFixed(6)}`).join(" → ");
+            if (!ok) fail(w2, `receipt "${k}" ${JSON.stringify(pr[k])}, logged ${logged}`);
+            else pass(w2, `receipt "${k}" ${pr[k]} (logged ${logged})`);
+          }
         }
       }
       // Newest first: the page's linked rows in the order of the chain (by slot, newest first).
