@@ -94,7 +94,22 @@ const permission = (symbol: string | undefined) =>
   `<p class="permtext">You allow an address that only the Breaker program can sign for to place one order for this wallet, until the rule expires.</p>` +
   `<ul>${PHOENIX_GRANTS(symbol ?? "this market").map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p class="permtext">Phoenix calls this position authority.</p></section>`;
 const signedLimits = (limits: string) => `<section class="panel permission"><div class="phead">${icon("check")}<h2>Limits enforced by Breaker</h2></div><div id="limits">${limits}</div></section>`;
-const deploymentBlock = (rows: string) => `<section class="panel permission"><div class="phead">${icon("doc")}<h2>Deployment</h2></div>${rows}</section>`;
+// H94 (SPEC 8.2, draft 31): the block opens with this sentence, verbatim. The page never asks the trader to
+// set aside what a wallet shows (checked in test/rule-costs.test.ts).
+export const DEPLOYMENT_LEAD =
+  "This site and this program are new, so your wallet may show a warning before you sign. Below is what you can check yourself: the program, the recorded build and who can change the code.";
+const deploymentBlock = (rows: string) =>
+  `<section class="panel permission"><div class="phead">${icon("doc")}<h2>Deployment</h2></div><p class="permtext">${esc(DEPLOYMENT_LEAD)}</p>${rows}</section>`;
+
+// H97 (SPEC 8.2, draft 32): what arming costs besides the transaction fee. Rents measured on chain on
+// 4 December 2026 (review/REPORT-FIRST-RULE.md): rule account 1,422,400 lamports, returned by disarm;
+// a new Phoenix permission account 1,503,680 lamports, not returned by revoking (the account stays open).
+export const RULE_RENT_LAMPORTS = 1_422_400;
+export const PERMISSION_RENT_LAMPORTS = 1_503_680;
+const sol = (lamports: number) => (lamports / 1e9).toFixed(4);
+export const ARM_COST =
+  `Besides the transaction fee, arming pays rent for two accounts: about ${sol(RULE_RENT_LAMPORTS)} SOL for the rule account, which comes back when you disarm, ` +
+  `and about ${sol(PERMISSION_RENT_LAMPORTS)} SOL for a new Phoenix permission account (read on 4 December 2026), which revoking does not return.`;
 
 export interface RuleScreenInput {
   kind: "demo" | "account";
@@ -193,7 +208,10 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
     `<div class="warning"><b>Worst accepted fill</b><div id="worst">${worstHtml(ok, i.account, i.opening, i.opts, kind)}</div></div>` +
     permission(l?.symbol) +
     deploymentBlock(i.deployment) +
-    `</div><div class="signrow signbar"><small class="reason" id="reason">${esc(error || blocker || i.busy || hint)}</small><div class="btnrow">${action}</div></div><div id="error" class="error" role="status"></div></div>` +
+    `</div><div class="signrow signbar"><small class="reason" id="reason">${esc(error || blocker || i.busy || hint)}</small><div class="btnrow">${action}</div>` +
+    // H97: on the account page only; the demo button signs and spends nothing.
+    (demo ? "" : `<p class="note armcost">${esc(ARM_COST)}</p>`) +
+    `</div><div id="error" class="error" role="status"></div></div>` +
     i.footer
   );
 }

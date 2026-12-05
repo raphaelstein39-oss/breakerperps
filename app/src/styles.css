@@ -421,6 +421,8 @@ a{color:inherit}
 /* H50: the sentence that says which position a rule applies to is body text. */
 .about p{margin:2px 0 0;font-size:16px}
 .reason{font-size:14px;color:var(--text-2)}
+/* H97: the cost of arming, its own line below the reason and the button. */
+.signrow .armcost{flex:1 0 100%;margin:0;max-width:75ch}
 .error{color:var(--critical);font-size:14px;overflow-wrap:anywhere}
 .addr{font-family:var(--mono);font-size:14px;overflow-wrap:anywhere}
 .localnote{background:var(--calm-bg);border-radius:8px;padding:10px 14px;font-size:14px;margin-top:10px}

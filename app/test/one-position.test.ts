@@ -260,3 +260,14 @@ test("H74: a stored factor above 50% is named in the dated bracket, the cap uses
   // At 50% stored there is no note.
   expect(helpNotes(SOL, risk(0), "demo", false).why).not.toContain("stored");
 });
+
+// H94 (SPEC 8.2, draft 31): the Deployment block opens with the sentence on wallet warnings.
+// H97 (SPEC 8.2, draft 32): at the button, the cost of arming; on the account page only.
+test("H94/H97: the Deployment block opens with the warning sentence; the arming cost stands at the button", () => {
+  const { html, input } = screen([SOL, ETH], "2.2");
+  expect(html).toContain("<h2>Deployment</h2></div><p class=\"permtext\">This site and this program are new, so your wallet may show a warning before you sign.");
+  const bar = html.slice(html.indexOf('<div class="signrow signbar">'));
+  expect(bar.indexOf('<p class="note armcost">Besides the transaction fee, arming pays rent')).toBeGreaterThan(bar.indexOf('id="arm"'));
+  const demo = ruleScreenHtml({ ...input, kind: "demo" });
+  expect(demo).not.toContain("armcost");
+});
