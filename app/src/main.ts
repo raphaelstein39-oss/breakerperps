@@ -44,6 +44,7 @@ import { deploymentRecord } from "./deployment-record";
 import { deploymentStatus, lotUnits, traderAccountCheck, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
 import { breakerLimits, gateInputFor, parseWithField, PHOENIX_GRANTS, reviewBlocker, walletBlocker, type Field } from "./rule-view";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
+import { connectAttempts, slowLineHtml } from "./wallet-wait";
 import { esc, fmtUnits, icon, keep, money, pair, ratio, short, statusLines, ruleAction } from "./html";
 import { liveActivityHtml } from "./live-activity";
 import { decimalField } from "./decimal";
@@ -527,22 +528,44 @@ function reviewSignature(): void {
     demoState = demoArmedState(demoArm(p, now, draft.days));
     navigate("activity");
   });
+  // H101: arming starts once per dialog, whichever connect answers first.
+  let started = false;
+  const proceed = () => {
+    if (started) return;
+    // The full gate again, now with the connected wallet.
+    const w = walletBlocker(gateState(p), wallet?.account.address ?? null);
+    if (w) {
+      $("dlgerror")!.textContent = w;
+      return;
+    }
+    started = true;
+    ($("dialog") as HTMLDialogElement).close();
+    void armRule(p, BigInt(expiresAt));
+  };
   document.querySelectorAll<HTMLButtonElement>("[data-sign]").forEach((b) =>
-    b.addEventListener("click", async () => {
+    b.addEventListener("click", () => {
       const i = Number(b.dataset.sign);
-      try {
-        if (i >= 0) wallet = await connectWallet(wallets[i]!, view.authority);
-        // The full gate again, now with the connected wallet.
-        const w = walletBlocker(gateState(p), wallet?.account.address ?? null);
-        if (w) {
-          $("dlgerror")!.textContent = w;
-          return;
-        }
-        ($("dialog") as HTMLDialogElement).close();
-        void armRule(p, BigInt(expiresAt));
-      } catch (e) {
-        $("dlgerror")!.textContent = (e as Error).message;
-      }
+      if (i < 0) return proceed();
+      const line = $("dlgerror")!;
+      line.textContent = "";
+      // H101: after eight seconds without an answer, a line with "Try again"; the request is never cancelled.
+      connectAttempts(() => connectWallet(wallets[i]!, view.authority), {
+        slow: (retry) => {
+          line.innerHTML = slowLineHtml(wallets[i]!.name);
+          bind("tryagain", "click", () => {
+            line.textContent = "";
+            retry();
+          });
+        },
+        done: (c) => {
+          line.textContent = "";
+          wallet = c;
+          proceed();
+        },
+        failed: (e) => {
+          line.textContent = (e as Error).message;
+        },
+      });
     }),
   );
 }
@@ -783,15 +806,26 @@ async function connect(): Promise<void> {
     if (el) el.textContent = "No Solana wallet that supports the Wallet Standard was found in this browser.";
     return;
   }
-  const pick = async (i: number) => {
-    try {
-      wallet = await connectWallet(list[i]!, view.authority);
-      render();
-    } catch (e) {
-      const el = $("error");
-      if (el) el.textContent = (e as Error).message;
-    }
+  const say = (html: string) => {
+    const el = $("error");
+    if (el) el.innerHTML = html;
   };
+  // H101: after eight seconds without an answer, a line with "Try again"; the request is never cancelled.
+  const pick = (i: number) =>
+    connectAttempts(() => connectWallet(list[i]!, view.authority), {
+      slow: (retry) => {
+        say(slowLineHtml(list[i]!.name));
+        bind("tryagain", "click", () => {
+          say("");
+          retry();
+        });
+      },
+      done: (c) => {
+        wallet = c;
+        render();
+      },
+      failed: (e) => say(esc((e as Error).message)),
+    });
   if (list.length === 1) return pick(0);
   showDialog(
     `<h2 id="dialogtitle">Connect wallet</h2><div class="actionlist">${list.map((w, i) => `<button class="lightbtn" data-wallet="${i}">${esc(w.name)}</button>`).join("")}</div><div class="dialogrow"><button id="cancelDialog" class="ghost">Close</button></div>`,
