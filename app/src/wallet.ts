@@ -62,8 +62,17 @@ export async function connectWallet(wallet: StandardWallet, preferAddress?: stri
 }
 
 export async function signAndSend(connected: Connected, transaction: Uint8Array): Promise<string> {
+  // H91: a wallet that locked since connect drops its account, and after unlocking holds a new account
+  // object; sign with the wallet's current object for the same address, connecting again if it has none.
+  const address = connected.account.address;
+  let account = connected.wallet.accounts.find((a) => a.address === address);
+  if (!account) {
+    const result = await (connected.wallet.features["standard:connect"] as Connect).connect();
+    account = result.accounts.find((a) => a.address === address);
+  }
+  if (!account) throw new Error(`${connected.name} is not connected to ${address}. Nothing was signed.`);
   const feature = connected.wallet.features["solana:signAndSendTransaction"] as SignAndSend;
-  const [out] = await feature.signAndSendTransaction({ account: connected.account, transaction, chain: CHAIN });
+  const [out] = await feature.signAndSendTransaction({ account, transaction, chain: CHAIN });
   if (!out) throw new Error("The wallet returned no signature.");
   return getBase58Decoder().decode(out.signature);
 }
