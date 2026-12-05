@@ -5,7 +5,7 @@ import { demoLegs, scenarioSlider, stopRows } from "../src/stress-view";
 
 // REPORT-H15 task 3 (H79), SPEC 8.1 (draft 29): below 700 px, where the positions have no column
 // heads, each value carries its label ("Mark", "In scenario", "Stop"); the labels are hidden from
-// 700 px (the column heads say it) and from screen readers (the cells have column heads).
+// 700 px (the column heads say it). H86 (draft 31): no aria-hidden, so a screen reader reads them below 700 px.
 const input = (over: Partial<StressPageInput> = {}): StressPageInput => ({
   kind: "demo", trail: "", action: "", snapshot: "", footer: "",
   account: DEMO_ACCOUNT, legs: demoLegs(), scenarios: DEMO_SCENARIOS, scenario: DEMO_SCENARIOS[0]!,
@@ -16,7 +16,7 @@ const input = (over: Partial<StressPageInput> = {}): StressPageInput => ({
 
 test("H79: each value cell of a position carries its label", () => {
   for (const r of stopRows(demoLegs(), DEMO_SCENARIOS[0]!, 4.2)) {
-    const labels = [...stopRowHtml(r).matchAll(/<span class="celllabel" aria-hidden="true">([^<]*)<\/span>/g)].map((m) => m[1]);
+    const labels = [...stopRowHtml(r).matchAll(/<span class="celllabel">([^<]*)<\/span>/g)].map((m) => m[1]);
     expect(labels).toEqual(["Mark", "In scenario", "Stop"]);
   }
 });

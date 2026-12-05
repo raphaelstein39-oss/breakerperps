@@ -135,7 +135,7 @@ function saleCostHtml(step: CompareStepId): string {
     row("Taker fee", usd(c.fee)) +
     row(ahead ? "Sells below the mark" : "Sold below the mark", `${money(c.belowMark)} (${pct(c.fillOfMark)} of the mark)`) +
     row("Minimum sale price", `${pct(c.minSaleOfMark)} of the mark`) +
-    `</dl><p class="note costnote">${lead} If SOL returned to its starting price after the sale, the account with the rule would hold ${money(Math.abs(back))} ${back >= 0 ? "less" : "more"} than without it.</p></section>`
+    `</dl><p class="note costnote">${keep(`${lead} If SOL returned to its starting price after the sale, the account with the rule would hold ${money(Math.abs(back))} ${back >= 0 ? "less" : "more"} than without it.`)}</p></section>`
   );
 }
 
@@ -260,7 +260,7 @@ export function nvdaAtStop(): { stops: StopRow[]; buffer: number; sentence: stri
   return {
     stops: stopRows(demoLegs(), sc, s, false),
     buffer: without,
-    sentence: `NVDA reaches its stop level at ${moveLabel(s)}; SOL's stop is not reached. A reached level is not a fill: the model does not simulate stop fills.`,
+    sentence: `NVDA reaches its stop level at NVDA ${moveLabel(s)}; SOL's stop is not reached. A reached level is not a fill: the model does not simulate stop fills.`,
     context: `NVDA ${moveLabel(s)} / SOL 0.0%, simulated`,
     heading: "NVDA reaches its stop level; SOL does not",
     without: { value: ratio(without), text: below(without), buffer: without },

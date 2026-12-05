@@ -144,7 +144,7 @@ export function stressFinding(i: FindingInput): Finding {
     const before = evaluate(account, scenario, tp).buffer;
     const decimals = legs.find((l) => l.symbol === rule.symbol)?.baseLotsDecimals ?? 4;
     events.push({ kind: "sale", s: tp, b: w.bufferAfterTrip, at: at(tp), text: `Breaker sells ${fmtUnits(w.soldUnits, decimals)} ${rule.symbol}: buffer ${ratio(before)} to ${ratio(w.bufferAfterTrip)}.`, symbol: rule.symbol });
-    if (liqWith !== null) events.push({ kind: "liqWith", s: liqWith, b: 1, at: at(liqWith), text: `Liquidation level with the rule${liq !== null ? `, instead of ${moveLabel(f * liq)}` : ""}.` });
+    if (liqWith !== null) events.push({ kind: "liqWith", s: liqWith, b: 1, at: at(liqWith), text: `Liquidation level with the rule${liq !== null ? `, instead of ${at(liq)}` : ""}.` });
   }
   const numbered = events.sort((a, b) => a.s - b.s || ORDER[a.kind] - ORDER[b.kind]).map((e, k) => ({ ...e, n: k + 1 }));
 

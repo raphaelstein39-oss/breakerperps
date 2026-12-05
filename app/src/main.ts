@@ -43,7 +43,7 @@ import { deploymentRecord } from "./deployment-record";
 import { deploymentStatus, lotUnits, traderAccountCheck, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
 import { breakerLimits, gateInputFor, parseWithField, PHOENIX_GRANTS, reviewBlocker, walletBlocker, type Field } from "./rule-view";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
-import { esc, fmtUnits, icon, money, pair, ratio, short, statusLines, ruleAction } from "./html";
+import { esc, fmtUnits, icon, keep, money, pair, ratio, short, statusLines, ruleAction } from "./html";
 import { liveActivityHtml } from "./live-activity";
 import { decimalField } from "./decimal";
 import { blockerWhileLoading, loadingPageHtml, pageWhenOpening, showsLoading } from "./loading";
@@ -280,8 +280,8 @@ function footer(): string {
   const text =
     view.kind === "demo"
       ? "Fixed sample, the reference scenario of SPEC.md section 10: 350 NVDA and 400 SOL long, 5,900 USDC collateral, stops at SOL −8.0% and NVDA −5.0%. The model holds positions fixed and moves effective collateral and maintenance margin linearly with price, even below the liquidation level. The rule line checks the trigger in SOL steps of 0.1 percentage points and assumes one sale at 99.8% of the mark plus the 0.035% taker fee. A stop reaching its level does not establish a fill. No network requests."
-      : `Positions and stops from the Phoenix API (slot ${esc(view.apiSlot ?? "")}). Effective collateral and maintenance margin at 0% from a Hawkeye simulation over RPC at load time. Everything to the right of 0% is simulated: positions are held fixed, collateral and margin move linearly with price, the discount on positive unrealized PnL and funding are not modelled. The rule line assumes one sale where the rule executes, at mark plus the 0.035% taker fee. A stop reaching its level does not establish a fill.`;
-  return `<div class="foot"><details><summary>Model &amp; data</summary><p>${text}</p></details><span>${view.kind === "demo" ? "Sample data, simulated" : "Live snapshot, scenarios simulated"}</span></div>`;
+      : `Positions and stops from the Phoenix API (slot ${view.apiSlot ?? ""}). Effective collateral and maintenance margin at 0% from a Hawkeye simulation over RPC at load time. Everything to the right of 0% is simulated: positions are held fixed, collateral and margin move linearly with price, the discount on positive unrealized PnL and funding are not modelled. The rule line assumes one sale where the rule executes, at mark plus the 0.035% taker fee. A stop reaching its level does not establish a fill.`;
+  return `<div class="foot"><details><summary>Model &amp; data</summary><p>${keep(text)}</p></details><span>${view.kind === "demo" ? "Sample data, simulated" : "Live snapshot, scenarios simulated"}</span></div>`;
 }
 
 function snapshotBar(): string {
@@ -606,7 +606,7 @@ function demoActivity(): string {
     const r = st.receipt;
     main = `<section class="panel receipt"><div class="caption">Execution receipt, ${esc(r.label)}</div><h2 style="margin-top:8px">${esc(r.title)}</h2><div class="receiptvals"><div><small>Buffer before execution</small><b>${r.before}</b></div><div><small>Buffer immediately after execution</small><b>${r.after}</b></div></div>${r.rows.map(([k, v]) => pair(esc(k), esc(v))).join("")}${pair("Transaction", "None: a local example is not sent")}</section>`;
   } else if (st.phase === "armed")
-    main = `<section class="panel"><div class="phead">${icon("check")}<h2>Demo rule armed</h2></div><p class="bodycopy">Simulate the price path of the stress test’s scenario “${esc(sc.label)}” up to ${esc(sc.primary)} ${moveLabel(f * shock)}. The rule acts where the buffer first falls below its trigger, checked in steps of 0.1 percentage points.</p><div class="actionlist btnrow"><button class="darkbtn" id="demofill">Simulate fill</button><button class="lightbtn" id="demothin">Try thin liquidity</button></div><p class="note">Change the scenario or the point on the Stress test page.</p></section>`;
+    main = `<section class="panel"><div class="phead">${icon("check")}<h2>Demo rule armed</h2></div><p class="bodycopy">Simulate the price path of the stress test’s scenario “${esc(sc.label)}” up to ${keep(`${sc.primary} ${moveLabel(f * shock)}`)}. The rule acts where the buffer first falls below its trigger, checked in steps of 0.1 percentage points.</p><div class="actionlist btnrow"><button class="darkbtn" id="demofill">Simulate fill</button><button class="lightbtn" id="demothin">Try thin liquidity</button></div><p class="note">Change the scenario or the point on the Stress test page.</p></section>`;
   else main = `<section class="panel"><div class="phead">${icon("doc")}<h2>Demo rule disarmed</h2></div><p class="bodycopy">The local example ends here. Arm it again on the Rule page.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">${ruleAction(false)}</button></div></section>`;
   const log = (st?.events ?? []).length
     ? newestFirst(st!.events).map((e) => `<div class="event"><i></i><div><b>${esc(e.title)}</b><small class="tag">${esc(e.tag)}</small><small>${esc(e.detail)}</small></div></div>`).join("")
@@ -846,7 +846,8 @@ function render(): void {
   // REPORT-H15 task 1 (H77): where the introduction carries the header line, the foot does not repeat it.
   document.body.classList.toggle("hasintro", !!document.querySelector("#main .intro"));
   // REPORT-H15 task 2 (H78): below 700 px no breadcrumb on the stress test and the comparison for the sample.
-  document.body.classList.toggle("sample", view.kind === "demo");
+  // H88: only while the sample is on screen; the loading page keeps its breadcrumb ("Loading account").
+  document.body.classList.toggle("sample", view.kind === "demo" && !showsLoading(loadingFor, view));
   document.title = "Breaker — " + (page === "stress" ? "Stress test" : page === "compare" ? "With and without Breaker" : page === "rule" ? "Rule" : "Activity");
   bind("accountlink", "click", openAccount);
   bind("openaccount", "click", openAccount);

@@ -140,7 +140,7 @@ test("H33: below the chart the numbered events as on the stress test, the line o
     "1 SOL −2.8% Breaker sells 200 SOL: buffer 2.18× to 2.54×.",
     "2 SOL −6.2% Liquidation level without the rule. The buffer reaches 1.00×.",
     "3 SOL −7.0% NVDA stop at $143.30 is reached.",
-    "4 SOL −7.6% Liquidation level with the rule, instead of −6.2%.",
+    "4 SOL −7.6% Liquidation level with the rule, instead of SOL −6.2%.",
     "5 SOL −8.0% SOL stop at $66.30, 0.4 percentage points after the liquidation level with the rule.",
   ]);
   expect(text(html)).toContain("The dashed part below 1.00× is a calculated continuation with unchanged positions.");
@@ -160,7 +160,7 @@ test("Test NVDA at its stop: NVDA −5.0%, SOL unchanged, exactly one stop level
     ["SOL", "0.0%", "Stop not reached"],
     ["NVDA", "−5.0%", "Stop level reached"],
   ]);
-  expect(t.sentence).toBe("NVDA reaches its stop level at −5.0%; SOL's stop is not reached. A reached level is not a fill: the model does not simulate stop fills.");
+  expect(t.sentence).toBe("NVDA reaches its stop level at NVDA −5.0%; SOL's stop is not reached. A reached level is not a fill: the model does not simulate stop fills.");
 });
 
 test("the NVDA stop test is its own state: its own context, heading and readings, no chart of the path", () => {

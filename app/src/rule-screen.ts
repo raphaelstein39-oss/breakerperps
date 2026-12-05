@@ -11,7 +11,7 @@ import type { Leg } from "./account";
 import type { Deployment, MarketRisk } from "./chain";
 import { deploymentStatus, lotUnits, type Draft, type Parsed } from "./rule-form";
 import { breakerLimits, consequence, PHOENIX_GRANTS, priceLimitLine, utc, worstOutcome, type Field } from "./rule-view";
-import { esc, icon, pair } from "./html";
+import { esc, icon, keep, pair } from "./html";
 
 export const expiryUnix = (days: number) => Math.floor(Date.now() / 1000) + days * 86_400;
 
@@ -21,13 +21,13 @@ export function summaryHtml(p: Parsed | null, days: number, legs: Leg[]): string
     p,
     legs.filter((l) => l.symbol !== p.leg.symbol),
   );
-  return `<p class="phrase">${esc(first!)}</p><p class="consequence">${rest.map((s) => (s.startsWith("This rule can close") ? `<b>${esc(s)}</b>` : esc(s))).join(" ")}</p><p class="consequence"><b>${esc(priceLimitLine(p.leg.side, p.limitBps))}</b> Until ${esc(utc(expiryUnix(days)))}.</p>`;
+  return `<p class="phrase">${keep(first!)}</p><p class="consequence">${rest.map((s) => (s.startsWith("This rule can close") ? `<b>${keep(s)}</b>` : keep(s))).join(" ")}</p><p class="consequence"><b>${esc(priceLimitLine(p.leg.side, p.limitBps))}</b> Until ${esc(utc(expiryUnix(days)))}.</p>`;
 }
 
 export function worstHtml(p: Parsed | null, account: StressAccount, scenario: Scenario, opts: RuleOptions, kind: "demo" | "account"): string {
   if (!p) return "";
   const w = worstOutcome(account, scenario, p, opts);
-  return `<p class="big">${w.value}</p><p>${esc(w.text)}${kind === "demo" ? "" : ` Scenario: “${esc(scenario.label)}”.`}</p>`;
+  return `<p class="big">${w.value}</p><p>${keep(w.text)}${kind === "demo" ? "" : ` Scenario: “${esc(scenario.label)}”.`}</p>`;
 }
 
 /**

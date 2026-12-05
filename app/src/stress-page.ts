@@ -126,8 +126,9 @@ export function stopRowHtml(r: StopRow): string {
   const pct = r.stopPrice === null ? "" : `${Math.abs((1 - r.stopPrice / r.mark) * 100).toFixed(1)}% ${r.stopPrice <= r.mark ? "below" : "above"} mark`;
   const stop = r.stopPrice === null ? `None<span class="second">No stop set</span>` : `${usd(r.stopPrice)}<span class="second">${pct}</span>${r.reached ? `<span class="second reached">Stop level reached</span>` : ""}`;
   // REPORT-H15 task 3 (H79), SPEC 8.1 (draft 29): below 700 px, without column heads, each value carries
-  // its label; hidden from 700 px and from screen readers (the cells have their column heads).
-  const label = (t: string) => `<span class="celllabel" aria-hidden="true">${t}</span>`;
+  // its label. H86 (draft 31): readable by a screen reader there too, since the column heads are not shown
+  // below 700 px; from 700 px the label is not displayed (and so not read) and the column heads say it.
+  const label = (t: string) => `<span class="celllabel">${t}</span>`;
   return `<div class="row" role="row"><div role="cell"><strong>${esc(r.symbol)}</strong><span class="second">${r.side === "long" ? "Long" : "Short"} ${fmtUnits(r.units, r.decimals)}</span></div><div class="mark" role="cell">${label("Mark")}<span class="cellvalue">${usd(r.mark)}</span></div><div role="cell">${label("In scenario")}<span class="cellvalue"><b>${usd(r.price)}</b><span class="second">${r.move}</span></span></div><div class="cell-stop" role="cell">${label("Stop")}<span class="cellvalue">${stop}</span></div></div>`;
 }
 
@@ -140,7 +141,8 @@ export function refreshStressPage(i: StressPageInput, $: (id: string) => HTMLEle
   const start = evaluate(acct, sc, 0).buffer;
   $("b1")!.textContent = ratio(now.buffer);
   const rows = stopRows(i.legs, sc, i.shock);
-  $("verdict")!.textContent = stopSentence(rows);
+  // H85 (SPEC 8.1, draft 31): the lines beside the chart keep a market with its value too.
+  $("verdict")!.innerHTML = keep(stopSentence(rows));
   const chip = triggerChip(now.buffer, i.threshold, i.phase);
   $("chip")!.className = `chip ${chip.tone}`;
   $("chip")!.textContent = chip.text;
@@ -148,7 +150,7 @@ export function refreshStressPage(i: StressPageInput, $: (id: string) => HTMLEle
   const tp = sketch ? tripPoint(acct, sc, sketch, i.opts.step) : null;
   const q = sketch && tp !== null ? withRule(acct, sc, i.shock, sketch, tp, i.opts) : null;
   const decimals = (sym: string) => i.legs.find((l) => l.symbol === sym)?.baseLotsDecimals ?? 4;
-  $("ruleout")!.textContent = !i.ruleOn
+  $("ruleout")!.innerHTML = keep(!i.ruleOn
     ? ""
     : !sketch
       ? "With the rule: no position the rule can reduce."
@@ -156,8 +158,8 @@ export function refreshStressPage(i: StressPageInput, $: (id: string) => HTMLEle
         ? `With the rule: ${ratio(q.buffer)}, after selling ${fmtUnits(q.soldUnits, decimals(sketch.symbol))} ${sketch.symbol} at ${at(q.tripAt)} (simulated).`
         : tp === null
           ? "With the rule: the buffer does not fall below the trigger in this scenario."
-          : `With the rule: Breaker sells at ${at(tp)}; not reached at this point.`;
-  $("moves")!.textContent = movesLine(i.legs, sc, i.shock);
+          : `With the rule: Breaker sells at ${at(tp)}; not reached at this point.`);
+  $("moves")!.innerHTML = keep(movesLine(i.legs, sc, i.shock));
   const subject = moveSubject(sc);
   $("rangelabel")!.textContent = `${subject === "markets" ? "Markets" : subject} price move`;
   $("out")!.textContent = moveLabel(f * i.shock);

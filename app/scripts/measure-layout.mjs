@@ -373,7 +373,8 @@ async function marketBreaks(page) {
   return page.evaluate(() => {
     const out = [];
     const re = /\b(?:markets|[A-Z][A-Z0-9]{1,9}) [−+-]?\d[\d,]*(?:\.\d+)?%/g;
-    const roots = [...document.querySelectorAll("main h1, #places, #events li, .collateral, .stopstate, .nvdatest, .stepnow, .foldline")];
+    // H85: every block of text in main (was a fixed list: h1, places, events, cells, step line, fold lines).
+    const roots = [...document.querySelectorAll("main p, main li, main h1, main h2, main dt, main dd, main label, main summary, main output, main [role=cell], main .foldline")];
     for (const root of roots) {
       if (!root.getClientRects().length) continue;
       const nodes = [];
@@ -398,7 +399,7 @@ async function marketBreaks(page) {
         if (tops.length && Math.max(...tops) - Math.min(...tops) > 8) out.push(`"${m[0]}" breaks across lines in ${root.tagName.toLowerCase()}${root.id ? "#" + root.id : "." + (root.className || "").split(" ")[0]}`);
       }
     }
-    return out;
+    return [...new Set(out)];
   });
 }
 
@@ -1286,7 +1287,7 @@ for (const vp of VIEWPORTS) {
             "1 SOL −2.8% Breaker sells 200 SOL: buffer 2.18× to 2.54×.",
             "2 SOL −6.2% Liquidation level without the rule. The buffer reaches 1.00×.",
             "3 SOL −7.0% NVDA stop at $143.30 is reached.",
-            "4 SOL −7.6% Liquidation level with the rule, instead of −6.2%.",
+            "4 SOL −7.6% Liquidation level with the rule, instead of SOL −6.2%.",
             "5 SOL −8.0% SOL stop at $66.30, 0.4 percentage points after the liquidation level with the rule.",
           ],
         }))
@@ -1584,7 +1585,7 @@ for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", wi
     // comparison has no control for it below 700 px, so that case is not run there (REPORT-H15).
     const opener = (await page.locator("#accountlink").isVisible()) ? "#accountlink" : (await page.locator("#openyouraccount").isVisible()) ? "#openyouraccount" : null;
     if (!opener) {
-      if (vp.width < 700 && hash === "#compare") continue;
+      if (vp.width < 700 && ["#compare", "#rule", "#activity"].includes(hash)) continue;
       fail(where, "no control opens the account dialog");
       continue;
     }
@@ -1604,6 +1605,8 @@ for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", wi
     if (at.hash !== want) fail(where, `the address says ${at.hash || "#stress"}, the page is ${title}`);
     if (!at.busy || !at.text.includes("Loading account")) fail(where, "no loading state while the account loads");
     for (const v of ["Sample", "sample", "NVDA", "3.11", "5,900", "Armed", "Granted", "Executed"]) if (at.text.includes(v)) fail(where, `the loading page shows "${v}"`);
+    // H88 (SPEC 8 "Said once", draft 31): below 700 px the rule and activity pages hide the breadcrumb for
+    // the sample too, so they have no control for it either (open question in REPORT-H17).
     if (at.env !== "Loading account") fail(where, `the account indicator reads "${at.env}"`);
     for (const f of await plainChecks(page)) fail(where, f);
     if (hash === "#activity") await page.screenshot({ path: join(screens, `${vp.name}-activity-loading.png`), fullPage: true });

@@ -569,7 +569,8 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
 
 /* REPORT-H15 task 2 (H78), SPEC 8 "Said once": below 700 px the breadcrumb is not shown while the sample
    account is on screen (stress test and comparison; the header names the sample on every page). */
-@media (max-width:699px){.sample .stresshead .trail,.sample .cmphead .trail{display:none}}
+/* H88 (SPEC 8 "Said once", draft 31): below 700 px also on the rule and activity pages. */
+@media (max-width:699px){.sample .stresshead .trail,.sample .cmphead .trail,.sample .heading .trail{display:none}}
 
 /* REPORT-H15 task 3 (H79), SPEC 8.1 (draft 29): below 700 px the positions have no column heads and each
    value carries its label (was below 651 px without labels, the mark hidden). */

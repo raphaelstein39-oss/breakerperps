@@ -42,7 +42,7 @@ test("H20: sample, rule effect on: liquidation moves from −6.2% to −7.6%; sa
     [1, "sale", "SOL −2.8%", "Breaker sells 200 SOL: buffer 2.18× to 2.54×."],
     [2, "liq", "SOL −6.2%", "Liquidation level without the rule. The buffer reaches 1.00×."],
     [3, "stop", "SOL −7.0%", "NVDA stop at $143.30 is reached."],
-    [4, "liqWith", "SOL −7.6%", "Liquidation level with the rule, instead of −6.2%."],
+    [4, "liqWith", "SOL −7.6%", "Liquidation level with the rule, instead of SOL −6.2%."],
     [5, "stop", "SOL −8.0%", "SOL stop at $66.30, 0.4 percentage points after the liquidation level with the rule."],
   ]);
 });
