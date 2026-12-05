@@ -723,6 +723,21 @@ async function plainChecks(page) {
       }
       if (/[→←➜]/.test(b.textContent) || b.querySelector("svg")) out.push(`arrow or icon in the button "${b.textContent.trim().slice(0, 40)}"`);
     }
+    // H92 (SPEC 8, draft 31): a hyphen inside a word is the font's plain hyphen, with no gap. Inter's plain
+    // hyphen advances 942/2048 em; its tabular form (tnum) 1328/2048 em. Measured on the rendered glyph.
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walker.nextNode()); ) {
+      const el = n.parentElement;
+      if (!el || el.closest("dialog, .sr, script, style") || !visible(el)) continue;
+      for (const m of n.data.matchAll(/\p{L}-\p{L}/gu)) {
+        const r = document.createRange();
+        r.setStart(n, m.index + 1);
+        r.setEnd(n, m.index + 2);
+        const w = r.getBoundingClientRect().width;
+        const em = parseFloat(getComputedStyle(el).fontSize);
+        if (w > 0 && w / em > 0.55) out.push(`hyphen with a gap (${(w / em).toFixed(2)} em) in "${n.data.slice(Math.max(0, m.index - 12), m.index + 14).trim()}"`);
+      }
+    }
     for (const e of document.querySelectorAll("main .status, main .chip, main .tag")) {
       if (!visible(e)) continue;
       const cs = getComputedStyle(e);

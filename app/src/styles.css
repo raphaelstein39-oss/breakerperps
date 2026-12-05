@@ -52,7 +52,11 @@
 
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--workspace);color:var(--text);font:16px/1.5 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--workspace);color:var(--text);font:16px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+/* H92 (SPEC 8, draft 31): tabular figures only on values, which then do not jump as the slider moves.
+   Inter's tnum also swaps the hyphen for its tabular form (1328/2048 em instead of 942), which showed
+   as a gap around every hyphen in a word ("account - level") while tnum was set on <body>. */
+.valuefit,.nowrow b,.inscenario b,.rangehead output,.rangeends,.reading b,.dollars,.diff b,.receiptvals b,.row,.pair b,.pair dd,.evbody b,.foldline,.stepnum,svg text{font-variant-numeric:tabular-nums}
 button,input,select{font:inherit;color:inherit}
 /* Body text 16 px, secondary 14 px, second table line 13 px (SPEC 8): small text is secondary, never smaller. */
 small{font-size:14px}
