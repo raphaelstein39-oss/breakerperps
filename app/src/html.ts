@@ -7,6 +7,12 @@ export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
  */
 export const keep = (s: string) => esc(s).replace(/\b(?:markets|[A-Z][A-Z0-9]{1,9}) [−+-]?\d[\d,]*(?:\.\d+)?%/g, (m) => `<span class="nw">${m}</span>`);
 export const money = (n: number) => (n < 0 ? "−$" : "$") + Math.round(Math.abs(n)).toLocaleString("en-US");
+/**
+ * H119 (SPEC 8.3, draft 35): dollar values on the activity page below $100 show cents ("$0.64"); from
+ * $100 whole dollars. A value that rounds to $100.00 counts as $100.
+ */
+export const moneyCents = (n: number): string =>
+  Math.round(Math.abs(n) * 100) < 10_000 ? (n < 0 ? "−$" : "$") + Math.abs(n).toFixed(2) : money(n);
 export const ratio = (n: number) => (!Number.isFinite(n) || n > 999 ? ">999×" : n.toFixed(2) + "×");
 export const short = (a: string) => a.slice(0, 4) + "…" + a.slice(-4);
 export const explorer = (sig: string) => `https://explorer.solana.com/tx/${sig}`;
@@ -26,9 +32,9 @@ export const icon = (k: string) =>
   `<svg class="arrow" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${icons[k]}</svg>`;
 export const pair = (k: string, v: string) => `<div class="pair"><span>${k}</span><b>${v}</b></div>`;
 
-export function statusLines(lines: { label: string; value: string; note?: string; action?: string }[]): string {
+export function statusLines(lines: { label: string; value: string; hint?: string; note?: string; action?: string }[]): string {
   return `<section class="statuslines" aria-label="Rule and permission">${lines
-    .map((l) => `<div class="statusline"><span>${esc(l.label)}</span><b>${esc(l.value)}</b>${l.note ? `<small class="tag">${esc(l.note)}</small>` : ""}${l.action ?? ""}</div>`)
+    .map((l) => `<div class="statusline"><span>${esc(l.label)}</span><b>${esc(l.value)}</b>${l.hint ? `<small class="hint">${esc(l.hint)}</small>` : ""}${l.note ? `<small class="tag">${esc(l.note)}</small>` : ""}${l.action ?? ""}</div>`)
     .join("")}</section>`;
 }
 /** Dollars with cents; from 1,000 with a thousands separator (REPORT-H6 H30). */

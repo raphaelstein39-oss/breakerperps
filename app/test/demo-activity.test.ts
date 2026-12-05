@@ -59,7 +59,8 @@ test("Simulate fill executes where the rule trips: the comparison's sale, SOL �
   ]);
   expect(r.label).toBe("Local example, simulated, nothing on chain");
   expect(demoStatusLines(st).map((l) => l.value)).toEqual(["Executed once", "Used up"]);
-  expect(st.events.at(-1)).toEqual({ title: "Position reduced", detail: "At SOL −2.8%: 200 SOL sold at $69.91, buffer 2.18× → 2.54×, recorded at execution.", tag: "Local example" });
+  // H118 (draft 35): the row carries the receipt's title (was "Position reduced").
+  expect(st.events.at(-1)).toEqual({ title: "Sold 200 of 400 SOL", detail: "At SOL −2.8%: 200 SOL sold at $69.91, buffer 2.18× → 2.54×, recorded at execution.", tag: "Local example" });
 });
 
 test("declined attempts leave the rule armed: above the trigger, too little available, price below the signed minimum", () => {
@@ -101,8 +102,9 @@ test("H58: the demo log, newest first", () => {
   const armedState = demoArmedState(armed());
   const declinedState = demoAttempt(armedState, paired, 4.2, true);
   const st = demoAttempt(declinedState, paired, 4.2, false);
-  expect(st.events.map((e) => e.title)).toEqual(["Rule armed", "Execution refused. Nothing changed.", "Position reduced"]);
-  expect(newestFirst(st.events).map((e) => e.title)).toEqual(["Position reduced", "Execution refused. Nothing changed.", "Rule armed"]);
+  // H118 (draft 35): "Sold 200 of 400 SOL" (was "Position reduced").
+  expect(st.events.map((e) => e.title)).toEqual(["Rule armed", "Execution refused. Nothing changed.", "Sold 200 of 400 SOL"]);
+  expect(newestFirst(st.events).map((e) => e.title)).toEqual(["Sold 200 of 400 SOL", "Execution refused. Nothing changed.", "Rule armed"]);
   // The state keeps the order it happened in; only the list is shown newest first.
   expect(st.events[0]!.title).toBe("Rule armed");
 });

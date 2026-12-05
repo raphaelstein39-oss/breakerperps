@@ -20,6 +20,9 @@ const ratio = (n: number) => n.toFixed(2) + "×";
 const dollar = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const LOCAL = "Local example";
 
+/** H121 (SPEC 8.3, draft 35): said beside "Executed once". */
+export const USED_UP = "The rule is used up. To stay protected, arm a new rule.";
+
 export function ruleLine(state: "armed" | "tripped" | "expired" | "none"): string {
   return { armed: "Armed", tripped: "Executed once", expired: "Expired", none: "None" }[state];
 }
@@ -163,7 +166,8 @@ export function demoAttempt(state: DemoState, scenario: Scenario, upTo: number, 
     ...state,
     phase: "executed",
     receipt,
-    events: [...state.events, event("Position reduced", `At ${receipt.move}: ${x.sold} ${a.symbol} sold at ${dollar(x.fillPrice)}, buffer ${receipt.before} → ${receipt.after}, recorded at execution.`)],
+    // H118 (SPEC 8.3, draft 35): the log row carries the receipt's title, not "Position reduced".
+    events: [...state.events, event(receipt.title, `At ${receipt.move}: ${x.sold} ${a.symbol} sold at ${dollar(x.fillPrice)}, buffer ${receipt.before} → ${receipt.after}, recorded at execution.`)],
   };
 }
 
@@ -176,6 +180,7 @@ export function demoRevoke(state: DemoState): DemoState {
 export interface StatusLine {
   label: "Rule" | "Trading permission";
   value: string;
+  hint?: string;
   note: string;
 }
 
@@ -188,7 +193,7 @@ export function demoStatusLines(state: DemoState | null): StatusLine[] {
         ? [ruleLine("tripped"), permissionLine("used-up")]
         : [ruleLine("none"), permissionLine("revoked")];
   return [
-    { label: "Rule", value: rule, note: LOCAL },
+    state?.phase === "executed" ? { label: "Rule", value: rule, hint: USED_UP, note: LOCAL } : { label: "Rule", value: rule, note: LOCAL },
     { label: "Trading permission", value: perm, note: LOCAL },
   ];
 }

@@ -15,8 +15,8 @@ import { quoteLotsToUsd } from "../../packages/core/src/units";
 import type { MarketInfo } from "./account";
 import type { BoundEvent } from "./chain";
 import { currentExecution, lastExecution, logEntries, type LogRow, type RuleView } from "./activity";
-import { permissionLine, ruleLine } from "./demo-activity";
-import { esc, explorer, fmtUnits, icon, money, pair, ratio, short, statusLines, ruleAction } from "./html";
+import { permissionLine, ruleLine, USED_UP } from "./demo-activity";
+import { esc, explorer, fmtUnits, icon, moneyCents, pair, ratio, short, statusLines, ruleAction } from "./html";
 import { refusalText } from "./refusals";
 import { priceLimitLine, utc } from "./wording";
 import { PAGE_WAITLINE } from "./wallet-wait";
@@ -73,11 +73,25 @@ function armDetail(a: { assetId: number; side: "long" | "short"; thresholdBps: n
 
 const buffer = (x: Margin) => ratio(Number(x.ecQuoteLots) / Number(x.mmQuoteLots));
 
-function eventTitle(row: LogRow): string {
+/**
+ * H117, H118 (SPEC 8.3, draft 35): what was done and how much, from the program's log: the fill before
+ * "of", the position before the execution after it ("Sold 0.11 of 0.22 SOL"). Without the market's
+ * decimals in lots ("Sold 11 of 22 lots SOL").
+ */
+export function executionTitle(before: bigint, after: bigint, m: MarketRef): string {
+  const verb = before < 0n ? "Bought back" : "Sold";
+  const fill = abs(before) - abs(after);
+  if (m.decimals === null) return `${verb} ${fill} of ${abs(before)} lots${m.symbol ? ` ${m.symbol}` : ""}`;
+  return `${verb} ${units(fill, m.decimals)} of ${units(before, m.decimals)} ${m.symbol}`;
+}
+/** A confirmed execution whose log lines cannot be read: no amounts to name (H118). */
+export const EXECUTION_UNREAD = "Execution confirmed";
+
+function eventTitle(row: LogRow, m: MarketRef): string {
   const e = row.event;
   if (e.failed) return row.label;
   if (e.instruction === "arm") return "Rule armed";
-  if (e.instruction === "trip") return "Position reduced";
+  if (e.instruction === "trip") return e.log.kind === "trip" ? executionTitle(e.log.before.baseLots, e.log.after.baseLots, m) : EXECUTION_UNREAD;
   return e.log.kind === "disarm" ? "Rule disarmed, permission revoked" : "Rule disarmed";
 }
 
@@ -95,7 +109,7 @@ const link = (e: BoundEvent) => `<a class="txlink" href="${explorer(e.signature)
 function eventRow(row: LogRow, marketOf: (assetId: number) => MarketRef, m: MarketRef): string {
   const e = row.event;
   const earlier = row.earlier ? `<small class="tag">Earlier arming${e.arming !== null ? ` (nonce ${e.arming})` : ""}</small>` : "";
-  return `<div class="event${e.failed ? " failed" : ""}"><i></i><div><b>${esc(eventTitle(row))}</b>${earlier}<small>${esc(eventDetail(e, marketOf, m))}</small><small class="mono">${link(e)}</small></div></div>`;
+  return `<div class="event${e.failed ? " failed" : ""}"><i></i><div><b>${esc(eventTitle(row, m))}</b>${earlier}<small>${esc(eventDetail(e, marketOf, m))}</small><small class="mono">${link(e)}</small></div></div>`;
 }
 
 function receipt(e: BoundEvent, m: MarketRef, rule: RuleAccount | null): string {
@@ -106,8 +120,8 @@ function receipt(e: BoundEvent, m: MarketRef, rule: RuleAccount | null): string 
   const before = { ec: usd(l.before.ecQuoteLots), mm: usd(l.before.mmQuoteLots) };
   const after = { ec: usd(l.after.ecQuoteLots), mm: usd(l.after.mmQuoteLots) };
   const fill = abs(l.before.baseLots) - abs(l.after.baseLots);
-  const verb = l.before.baseLots < 0n ? "Bought back" : "Sold";
-  return `<section class="panel receipt"><div class="caption muted">Execution receipt, rule used</div><h2 style="margin-top:8px">${verb} ${esc(qty(fill, m))}${m.decimals === null ? ` ${esc(m.symbol)}` : ""}</h2><div class="receiptvals"><div><small>Buffer before execution</small><b>${ratio(before.ec / before.mm)}</b></div><div><small>Buffer immediately after execution</small><b>${ratio(after.ec / after.mm)}</b></div></div>${pair("Actual fill / signed range", `${esc(qty(fill, m))} / ${rule ? esc(range(rule.minBaseLots, rule.maxBaseLots, m)) : "—"}`)}${pair("Position", esc(`${position(l.before.baseLots, m)} → ${position(l.after.baseLots, m)}`))}${pair("Effective collateral (recorded)", `${money(before.ec)} → ${money(after.ec)}`)}${pair("Maintenance margin (recorded)", `${money(before.mm)} → ${money(after.mm)}`)}${pair("Dollar buffer (recorded)", `${money(before.ec - before.mm)} → ${money(after.ec - after.mm)}`)}${pair("Transaction", link(e))}</section>`;
+  const money = moneyCents;
+  return `<section class="panel receipt"><div class="caption muted">Execution receipt, rule used</div><h2 style="margin-top:8px">${esc(executionTitle(l.before.baseLots, l.after.baseLots, m))}</h2><div class="receiptvals"><div><small>Buffer before execution</small><b>${ratio(before.ec / before.mm)}</b></div><div><small>Buffer immediately after execution</small><b>${ratio(after.ec / after.mm)}</b></div></div>${pair("Actual fill / signed range", `${esc(qty(fill, m))} / ${rule ? esc(range(rule.minBaseLots, rule.maxBaseLots, m)) : "—"}`)}${pair("Position", esc(`${position(l.before.baseLots, m)} → ${position(l.after.baseLots, m)}`))}${pair("Effective collateral (recorded)", `${money(before.ec)} → ${money(after.ec)}`)}${pair("Maintenance margin (recorded)", `${money(before.mm)} → ${money(after.mm)}`)}${pair("Dollar buffer (recorded)", `${money(before.ec - before.mm)} → ${money(after.ec - after.mm)}`)}${pair("Transaction", link(e))}</section>`;
 }
 
 export interface LiveInput {
@@ -193,7 +207,7 @@ export function liveActivityHtml(i: LiveInput): string {
   const showAfter = executed && exec.log.kind === "trip";
   const bufferValue = showAfter && exec.log.kind === "trip" ? buffer(exec.log.after) : nowText;
   const lines = statusLines([
-    { label: "Rule", value: i.ruleReading ? "Reading…" : ruleLine(i.state) },
+    { label: "Rule", value: i.ruleReading ? "Reading…" : ruleLine(i.state), hint: !i.ruleReading && i.state === "tripped" ? USED_UP : undefined },
     { label: "Trading permission", value: permText, action: revokeBlock ? (revokeBlock === walletGate && i.owner === "none" ? `<div class="actcol"><div class="btnrow">${revokeBlock}</div>${PAGE_WAITLINE}</div>` : `<div class="btnrow">${revokeBlock}</div>`) : "" },
     { label: showAfter ? "Buffer immediately after execution" : "Account buffer now", value: bufferValue, note: showAfter ? "Recorded at execution" : i.bufferNote },
   ]);

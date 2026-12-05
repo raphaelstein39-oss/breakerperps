@@ -1117,7 +1117,7 @@ async function liveActivity(page, vp, stateChecks) {
     const SIG = "3eqmajdh5dD6PdszJYypEgYzSYxVCdmVimRQmevsKp6wxpfXuG7AgMGF7DfvHkLM3wrveyFmmboP2byCEwGfnqLr";
     const LIVE = {
       armed: { want: ["Rule armed", "Armed", "Granted (1 order)", "buy back up to 0.5405 BTC", "Minimum fill0.0001 BTC", "Maximum buy price101% of the mark at execution", "Shown in the keeper's own log", "Fixture, not a live account"], links: 0 },
-      executed: { want: ["Executed once", "Used up", "Bought back 0.5405 BTC", "0.5405 BTC short → flat", "0.0001–0.5405 BTC", "Buffer before execution", "Buffer immediately after execution", "Position reduced"], links: 3 },
+      executed: { want: ["Executed once", "The rule is used up. To stay protected, arm a new rule.", "Used up", "0.5405 BTC short → flat", "0.0001–0.5405 BTC", "Buffer before execution", "Buffer immediately after execution"], links: 3, receipt: "Bought back 0.5405 of 0.5405 BTC", rows: ["Bought back 0.5405 of 0.5405 BTC"] },
       expired: { want: ["Rule expired", "Expired", "can no longer execute", "arming a new rule replaces it", "Preview a rule"], links: 0 },
       leftover: { want: ["No rule armed", "Granted, rule disarmed (arming nonce 7)", "Connect wallet"], links: 0 },
       unreadable: { want: ["Executed once", "Details could not be read from the transaction log.", "Account buffer now"], links: 3 },
@@ -1132,6 +1132,13 @@ async function liveActivity(page, vp, stateChecks) {
       if (/\blots\b/.test(t)) fail(where, "shows raw lots although the market's decimals are known");
       if (/Asset \d/.test(t)) fail(where, "names the market by its asset id");
       if (/not running|is running/.test(t)) fail(where, "states whether the keeper runs");
+      // H117/H118 (SPEC 8.3 draft 35), H22 ledger: the receipt's title and the log rows' titles exactly and apart
+      // (both read "Bought back 0.5405 of 0.5405 BTC"; was "Bought back 0.5405 BTC" and "Position reduced" in the text).
+      if (c.receipt) {
+        const titles = await page.evaluate(() => ({ receipt: document.querySelector("main .receipt h2")?.textContent.trim() ?? null, rows: [...document.querySelectorAll("main .event b")].map((b) => b.textContent.trim()) }));
+        if (titles.receipt !== c.receipt) fail(where, `receipt title ${JSON.stringify(titles.receipt)}, expected ${JSON.stringify(c.receipt)}`);
+        if (JSON.stringify(titles.rows) !== JSON.stringify(c.rows)) fail(where, `log row titles ${JSON.stringify(titles.rows)}, expected ${JSON.stringify(c.rows)}`);
+      }
       const links = await page.evaluate((sig) => document.querySelectorAll(`main a[href="https://explorer.solana.com/tx/${sig}"]`).length, SIG);
       if (links !== c.links) fail(where, `${links} links to the recorded transaction, expected ${c.links}`);
       await stateChecks(where);
@@ -1435,13 +1442,16 @@ for (const vp of VIEWPORTS) {
     await page.screenshot({ path: join(screens, `${vp.name}-flow-armed.png`), fullPage: true });
     await page.click("#demofill");
     const done = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
-    for (const want of ["Executed once", "Used up", "SOL −2.8%", "2.18×", "2.54×", "recorded at execution", "Sold 200 of 400 SOL", "Buffer before execution", "Buffer immediately after execution"])
+    for (const want of ["Executed once", "Used up", "SOL −2.8%", "2.18×", "2.54×", "recorded at execution", "The rule is used up. To stay protected, arm a new rule.", "Buffer before execution", "Buffer immediately after execution"])
       if (!done.includes(want)) fail(`${vp.name} flow`, `activity after "Simulate fill" lacks "${want}"`);
     // REPORT-H11 task 5 (H58), SPEC 8.3 (draft 25): the log shows the newest entry first.
     const order = await page.evaluate(() => [...document.querySelectorAll(".event b")].map((b) => b.textContent.trim()));
-    if (order[0] !== "Position reduced" || order.at(-1) !== "Rule armed") fail(`${vp.name} flow`, `the activity log is not newest first: ${order.join(" / ")}`);
+    // H117/H118 (draft 35), H22 ledger: receipt and newest row "Sold 200 of 400 SOL", each checked exactly (was "Position reduced").
+    const receiptTitle = await page.evaluate(() => document.querySelector("main .receipt h2")?.textContent.trim() ?? null);
+    if (receiptTitle !== "Sold 200 of 400 SOL") fail(`${vp.name} flow`, `the receipt's title is ${JSON.stringify(receiptTitle)}, expected "Sold 200 of 400 SOL"`);
+    if (order[0] !== "Sold 200 of 400 SOL" || order.at(-1) !== "Rule armed") fail(`${vp.name} flow`, `the activity log is not newest first: ${order.join(" / ")}`);
     await stateChecks(`${vp.name} flow executed`);
-    // REPORT-H12 task 7 (H67), SPEC 8 (draft 27): the titles of the log entries ("Position reduced",
+    // REPORT-H12 task 7 (H67), SPEC 8 (draft 27): the titles of the log entries ("Sold 200 of 400 SOL", was "Position reduced",
     // "Execution refused. Nothing changed.", "Rule armed") are body text; checked after the fill.
     for (const f of await plainChecks(page)) fail(`${vp.name} flow executed`, f);
     await page.screenshot({ path: join(screens, `${vp.name}-flow-activity.png`), fullPage: true });

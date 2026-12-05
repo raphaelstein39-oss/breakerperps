@@ -54,7 +54,8 @@ export const LEAD =
 const AFTER = [
   "It places one reduce-only order within your limits. If the fill is too small, the price is worse than your limit or the buffer does not improve, the whole transaction fails and nothing changes.",
   "You sign one rule and allow an address that only the Breaker program can sign for to place one order for your wallet on Phoenix. The Phoenix permission itself is general trading authority: market, direction, quantity and reduce-only are enforced only by the Breaker program's code.",
-  "You can disarm the rule and revoke the permission at any time.",
+  // H122 (SPEC 8 "First visit", draft 35): what happens after the one order, in the same paragraph.
+  "After its one order the rule is used up; to stay protected, you arm a new one. You can disarm the rule and revoke the permission at any time.",
 ];
 
 const link = (href: string, text: string) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;

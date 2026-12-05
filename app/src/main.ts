@@ -40,6 +40,7 @@ import { simulateThenSign } from "./simulate";
 import { buildArmTransaction, buildRevokeTransaction } from "./actions";
 import { gateRuleStatus, readActivity, revokeDecision, ruleView } from "./activity";
 import { buildPermissionRevokeTransaction } from "./revoke";
+import { riskTierText } from "./wording";
 import { demoArm, demoArmedState, demoAttempt, demoRevoke, demoStatusLines, type DemoState, newestFirst } from "./demo-activity";
 import { deploymentRecord } from "./deployment-record";
 import { deploymentStatus, lotUnits, traderAccountCheck, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
@@ -295,7 +296,7 @@ function snapshotBar(): string {
   if (snapshotStale())
     return `${err}<div class="snapshot warn"><div><strong>Snapshot out of date</strong><small class="note">Loaded ${loaded} UTC. Rule arming is paused until refreshed.</small></div><button class="lightbtn" id="refresh">Refresh</button></div>`;
   const skipped = view.skipped?.length ? ` Not modelled (unknown market): ${esc(view.skipped.join(", "))}.` : "";
-  return `${err}<div class="snapshot"><div><strong>Live snapshot</strong><small class="note">Loaded ${loaded} UTC from Phoenix API slot ${esc(view.apiSlot ?? "")}. ${view.marginRead === false ? "Hawkeye margin not read" : "Margin from Hawkeye"}.${view.riskTier ? " Risk tier " + esc(view.riskTier) + "." : ""}${skipped}</small></div><button class="lightbtn" id="refresh">Refresh</button></div>`;
+  return `${err}<div class="snapshot"><div><strong>Live snapshot</strong><small class="note">Loaded ${loaded} UTC from Phoenix API slot ${esc(view.apiSlot ?? "")}. ${view.marginRead === false ? "Hawkeye margin not read" : "Margin from Hawkeye"}.${view.riskTier ? " " + esc(riskTierText(view.riskTier)) + "." : ""}${skipped}</small></div><button class="lightbtn" id="refresh">Refresh</button></div>`;
 }
 
 // ---------------------------------------------------------------------------

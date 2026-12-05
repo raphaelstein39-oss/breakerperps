@@ -25,7 +25,7 @@ const SCHEMA = [
 const AFTER = [
   "It places one reduce-only order within your limits. If the fill is too small, the price is worse than your limit or the buffer does not improve, the whole transaction fails and nothing changes.",
   "You sign one rule and allow an address that only the Breaker program can sign for to place one order for your wallet on Phoenix. The Phoenix permission itself is general trading authority: market, direction, quantity and reduce-only are enforced only by the Breaker program's code.",
-  "You can disarm the rule and revoke the permission at any time.",
+  "After its one order the rule is used up; to stay protected, you arm a new one. You can disarm the rule and revoke the permission at any time.",
 ];
 const NOT_DEPLOYED = "The program is not deployed on mainnet yet. This page is a preview.";
 const RECORD = { commit: "41bf022", sha256: "a".repeat(64), date: "2026-12-07", slot: 123 };
@@ -33,6 +33,14 @@ const SIG = "5" + "j".repeat(86);
 const NO_LINKS = { video: "", source: "", execution: "" };
 const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(Number(c))).replace(/\s+/g, " ").trim();
 const dlg = (over: Partial<Parameters<typeof howDialogHtml>[0]> = {}) => howDialogHtml({ deployment: null, links: NO_LINKS, ...over });
+
+// H122 (Nachtrag 28, SPEC 8 "First visit", draft 35): the last paragraph begins with what happens after
+// the one order; both sentences in one paragraph (all four readers asked what happens after the one order).
+test("H122: the last paragraph begins with 'After its one order the rule is used up'", () => {
+  const html = dlg();
+  expect(html).toContain('<p class="bodycopy">After its one order the rule is used up; to stay protected, you arm a new one. You can disarm the rule and revoke the permission at any time.</p>');
+  expect(html.match(/<p class="bodycopy">/g)?.length).toBe(3);
+});
 
 test("H108: the window's title, lead, schematic, caption and three paragraphs, in the order of SPEC", () => {
   const html = dlg();

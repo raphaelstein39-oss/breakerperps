@@ -11,3 +11,9 @@ export function priceLimitLine(side: "long" | "short", limitBps: number): string
 }
 
 export const utc = (unix: number) => new Date(unix * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+
+/**
+ * H120 (SPEC 8.3, draft 35): Phoenix's risk tier is Phoenix's own word with its source, written as
+ * words, without an explanation of the page's own ("Phoenix risk tier: cancellable"; at_risk "at risk").
+ */
+export const riskTierText = (label: string): string => (label ? `Phoenix risk tier: ${label.replace(/_/g, " ")}` : "");

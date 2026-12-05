@@ -61,6 +61,10 @@ const tripLog: BreakerLog = {
   limitTicks: 6900n,
 };
 
+// H22 ledger: the receipt's title and the log rows' titles are checked exactly, apart from each other
+// (SPEC 8.3 draft 35 gives both the same title, so a substring of the page text would pass with either).
+const h2 = (html: string) => html.match(/<section class="panel receipt">.*?<h2[^>]*>([^<]*)<\/h2>/)?.[1];
+const rowTitles = (html: string) => [...html.matchAll(/<div class="event[^"]*"><i><\/i><div><b>([^<]*)<\/b>/g)].map((m) => m[1]);
 const input = (over: Partial<LiveInput> = {}): LiveInput => ({
   heading: "",
   snapshotBar: "",
@@ -131,8 +135,9 @@ test("H3: after its execution the rule is 'Executed once' everywhere; refused at
   expect(t).toContain("Execution refused. Nothing changed.");
   expect(t).toContain("Used up");
   expect(t).not.toMatch(/\btrip\w*/i);
-  // The receipt in units too.
-  expect(t).toContain("Sold 200 SOL");
+  // The receipt in units too; H117, H118 (draft 35): receipt and log row "Sold 200 of 400 SOL" (was "Sold 200 SOL").
+  expect(h2(html)).toBe("Sold 200 of 400 SOL");
+  expect(rowTitles(html)).toEqual(["Sold 200 of 400 SOL", "Execution refused. Nothing changed.", "Rule armed"]);
   expect(t).toContain("400 SOL long → 200 SOL long");
 });
 
@@ -164,8 +169,11 @@ test("H3: a rule read as executed says 'Executed once' as its heading too, also 
 test("H1: a short closed completely reads 'Bought back' and ends flat", () => {
   const r = solRule({ assetId: 1, side: "short", status: "tripped", maxBaseLots: 5405n, minBaseLots: 1n, maxSlippageBps: 100 });
   const closed: BreakerLog = { ...tripLog, before: { ecQuoteLots: 3_508_819_013n, mmQuoteLots: 349_298_125n, baseLots: -5405n }, after: { ecQuoteLots: 3_489_571_953n, mmQuoteLots: 0n, baseLots: 0n } } as BreakerLog;
-  const t = text(liveActivityHtml(input({ rule: r, state: "tripped", permission: "used-up", events: [event("T1", "trip", closed)] })));
-  expect(t).toContain("Bought back 0.5405 BTC");
+  const html = liveActivityHtml(input({ rule: r, state: "tripped", permission: "used-up", events: [event("T1", "trip", closed)] }));
+  const t = text(html);
+  // H117 (draft 35): "Bought back 0.5405 of 0.5405 BTC" (was "Bought back 0.5405 BTC").
+  expect(h2(html)).toBe("Bought back 0.5405 of 0.5405 BTC");
+  expect(rowTitles(html)).toEqual(["Bought back 0.5405 of 0.5405 BTC"]);
   expect(t).toContain("0.5405 BTC short → flat");
   expect(t).toContain("0.0001–0.5405 BTC");
 });
@@ -212,13 +220,13 @@ test("task 1: live activity without a rule and with an expired rule, in both sta
 // execution". The live log keeps the order the chain read returns, newest first (chain.ts activity).
 test("H58: the live receipt's two buffer values and the log's order", () => {
   const r = solRule({ status: "tripped" });
-  const t = text(liveActivityHtml(input({ rule: r, state: "tripped", permission: "used-up", events: [event("T2", "trip", tripLog), event("T1", "arm", armLog(r))] })));
+  const html = liveActivityHtml(input({ rule: r, state: "tripped", permission: "used-up", events: [event("T2", "trip", tripLog), event("T1", "arm", armLog(r))] }));
+  const t = text(html);
   expect(t).toContain("Buffer before execution");
   expect(t).toContain("Buffer immediately after execution");
   expect(t).not.toContain("Before, recorded at execution");
-  const log = t.slice(t.indexOf("Activity log"));
-  expect(log.indexOf("Position reduced")).toBeGreaterThan(-1);
-  expect(log.indexOf("Position reduced")).toBeLessThan(log.indexOf("Rule armed"));
+  // H118 (draft 35): the execution's row is "Sold 200 of 400 SOL" (was "Position reduced"); newest first.
+  expect(rowTitles(html)).toEqual(["Sold 200 of 400 SOL", "Rule armed"]);
 });
 
 // H106 (SPEC 8 "Controls answer", draft 34): the wait line stands directly below "Connect wallet".
