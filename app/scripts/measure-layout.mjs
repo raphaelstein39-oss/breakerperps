@@ -1143,6 +1143,19 @@ async function tagsFlush(page) {
   });
 }
 
+/**
+ * H124 (H23): a receipt below another block (the rule's summary, "No rule armed") stands as far from it as one
+ * panel from the next (.panel+.panel, 14 px), not against it.
+ */
+async function receiptGap(page) {
+  return page.evaluate(() => {
+    const r = document.querySelector("main .receipt"), prev = r?.previousElementSibling;
+    if (!r || !prev) return null;
+    const gap = Math.round(r.getBoundingClientRect().top - prev.getBoundingClientRect().bottom);
+    return Math.abs(gap - 14) > 1 ? `the receipt stands ${gap} px below the block above it (${prev.className}), expected 14 px as between panels` : null;
+  });
+}
+
 /** The live activity page from the recorded trip (measure/live-activity.ts), seven states. */
 async function liveActivity(page, vp, stateChecks) {
   if (existsSync(join(dist, "measure/live-activity.html"))) {
@@ -1173,6 +1186,8 @@ async function liveActivity(page, vp, stateChecks) {
         if (/Buffer immediately after execution<|The rule is used up/.test(await page.evaluate(() => document.querySelector("main .statuslines")?.innerHTML ?? ""))) fail(where, "the status lines speak of the earlier execution");
       }
       for (const f of await tagsFlush(page)) fail(where, f);
+      const gap = await receiptGap(page);
+      if (gap) fail(where, gap);
       if (/Asset \d/.test(t)) fail(where, "names the market by its asset id");
       if (/not running|is running/.test(t)) fail(where, "states whether the keeper runs");
       // H117/H118 (SPEC 8.3 draft 35), H22 ledger: the receipt's title and the log rows' titles exactly and apart

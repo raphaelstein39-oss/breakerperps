@@ -356,6 +356,8 @@ a{color:inherit}
 .split{display:grid;grid-template-columns:1.15fr .85fr;gap:24px;align-items:start}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px}
 .panel+.panel{margin-top:14px}
+/* H124: a kept receipt below the rule's summary stands as far from it as one panel from the next. */
+.summary+.receipt{margin-top:14px}
 .phead{display:flex;align-items:center;gap:10px;margin-bottom:14px}
 .phead svg{width:20px;height:20px}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}
