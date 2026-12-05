@@ -34,7 +34,8 @@ import {
   type RuleOnChain,
 } from "./chain";
 import { appRpcUrl } from "./env";
-import { confirmSignature, getLatestBlockhash } from "./rpc";
+import { confirmSignature, getLatestBlockhash, simulateTransaction } from "./rpc";
+import { simulateThenSign } from "./simulate";
 import { buildArmTransaction, buildRevokeTransaction } from "./actions";
 import { gateRuleStatus, readActivity, revokeDecision, ruleView } from "./activity";
 import { buildPermissionRevokeTransaction } from "./revoke";
@@ -570,9 +571,10 @@ async function armRule(p: Parsed, expiresAt: bigint): Promise<void> {
         expiresAt,
       },
     });
-    busy = "Waiting for the wallet…";
+    // H98: simulate exactly these bytes first; on failure the wallet is not opened.
+    busy = "Checking the transaction…";
     render();
-    const signature = await signAndSend(wallet!, tx);
+    const signature = await simulateThenSign(tx, "arm", { simulate: (b) => simulateTransaction(rpcUrl, b), waiting: (note) => { busy = note ? `${note} Waiting for the wallet…` : "Waiting for the wallet…"; render(); }, sign: (b) => signAndSend(wallet!, b) });
     busy = "Waiting for confirmation…";
     render();
     await confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight);
@@ -674,7 +676,8 @@ async function revokeRule(): Promise<void> {
     render();
     const lifetime = await getLatestBlockhash(rpcUrl);
     const tx = await buildRevokeTransaction({ authority, nonce: d.nonce, blockhash: lifetime });
-    const signature = await signAndSend(wallet, tx);
+    const signer = wallet;
+    const signature = await simulateThenSign(tx, "disarm", { simulate: (b) => simulateTransaction(rpcUrl, b), waiting: (note) => { busy = note ? `${note} Waiting for the wallet…` : "Waiting for the wallet…"; render(); }, sign: (b) => signAndSend(signer, b) });
     busy = "Waiting for confirmation…";
     render();
     await confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight);
@@ -703,7 +706,8 @@ async function revokeLeftover(): Promise<void> {
     render();
     const lifetime = await getLatestBlockhash(rpcUrl);
     const tx = await buildPermissionRevokeTransaction({ authority, nonce, blockhash: lifetime });
-    const signature = await signAndSend(wallet, tx);
+    const signer = wallet;
+    const signature = await simulateThenSign(tx, "revoke", { simulate: (b) => simulateTransaction(rpcUrl, b), waiting: (note) => { busy = note ? `${note} Waiting for the wallet…` : "Waiting for the wallet…"; render(); }, sign: (b) => signAndSend(signer, b) });
     busy = "Waiting for confirmation…";
     render();
     await confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight);
