@@ -1111,6 +1111,22 @@ async function sideways(page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
 
+/** H121 (H22, on review): the Rule line's value stands where the other lines' values stand, also when the sentence beside it wraps. */
+async function valuesAligned(page) {
+  return page.evaluate(() => {
+    // Beside its label: where the permission's value stands. Too wide to stand beside it (320 px): flush with the label below it.
+    const xs = [...document.querySelectorAll("main .statusline")].map((l) => {
+      const sp = l.querySelector("span").getBoundingClientRect(), b = l.querySelector("b").getBoundingClientRect();
+      return { label: l.querySelector("span").textContent.trim(), x: Math.round(b.left), beside: b.top < sp.bottom, labelX: Math.round(sp.left) };
+    });
+    const rule = xs.find((x) => x.label === "Rule"), perm = xs.find((x) => x.label === "Trading permission");
+    if (!rule || !perm) return "no Rule or permission line";
+    if (rule.beside && perm.beside && Math.abs(rule.x - perm.x) > 1) return `the Rule line's value starts at ${rule.x} px, the permission's at ${perm.x} px`;
+    if (!rule.beside && Math.abs(rule.x - rule.labelX) > 1) return `the Rule line's value wraps to ${rule.x} px, its label starts at ${rule.labelX} px`;
+    return null;
+  });
+}
+
 /** The live activity page from the recorded trip (measure/live-activity.ts), five states. */
 async function liveActivity(page, vp, stateChecks) {
   if (existsSync(join(dist, "measure/live-activity.html"))) {
@@ -1135,6 +1151,8 @@ async function liveActivity(page, vp, stateChecks) {
       // H117/H118 (SPEC 8.3 draft 35), H22 ledger: the receipt's title and the log rows' titles exactly and apart
       // (both read "Bought back 0.5405 of 0.5405 BTC"; was "Bought back 0.5405 BTC" and "Position reduced" in the text).
       if (c.receipt) {
+        const off = await valuesAligned(page);
+        if (off) fail(where, off);
         const titles = await page.evaluate(() => ({ receipt: document.querySelector("main .receipt h2")?.textContent.trim() ?? null, rows: [...document.querySelectorAll("main .event b")].map((b) => b.textContent.trim()) }));
         if (titles.receipt !== c.receipt) fail(where, `receipt title ${JSON.stringify(titles.receipt)}, expected ${JSON.stringify(c.receipt)}`);
         if (JSON.stringify(titles.rows) !== JSON.stringify(c.rows)) fail(where, `log row titles ${JSON.stringify(titles.rows)}, expected ${JSON.stringify(c.rows)}`);
@@ -1448,6 +1466,8 @@ for (const vp of VIEWPORTS) {
     const order = await page.evaluate(() => [...document.querySelectorAll(".event b")].map((b) => b.textContent.trim()));
     // H117/H118 (draft 35), H22 ledger: receipt and newest row "Sold 200 of 400 SOL", each checked exactly (was "Position reduced").
     const receiptTitle = await page.evaluate(() => document.querySelector("main .receipt h2")?.textContent.trim() ?? null);
+    const off = await valuesAligned(page);
+    if (off) fail(`${vp.name} flow executed`, off);
     if (receiptTitle !== "Sold 200 of 400 SOL") fail(`${vp.name} flow`, `the receipt's title is ${JSON.stringify(receiptTitle)}, expected "Sold 200 of 400 SOL"`);
     if (order[0] !== "Sold 200 of 400 SOL" || order.at(-1) !== "Rule armed") fail(`${vp.name} flow`, `the activity log is not newest first: ${order.join(" / ")}`);
     await stateChecks(`${vp.name} flow executed`);

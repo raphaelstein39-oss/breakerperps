@@ -298,7 +298,9 @@ try {
       const apiTier = stateAnswers.length ? JSON.parse(stateAnswers.at(-1).answer)?.snapshot?.subaccounts?.[0]?.margin?.riskTier ?? null : null;
       if (!apiTier) notRun.push(`${where}: no riskTier in the page's trader/state answer; H120 not checked`);
       else {
-        const want = `Phoenix risk tier: ${apiTier.replace(/_/g, " ")}.`;
+        // The API spells the tier in camelCase ("atRisk"), Hawkeye, the page's source, in snake_case ("at_risk").
+        const words = apiTier.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+        const want = `Phoenix risk tier: ${words}.`;
         if (!got.snapshot?.includes(want)) fail(where, `snapshot ${JSON.stringify(got.snapshot)}, expected it to contain ${JSON.stringify(want)} (API riskTier "${apiTier}")`);
         else pass(where, `"${want}" (API riskTier "${apiTier}")`);
         if (/Risk tier|_/.test(got.snapshot ?? "")) fail(where, `the snapshot still shows the raw form: ${JSON.stringify(got.snapshot)}`);

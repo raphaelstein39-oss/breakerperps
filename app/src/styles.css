@@ -446,6 +446,7 @@ a{color:inherit}
 .statusline span{min-width:150px}
 .statusline b{margin-right:auto}
 .statusline b:has(+ .hint){margin-right:0}
+.statusline:has(.hint){justify-content:flex-start}
 .statusline .hint{margin-right:auto;font-size:14px;color:var(--text-2)}
 .tag{display:inline-block;width:fit-content}
 .panel .caption,.statuslines .caption,.receipt .caption{color:var(--text-2)}

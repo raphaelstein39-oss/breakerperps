@@ -117,6 +117,14 @@ test("H120: Phoenix's risk tier as words with its source", () => {
   expect(riskTierText("")).toBe("");
 });
 
+test("H120: every label Hawkeye can return reads as words (rise-public ts/src/hawkeye.ts RISK_TIERS)", () => {
+  const labels = ["safe", "at_risk", "cancellable", "liquidatable", "backstop_liquidatable", "high_risk", "unknown"];
+  expect(labels.map(riskTierText)).toEqual([
+    "Phoenix risk tier: safe", "Phoenix risk tier: at risk", "Phoenix risk tier: cancellable", "Phoenix risk tier: liquidatable",
+    "Phoenix risk tier: backstop liquidatable", "Phoenix risk tier: high risk", "Phoenix risk tier: unknown",
+  ]);
+});
+
 test("H120: main.ts words the risk tier only through riskTierText", async () => {
   const src = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
   expect(src).not.toContain('" Risk tier "');
