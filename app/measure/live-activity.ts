@@ -52,6 +52,17 @@ function replay(logs: string[]): Transport {
   };
 }
 
+/**
+ * H124: the recorded trip after the trader armed a new rule (nonce 8) or disarmed. Bound as main.ts binds: with the
+ * rule on chain's nonce only. The recording holds no arm entry of nonce 7, so the trip's arming stays unknown:
+ * "Earlier arming" without a nonce, quantities in lots.
+ */
+async function laterEvents(extra: bigint[]): Promise<BoundEvent[]> {
+  const bound = await bindArmings(await activity("http://fixture.invalid", RULE, 12, replay(trip.logs)), TRADER, extra);
+  if (bound[0]?.arming !== null) throw new Error("fixture: the trip was bound although nonce 7 was not given");
+  return bound;
+}
+
 async function events(logs: string[]): Promise<BoundEvent[]> {
   const bound = await bindArmings(await activity("http://fixture.invalid", RULE, 12, replay(logs)), TRADER, [NONCE]);
   if (bound[0]?.arming !== NONCE) throw new Error("fixture: the trip's delegate is not the delegate of nonce 7");
@@ -84,7 +95,7 @@ async function render(): Promise<void> {
   const now = BigInt(BLOCK_TIME);
   const base = {
     heading: `<div class="heading"><div><div class="trail">Phoenix <span>/</span> Fixture: validator run, 3 December 2026</div><h1>Rule activity</h1></div></div>`,
-    snapshotBar: `<div class="snapshot warn"><div><strong>Fixture, not a live account</strong><small class="note">Transactions: the keeper's recorded execution on a local validator, 3 December 2026 (review record s8). Set for this picture: the rule's fields (REPORT-A section 8), BTC with 4 decimals, the permission state${state === "leftover" ? ", the leftover nonce" : ""}${state === "expired" ? ", the rule's expiry" : ""}${state === "unreadable" ? ", the log cut before Breaker's lines" : ""}.</small></div></div>`,
+    snapshotBar: `<div class="snapshot warn"><div><strong>Fixture, not a live account</strong><small class="note">Transactions: the keeper's recorded execution on a local validator, 3 December 2026 (review record s8). Set for this picture: the rule's fields (REPORT-A section 8), BTC with 4 decimals, the permission state${state === "leftover" ? ", the leftover nonce" : ""}${state === "expired" ? ", the rule's expiry" : ""}${state === "unreadable" ? ", the log cut before Breaker's lines" : ""}${state === "rearmed" ? ", a new rule of nonce 8 armed after the execution" : ""}${state === "disarmed" ? ", the rule disarmed after the execution" : ""}.</small></div></div>`,
     footer: "",
     ruleReading: false,
     eventsStatus: "ok" as const,
@@ -108,6 +119,14 @@ async function render(): Promise<void> {
     r = rule({ status: "tripped" });
     ev = await events(state === "executed" ? trip.logs : [...trip.logs.slice(0, 4), "Log truncated"]);
     permission = "used-up";
+  } else if (state === "rearmed") {
+    r = rule({ nonce: 8n });
+    ev = await laterEvents([8n]);
+    permission = "granted";
+  } else if (state === "disarmed") {
+    r = null;
+    ev = await laterEvents([]);
+    permission = "none";
   } else if (state === "expired") {
     r = rule({ expiresAt: now - 3_600n });
     permission = "expired";

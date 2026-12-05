@@ -1127,16 +1127,36 @@ async function valuesAligned(page) {
   });
 }
 
-/** The live activity page from the recorded trip (measure/live-activity.ts), five states. */
+/** H128 (H23): a tag ("Earlier arming (nonce …)", "Local example") stands flush with the lines of its entry; the receipt's below its title. */
+async function tagsFlush(page) {
+  return page.evaluate(() => {
+    const off = [];
+    for (const ev of document.querySelectorAll("main .event")) {
+      const tag = ev.querySelector(".tag"), b = ev.querySelector("b");
+      if (tag && b && Math.abs(tag.getBoundingClientRect().left - b.getBoundingClientRect().left) > 1)
+        off.push(`log tag "${tag.textContent.trim()}" starts ${Math.round(tag.getBoundingClientRect().left - b.getBoundingClientRect().left)} px from its title`);
+    }
+    const rt = document.querySelector("main .receipt .tag"), h2 = document.querySelector("main .receipt h2");
+    if (rt && h2 && Math.abs(rt.getBoundingClientRect().left - h2.getBoundingClientRect().left) > 1)
+      off.push(`receipt tag starts ${Math.round(rt.getBoundingClientRect().left - h2.getBoundingClientRect().left)} px from the title`);
+    return off;
+  });
+}
+
+/** The live activity page from the recorded trip (measure/live-activity.ts), seven states. */
 async function liveActivity(page, vp, stateChecks) {
   if (existsSync(join(dist, "measure/live-activity.html"))) {
     const SIG = "3eqmajdh5dD6PdszJYypEgYzSYxVCdmVimRQmevsKp6wxpfXuG7AgMGF7DfvHkLM3wrveyFmmboP2byCEwGfnqLr";
     const LIVE = {
       armed: { want: ["Rule armed", "Armed", "Granted (1 order)", "buy back up to 0.5405 BTC", "Minimum fill0.0001 BTC", "Maximum buy price101% of the mark at execution", "Shown in the keeper's own log", "Fixture, not a live account"], links: 0 },
-      executed: { want: ["Executed once", "The rule is used up. To stay protected, arm a new rule.", "Used up", "0.5405 BTC short → flat", "0.0001–0.5405 BTC", "Buffer before execution", "Buffer immediately after execution"], links: 3, receipt: "Bought back 0.5405 of 0.5405 BTC", rows: ["Bought back 0.5405 of 0.5405 BTC"] },
+      executed: { want: ["Executed once", "The rule is used up. To stay protected, arm a new rule.", "Used up", "Position (recorded)0.5405 BTC short → flat", "Maintenance margin (recorded)$349.30 → $0.00", "Effective collateral (recorded)$3,509 → $3,490", "0.0001–0.5405 BTC", "Buffer before execution", "Buffer immediately after execution"], links: 3, receipt: "Bought back 0.5405 of 0.5405 BTC", rows: ["Bought back 0.5405 of 0.5405 BTC"] },
       expired: { want: ["Rule expired", "Expired", "can no longer execute", "arming a new rule replaces it", "Preview a rule"], links: 0 },
       leftover: { want: ["No rule armed", "Granted, rule disarmed (arming nonce 7)", "Connect wallet"], links: 0 },
-      unreadable: { want: ["Executed once", "Details could not be read from the transaction log.", "Account buffer now"], links: 3 },
+      unreadable: { want: ["Executed once", "Details could not be read from the transaction log.", "Account buffer now"], links: 3, receipt: "Bought BTC", rows: ["Bought BTC"] },
+      // H124 (SPEC 8.3 draft 36): the receipt stays after a new arming and after disarming, tagged as its log row. The
+      // recording holds no arm entry of nonce 7, so that arming is unknown: no nonce in the tag, quantities in lots.
+      rearmed: { want: ["Rule armed", "Armed", "Granted (1 order)", "Account buffer now", "Earlier arming", "Buffer before execution", "Position (recorded)5405 lots short → flat"], links: 3, receipt: "Bought back 5405 of 5405 lots", rows: ["Bought back 5405 of 5405 lots"], tag: "Earlier arming", lots: true },
+      disarmed: { want: ["No rule armed", "Earlier arming", "Buffer before execution", "Position (recorded)5405 lots short → flat"], links: 3, receipt: "Bought back 5405 of 5405 lots", rows: ["Bought back 5405 of 5405 lots"], tag: "Earlier arming", lots: true },
     };
     for (const [state, c] of Object.entries(LIVE)) {
       const where = `${vp.name} live ${state}`;
@@ -1145,7 +1165,14 @@ async function liveActivity(page, vp, stateChecks) {
       await page.waitForFunction((s) => document.body.dataset.ready === s, state, { timeout: 5000 }).catch(() => fail(where, "the fixture page did not render"));
       const t = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
       for (const w of c.want) if (!t.includes(w)) fail(where, `lacks "${w}"`);
-      if (/\blots\b/.test(t)) fail(where, "shows raw lots although the market's decimals are known");
+      if (!c.lots && /\blots\b/.test(t)) fail(where, "shows raw lots although the market's decimals are known");
+      if (c.lots && /\blots\b/.test(t.split("Activity log")[0].split("Execution receipt")[0])) fail(where, "shows lots outside the receipt of the unknown arming");
+      if (c.tag !== undefined) {
+        const tags = await page.evaluate(() => ({ receipt: document.querySelector("main .receipt .tag")?.textContent.trim() ?? null, rows: [...document.querySelectorAll("main .event .tag")].map((x) => x.textContent.trim()) }));
+        if (tags.receipt !== c.tag || !tags.rows.includes(c.tag)) fail(where, `tags: receipt ${JSON.stringify(tags.receipt)}, rows ${JSON.stringify(tags.rows)}, expected ${JSON.stringify(c.tag)} on both`);
+        if (/Buffer immediately after execution<|The rule is used up/.test(await page.evaluate(() => document.querySelector("main .statuslines")?.innerHTML ?? ""))) fail(where, "the status lines speak of the earlier execution");
+      }
+      for (const f of await tagsFlush(page)) fail(where, f);
       if (/Asset \d/.test(t)) fail(where, "names the market by its asset id");
       if (/not running|is running/.test(t)) fail(where, "states whether the keeper runs");
       // H117/H118 (SPEC 8.3 draft 35), H22 ledger: the receipt's title and the log rows' titles exactly and apart
@@ -1468,6 +1495,7 @@ for (const vp of VIEWPORTS) {
     const receiptTitle = await page.evaluate(() => document.querySelector("main .receipt h2")?.textContent.trim() ?? null);
     const off = await valuesAligned(page);
     if (off) fail(`${vp.name} flow executed`, off);
+    for (const f of await tagsFlush(page)) fail(`${vp.name} flow executed`, f);
     if (receiptTitle !== "Sold 200 of 400 SOL") fail(`${vp.name} flow`, `the receipt's title is ${JSON.stringify(receiptTitle)}, expected "Sold 200 of 400 SOL"`);
     if (order[0] !== "Sold 200 of 400 SOL" || order.at(-1) !== "Rule armed") fail(`${vp.name} flow`, `the activity log is not newest first: ${order.join(" / ")}`);
     await stateChecks(`${vp.name} flow executed`);

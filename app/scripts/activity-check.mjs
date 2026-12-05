@@ -19,6 +19,9 @@
 // page's own trader/state answer gives it, underscores as spaces (H120); the Rule line says "Executed once"
 // and beside it "The rule is used up. To stay protected, arm a new rule." (H121).
 //
+// H23 (Nachtrag 29, SPEC 8.3 draft 36): the receipt carries its log row's tag (H124); "Position (recorded)" (H127);
+// both values of a dollar row with the same precision (H126); tags flush with their entry's title (H128).
+//
 // Usage: node activity-check.mjs <dist> <out dir> <screens dir>   (EXPECT_WRONG=1: one expected value made
 // wrong on purpose, to show the check can fail)
 import { createServer } from "node:http";
@@ -214,8 +217,8 @@ try {
       await page.waitForTimeout(1500);
       await page.evaluate(() => document.fonts.ready);
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({ path: join(screens, `H22-activity-demo-${where}-top.png`) });
-      await page.screenshot({ path: join(screens, `H22-activity-demo-${where}-full.png`), fullPage: true });
+      await page.screenshot({ path: join(screens, `H23-activity-demo-${where}-top.png`) });
+      await page.screenshot({ path: join(screens, `H23-activity-demo-${where}-full.png`), fullPage: true });
       const got = await page.evaluate(() => {
         const t = (e) => e?.innerText.trim().replace(/\s+/g, " ") ?? null;
         const pairs = Object.fromEntries([...document.querySelectorAll("#main .pair, #main .statusline, #main .row")].map((r) => [t(r.firstElementChild), t(r.lastElementChild)]));
@@ -223,10 +226,12 @@ try {
           title: t(e.querySelector("b")), tag: t(e.querySelector(".tag")), detail: t(e.querySelector("small:not(.tag):not(.mono)")),
           href: e.querySelector("a.txlink")?.getAttribute("href") ?? null, text: t(e.querySelector("a.txlink")), time: t(e.querySelector(".txtime")),
         }));
-        const receipts = [...document.querySelectorAll("#main .receipt")].map((r) => ({ title: t(r.querySelector("h2")), vals: [...r.querySelectorAll(".receiptvals b")].map(t), pairs: Object.fromEntries([...r.querySelectorAll(".pair")].map((p) => [t(p.querySelector("span")), t(p.querySelector("b"))])), href: r.querySelector("a.txlink")?.getAttribute("href") ?? null, time: t(r.querySelector(".txtime")), text: t(r) }));
+        const receipts = [...document.querySelectorAll("#main .receipt")].map((r) => ({ title: t(r.querySelector("h2")), vals: [...r.querySelectorAll(".receiptvals b")].map(t), pairs: Object.fromEntries([...r.querySelectorAll(".pair")].map((p) => [t(p.querySelector("span")), t(p.querySelector("b"))])), href: r.querySelector("a.txlink")?.getAttribute("href") ?? null, time: t(r.querySelector(".txtime")), tag: t(r.querySelector(".tag")), text: t(r) }));
+        // H128: each tag's left edge against its entry's title (the receipt's against its h2).
+        const tagOffsets = [...document.querySelectorAll("#main .event, #main .receipt")].filter((e) => e.querySelector(".tag")).map((e) => ({ tag: t(e.querySelector(".tag")), dx: Math.round(e.querySelector(".tag").getBoundingClientRect().left - e.querySelector("b, h2").getBoundingClientRect().left) }));
         const statuslines = [...document.querySelectorAll("#main .statusline")].map((l) => ({ label: t(l.querySelector("span")), value: t(l.querySelector("b")), hint: t(l.querySelector(".hint")) }));
         const snapshot = t(document.querySelector("#main .snapshot .note"));
-        return { main: document.querySelector("#main").innerText, events, receipts, statuslines, snapshot };
+        return { main: document.querySelector("#main").innerText, events, receipts, statuslines, snapshot, tagOffsets };
       });
       out[where] = { events: got.events, receipts: got.receipts.map(({ text, ...r }) => r), statuslines: got.statuslines, snapshot: got.snapshot };
       await writeFile(join(outDir, `page-text-${where}.txt`), got.main);
@@ -272,7 +277,10 @@ try {
           if (titled.time !== t.time || titled.href !== t.href) fail(w2, `receipt link/time ${titled.href} ${titled.time}`);
           else pass(w2, `receipt link and time ${titled.time}`);
           const pr = titled.pairs;
-          for (const [k, want] of [["Actual fill / signed range", t.fill], ["Position", t.position]]) {
+          // H127 (SPEC 8.3 draft 36), H23 ledger: the row is "Position (recorded)" (was "Position"); the expected value is the same.
+          if (titled.tag !== row.tag) fail(w2, `receipt tag ${JSON.stringify(titled.tag)}, its log row's ${JSON.stringify(row.tag)} (H124)`);
+          else pass(w2, `receipt tag ${JSON.stringify(titled.tag)}, as its log row`);
+          for (const [k, want] of [["Actual fill / signed range", t.fill], ["Position (recorded)", t.position]]) {
             if (pr[k] !== want) fail(w2, `receipt "${k}" ${JSON.stringify(pr[k])}, expected ${JSON.stringify(want)}`);
             else pass(w2, `receipt "${k}" ${pr[k]}`);
           }
@@ -292,6 +300,19 @@ try {
       const wrong = dollars.filter((d) => Math.round(d.v * 100) < 10000 && d.dp !== 2);
       if (wrong.length) fail(where, `dollar values below $100 without cents: ${wrong.map((d) => d.s).join(", ")}`);
       else pass(where, `${dollars.length} dollar values, those below $100 with cents: ${dollars.filter((d) => d.dp === 2).map((d) => d.s).join(", ") || "none"}`);
+      // H126: a row comparing two dollar values shows both with the same number of decimals.
+      for (const r of got.receipts) for (const [k, v] of Object.entries(r.pairs)) {
+        const sides = (v ?? "").split(" → ");
+        if (sides.length !== 2 || !sides.every((x) => x.includes("$"))) continue;
+        const dp = sides.map((x) => (x.split(".")[1] ?? "").length);
+        if (dp[0] !== dp[1]) fail(where, `"${k}" ${v}: the two values have ${dp[0]} and ${dp[1]} decimals`);
+        else pass(where, `"${k}" ${v}: same precision`);
+      }
+      // H128: tags flush with the lines of their entry.
+      for (const o of got.tagOffsets) {
+        if (Math.abs(o.dx) > 1) fail(where, `tag "${o.tag}" starts ${o.dx} px from its title`);
+        else pass(where, `tag "${o.tag}" flush with its title (${o.dx} px)`);
+      }
       // H120: Phoenix's risk tier as words with its source, against the raw trader/state answer the page itself read.
       const stateAnswers = (await readFile(LOG, "utf8")).split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.phoenix?.includes("/v1/trader/state/"));
       // The trader account of subaccount 0 (the page's account): snapshot.subaccounts[0].margin.riskTier.
