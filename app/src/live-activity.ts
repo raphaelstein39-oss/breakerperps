@@ -19,6 +19,7 @@ import { permissionLine, ruleLine } from "./demo-activity";
 import { esc, explorer, fmtUnits, icon, money, pair, ratio, short, statusLines, ruleAction } from "./html";
 import { refusalText } from "./refusals";
 import { priceLimitLine, utc } from "./wording";
+import { PAGE_WAITLINE } from "./wallet-wait";
 
 /** SPEC 8.3: "last observed" lives in the keeper's own log; the app says where, not whether the keeper runs. */
 export const LAST_OBSERVED = "Shown in the keeper's own log";
@@ -193,7 +194,7 @@ export function liveActivityHtml(i: LiveInput): string {
   const bufferValue = showAfter && exec.log.kind === "trip" ? buffer(exec.log.after) : nowText;
   const lines = statusLines([
     { label: "Rule", value: i.ruleReading ? "Reading…" : ruleLine(i.state) },
-    { label: "Trading permission", value: permText, action: revokeBlock ? `<div class="btnrow">${revokeBlock}</div>` : "" },
+    { label: "Trading permission", value: permText, action: revokeBlock ? (revokeBlock === walletGate && i.owner === "none" ? `<div class="actcol"><div class="btnrow">${revokeBlock}</div>${PAGE_WAITLINE}</div>` : `<div class="btnrow">${revokeBlock}</div>`) : "" },
     { label: showAfter ? "Buffer immediately after execution" : "Account buffer now", value: bufferValue, note: showAfter ? "Recorded at execution" : i.bufferNote },
   ]);
   return `${i.heading}${i.snapshotBar}${lines}<div class="split"><div>${main}${authority}${keeper}</div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}<p class="note" style="margin-top:10px">Confirmed transactions that call Breaker with this account's rule. Failed ones: the five most recent.</p></section></div>${i.footer}`;

@@ -44,7 +44,7 @@ import { deploymentRecord } from "./deployment-record";
 import { deploymentStatus, lotUnits, traderAccountCheck, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
 import { breakerLimits, gateInputFor, parseWithField, PHOENIX_GRANTS, reviewBlocker, walletBlocker, type Field } from "./rule-view";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
-import { connectAttempts, createWaitLine, slowLineHtml } from "./wallet-wait";
+import { connectFailureText, createConnections, createWaitLine, DIALOG_WAITLINE, paintWaitLine, type LineState } from "./wallet-wait";
 import { esc, fmtUnits, icon, keep, money, pair, ratio, short, statusLines, ruleAction } from "./html";
 import { liveActivityHtml } from "./live-activity";
 import { decimalField } from "./decimal";
@@ -520,7 +520,7 @@ function reviewSignature(): void {
       demo
         ? "A local example with the sample account. Nothing is signed or sent, and no wallet is asked."
         : "Your wallet will ask you to sign one transaction: create the Phoenix permission for a new delegate address, set it for one order until the rule expires, and arm the rule."
-    }</p>${rows}<h3>Permission you grant on Phoenix</h3><ul class="statements">${PHOENIX_GRANTS(p.leg.symbol).map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p id="dlgerror" class="error" role="alert"></p><div class="dialogrow"><button id="cancelDialog" class="lightbtn">Back</button><div class="btnrow">${confirm}</div></div>`,
+    }</p>${rows}<h3>Permission you grant on Phoenix</h3><ul class="statements">${PHOENIX_GRANTS(p.leg.symbol).map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p id="dlgerror" class="error" role="alert"></p><div class="dialogrow"><button id="cancelDialog" class="lightbtn">Back</button><div class="btnrow">${confirm}</div></div>${demo ? "" : DIALOG_WAITLINE}`,
     "cancelDialog",
   );
   bind("confirmDemo", "click", () => {
@@ -528,51 +528,50 @@ function reviewSignature(): void {
     demoState = demoArmedState(demoArm(p, now, draft.days));
     navigate("activity");
   });
+  // H104: opening this dialog ends every earlier connection attempt; their answers change nothing.
+  connections.supersede();
   // H101: arming starts once per dialog, whichever connect answers first.
   let started = false;
   const proceed = () => {
     if (started) return;
     // The full gate again, now with the connected wallet.
     const w = walletBlocker(gateState(p), wallet?.account.address ?? null);
-    if (w) {
+    if (w || !wallet) {
       $("dlgerror")!.textContent = w;
       return;
     }
     started = true;
     ($("dialog") as HTMLDialogElement).close();
-    void armRule(p, BigInt(expiresAt));
+    // H104 (draft 34): the wallet that signs is fixed here, before the transaction is built.
+    void armRule(p, BigInt(expiresAt), wallet);
   };
+  const line = document.querySelector<HTMLElement>("#dialog [data-waitline]");
+  const say = (s: LineState, retry: () => void = () => {}) => paintWaitLine(line, s, retry);
   document.querySelectorAll<HTMLButtonElement>("[data-sign]").forEach((b) =>
     b.addEventListener("click", () => {
       const i = Number(b.dataset.sign);
       if (i < 0) return proceed();
-      const line = $("dlgerror")!;
-      line.textContent = "";
-      // H101: after eight seconds without an answer, a line with "Try again"; the request is never cancelled.
-      connectAttempts(() => connectWallet(wallets[i]!, view.authority), {
-        slow: (retry) => {
-          line.innerHTML = slowLineHtml(wallets[i]!.name);
-          bind("tryagain", "click", () => {
-            line.textContent = "";
-            retry();
-          });
-        },
+      const name = wallets[i]!.name;
+      say(null);
+      // H101/H104/H106: after eight seconds without an answer, a line with "Try again" below these buttons; the
+      // request is never cancelled; only this dialog's latest attempt changes the page.
+      connections.start(() => connectWallet(wallets[i]!, view.authority), {
+        slow: (retry) => say({ kind: "slow", wallet: name }, retry),
+        waiting: () => say({ kind: "waiting", wallet: name }),
         done: (c) => {
           wallet = c;
-          // A late answer after the dialog was closed (or opened again) connects, but does not arm.
-          if (!line.isConnected || !($("dialog") as HTMLDialogElement).open) return render();
-          line.textContent = "";
+          // A late answer after the dialog was closed connects, but does not arm.
+          if (!line?.isConnected || !($("dialog") as HTMLDialogElement).open) return render();
+          say(null);
           proceed();
         },
-        failed: (e) => {
-          line.textContent = (e as Error).message;
-        },
+        failed: (e) => say({ kind: "failed", wallet: name, text: connectFailureText(name, e) }),
       });
     }),
   );
 }
 
-async function armRule(p: Parsed, expiresAt: bigint): Promise<void> {
+async function armRule(p: Parsed, expiresAt: bigint, signer: Connected): Promise<void> {
   const authority = view.authority!;
   try {
     busy = "Preparing the transaction…";
@@ -599,7 +598,7 @@ async function armRule(p: Parsed, expiresAt: bigint): Promise<void> {
     // H98: simulate exactly these bytes first; on failure the wallet is not opened.
     busy = "Checking the transaction…";
     render();
-    const signature = await simulateThenSign(tx, "arm", { simulate: (b) => simulateTransaction(rpcUrl, b), waiting: (note) => { busy = note ? `${note} Waiting for the wallet…` : "Waiting for the wallet…"; render(); }, sign: (b) => signAndSend(wallet!, b) });
+    const signature = await simulateThenSign(tx, "arm", { simulate: (b) => simulateTransaction(rpcUrl, b), waiting: (note) => { busy = note ? `${note} Waiting for the wallet…` : "Waiting for the wallet…"; render(); }, sign: (b) => signAndSend(signer, b) });
     busy = "Waiting for confirmation…";
     render();
     await confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight);
@@ -803,30 +802,31 @@ function useSample(): void {
 
 async function connect(): Promise<void> {
   const list = solanaWallets();
+  const say = (s: LineState, retry?: () => void) => {
+    connectWait.set(s, retry);
+    paintConnectWait();
+  };
   if (list.length === 0) {
-    const el = $("error");
-    if (el) el.textContent = "No Solana wallet that supports the Wallet Standard was found in this browser.";
-    return;
+    connections.supersede();
+    return say({ kind: "failed", wallet: "", text: "No Solana wallet that supports the Wallet Standard was found in this browser." });
   }
-  // H101: after eight seconds without an answer, a line with "Try again"; the request is never cancelled.
-  // The line is kept in connectWait, so a re-render of the page shows it again.
-  const pick = (i: number) =>
-    connectAttempts(() => connectWallet(list[i]!, view.authority), {
-      slow: (retry) => {
-        connectWait.set(slowLineHtml(list[i]!.name), retry);
-        paintConnectWait();
-      },
+  // H101/H104/H106: after eight seconds without an answer, a line with "Try again" directly below "Connect
+  // wallet"; the request is never cancelled; a new attempt ends the older ones. The line is kept in
+  // connectWait, so a redraw of the page shows it again.
+  const pick = (i: number) => {
+    const name = list[i]!.name;
+    say(null);
+    connections.start(() => connectWallet(list[i]!, view.authority), {
+      slow: (retry) => say({ kind: "slow", wallet: name }, retry),
+      waiting: () => say({ kind: "waiting", wallet: name }),
       done: (c) => {
         connectWait.clear();
         wallet = c;
         render();
       },
-      failed: (e) => {
-        connectWait.clear();
-        const el = $("error");
-        if (el) el.textContent = (e as Error).message;
-      },
+      failed: (e) => say({ kind: "failed", wallet: name, text: connectFailureText(name, e) }),
     });
+  };
   if (list.length === 1) return pick(0);
   showDialog(
     `<h2 id="dialogtitle">Connect wallet</h2><div class="actionlist">${list.map((w, i) => `<button class="lightbtn" data-wallet="${i}">${esc(w.name)}</button>`).join("")}</div><div class="dialogrow"><button id="cancelDialog" class="ghost">Close</button></div>`,
@@ -841,16 +841,12 @@ async function connect(): Promise<void> {
 }
 
 const connectWait = createWaitLine();
+const connections = createConnections();
 
-function paintConnectWait(): void {
-  const retry = connectWait.paint($("error"));
-  if (retry)
-    bind("tryagain", "click", () => {
-      connectWait.clear();
-      const el = $("error");
-      if (el) el.textContent = "";
-      retry();
-    });
+/** Paints the page's line into its slot below "Connect wallet"; `focus` keeps the focus on Try again (H107). */
+function paintConnectWait(focus = false): void {
+  const { state, retry } = connectWait.get();
+  paintWaitLine($("connectwait"), state, retry, focus);
 }
 
 function bind(id: string, name: string, fn: (e: Event) => void): void {
@@ -895,6 +891,8 @@ function render(): void {
   });
   $("envlabel")!.textContent = envLabel();
   fitHeader();
+  // H107: keyboard focus on "Try again" survives the redraw.
+  const onTryAgain = document.activeElement instanceof HTMLElement && document.activeElement.matches("#main .tryagain");
   $("main")!.innerHTML = page === "stress" ? stress() : page === "compare" ? compare() : page === "rule" ? rule() : activityPage();
   // REPORT-H15 task 1 (H77): where the introduction carries the header line, the foot does not repeat it.
   document.body.classList.toggle("hasintro", !!document.querySelector("#main .intro"));
@@ -907,7 +905,7 @@ function render(): void {
   bind("openyouraccount", "click", openAccount);
   bind("refresh", "click", () => view.authority && void loadAccount(view.authority));
   bind("connect", "click", () => void connect());
-  paintConnectWait();
+  paintConnectWait(onTryAgain);
   const fold = (id: string, key: keyof typeof folds) =>
     bind(id, "click", () => {
       folds[key] = !folds[key];

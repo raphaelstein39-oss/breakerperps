@@ -220,3 +220,11 @@ test("H58: the live receipt's two buffer values and the log's order", () => {
   expect(log.indexOf("Position reduced")).toBeGreaterThan(-1);
   expect(log.indexOf("Position reduced")).toBeLessThan(log.indexOf("Rule armed"));
 });
+
+// H106 (SPEC 8 "Controls answer", draft 34): the wait line stands directly below "Connect wallet".
+test("H106: the slot for the wait line follows the row with Connect wallet", async () => {
+  const { PAGE_WAITLINE } = await import("../src/wallet-wait");
+  const html = liveActivityHtml(input({ owner: "none" }));
+  expect(html).toContain(`<div class="actcol"><div class="btnrow"><button class="lightbtn" id="connect">Connect wallet</button></div>${PAGE_WAITLINE}</div>`);
+  expect(liveActivityHtml(input({ owner: "owner" }))).not.toContain("connectwait");
+});

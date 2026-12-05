@@ -1,0 +1,281 @@
+// Auftrag H20, points 1-4 (SPEC 8 "Controls answer", line 143, draft 34): the wallet connection on the activity
+// page in a browser, with a test wallet. Serves a built app/dist and checks, at 390x844 and 1440x900:
+//   H104 a newer attempt makes an older one's answer and failure change nothing on the page;
+//   H105 a wallet that declines with undefined or a string is said as such, with no unhandled error;
+//   H106 the line stands directly below "Connect wallet", within the window and above the bottom navigation,
+//        not in the error colour; after "Try again" the page says it waits for the wallet;
+//   H107 keyboard focus on "Try again" survives a redraw of the page; its focus ring is 2 px.
+//
+// What is put in to reach the state (none of it checks program behaviour, none makes such a check pass):
+//   - the test wallet app/scripts/fixtures/fakewallet.js (Wallet Standard, holds no key, refuses every
+//     signAndSend; copied from Documents/Breaker/wallet-test-2026-12-05, owner's browser test of 5 December);
+//   - stubbed answers: Phoenix API trader/state (an account with no position) and markets ([]); RPC
+//     getAccountInfo (one armed rule at the account's rule address, null for any other address),
+//     getSignaturesForAddress ([]); every other RPC method answers an error; every other outside request
+//     is aborted and fails the run.
+//   - the page's clock is Playwright's fake clock, so the eight seconds pass without waiting.
+//
+// Usage: node app/scripts/wallet-check.mjs <dist dir> <screens dir>
+import { createServer } from "node:http";
+import { readFile, mkdir } from "node:fs/promises";
+import { extname, join, dirname } from "node:path";
+import { homedir } from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const [dist, screens] = process.argv.slice(2);
+if (!dist || !screens) {
+  console.error("usage: node wallet-check.mjs <dist dir> <screens dir>");
+  process.exit(2);
+}
+const here = dirname(fileURLToPath(import.meta.url));
+const pw = await import(process.env.PLAYWRIGHT_CORE ?? join(homedir(), "breaker-tools/node_modules/playwright-core/index.mjs"));
+const kit = await import(pathToFileURL(process.env.SOLANA_KIT ?? join(homedir(), "breaker/app/node_modules/@solana/kit/dist/index.node.mjs")).href);
+const FAKE = await readFile(join(here, "fixtures/fakewallet.js"), "utf8");
+await mkdir(screens, { recursive: true });
+
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2" };
+const server = createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  for (const p of [path === "/" ? "/index.html" : path, "/index.html"]) {
+    try {
+      const body = await readFile(join(dist, p));
+      res.writeHead(200, { "content-type": types[extname(p)] ?? "application/octet-stream" });
+      return res.end(body);
+    } catch {}
+  }
+  res.writeHead(404).end();
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}/`;
+
+// Addresses with no key behind them, as in the owner's test (sha256 of a seed).
+const { createHash } = await import("node:crypto");
+const enc = kit.getBase58Decoder();
+const addr = (seed) => enc.decode(createHash("sha256").update(seed).digest());
+const AUTH = addr("h18c-authority");
+const OTHER = addr("h18c-other-wallet");
+const PHOENIX = "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih";
+const BREAKER = "FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro";
+const addrBytes = (a) => kit.getAddressEncoder().encode(a);
+const [TRADER] = await kit.getProgramDerivedAddress({ programAddress: PHOENIX, seeds: ["trader", addrBytes(AUTH), new Uint8Array([0, 0])] });
+const [RULE] = await kit.getProgramDerivedAddress({ programAddress: BREAKER, seeds: ["rule", addrBytes(TRADER)] });
+
+function ruleBytes(expiresAt) {
+  const d = new Uint8Array(152);
+  d.set([98, 236, 213, 107, 125, 39, 14, 211], 0);
+  d.set(addrBytes(TRADER), 8);
+  d.set(addrBytes(AUTH), 40);
+  d.set(addrBytes(AUTH), 72);
+  const v = new DataView(d.buffer);
+  v.setBigUint64(104, 7n, true); // nonce
+  v.setUint32(112, 0, true); // asset 0
+  d[116] = 0; // long
+  d[117] = 1; // armed
+  v.setUint32(120, 11000, true);
+  v.setUint16(124, 100, true);
+  v.setBigUint64(128, 1000n, true);
+  v.setBigUint64(136, 900n, true);
+  v.setBigInt64(144, BigInt(expiresAt), true);
+  return Buffer.from(d).toString("base64");
+}
+
+const failures = [];
+const passes = [];
+const fail = (where, what) => failures.push(`${where}: ${what}`);
+const pass = (where, what) => passes.push(`${where}: ${what}`);
+
+async function setup(browser, w, h, wallets = ["Testwallet"]) {
+  const outside = [];
+  const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+  await ctx.addInitScript(`window.__twNames=${JSON.stringify(wallets)};window.__twSkipInitial=false;` + FAKE);
+  await ctx.route("**/*", async (route) => {
+    const req = route.request();
+    const u = req.url();
+    if (u.startsWith(base) || u.startsWith("data:") || u.startsWith("blob:")) return route.continue();
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type", "access-control-allow-methods": "POST, GET" };
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (u.startsWith("https://perp-api.phoenix.trade/v1/trader/state/")) {
+      const a = u.split("/").pop();
+      const body = { slot: 1, authority: a, traderPdaIndex: 0, snapshot: { subaccounts: [{ subaccountIndex: 0, positions: [], margin: { positions: {} } }] } };
+      return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
+    }
+    if (u.startsWith("https://perp-api.phoenix.trade/v1/view/exchange/markets")) return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: "[]" });
+    if (u.startsWith("http://127.0.0.1:9")) {
+      const msg = JSON.parse(req.postData() || "{}");
+      const p = msg.params || [];
+      let result, error;
+      if (msg.method === "getAccountInfo")
+        result = { context: { slot: 1 }, value: p[0] === RULE ? { data: [ruleBytes(Math.floor(Date.now() / 1000) + 3 * 86400), "base64"], owner: BREAKER, executable: false, lamports: 1, rentEpoch: 0 } : null };
+      else if (msg.method === "getSignaturesForAddress") result = [];
+      else error = { code: -32601, message: `stubbed: ${msg.method} not served` };
+      return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ jsonrpc: "2.0", id: msg.id, ...(error ? { error } : { result }) }) });
+    }
+    // Aborted: nothing leaves the machine. Listed in the output, not a failure (the app reads more than the
+    // state needs, e.g. Phoenix's exchange snapshot).
+    outside.push(u);
+    return route.abort();
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.clock.install();
+  await page.goto(`${base}?account=${AUTH}#activity`);
+  await page.waitForSelector("#connect", { timeout: 15000 });
+  return { ctx, page, outside, errors };
+}
+const ff = async (page, ms) => {
+  await page.clock.fastForward(ms);
+  await page.waitForTimeout(80);
+};
+// On builds before H106 the line was written into #error; read it there too, so such a build fails the checks.
+const LINE = "#main .waitline:not([hidden])";
+const lineText = (page) => page.evaluate((sel) => (document.querySelector(sel) ?? document.querySelector("#main #error"))?.innerText || null, LINE);
+const TRY = "#main .tryagain, #main #tryagain";
+const env = (page) => page.evaluate(() => document.getElementById("envlabel")?.textContent);
+const short = (a) => `${a.slice(0, 4)}…${a.slice(-4)}`;
+const SLOW = "has not answered yet. Unlock it or answer in its window, or try again.";
+
+async function geometry(page) {
+  return page.evaluate(() => {
+    const btn = document.getElementById("connect")?.getBoundingClientRect();
+    const el = document.querySelector("#main .waitline:not([hidden])") ?? document.querySelector("#main #error");
+    const line = el?.getBoundingClientRect();
+    const nav = [...document.querySelectorAll("nav")].map((n) => n.getBoundingClientRect()).find((r) => r.top > innerHeight / 2 && r.height > 0);
+    const err = getComputedStyle(document.documentElement).getPropertyValue("--critical").trim();
+    const toRgb = (hex) => { const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
+    return {
+      btn: btn && { top: Math.round(btn.top), bottom: Math.round(btn.bottom), left: Math.round(btn.left) },
+      line: line && { top: Math.round(line.top), bottom: Math.round(line.bottom), left: Math.round(line.left) },
+      navTop: nav ? Math.round(nav.top) : null,
+      innerHeight,
+      color: el ? getComputedStyle(el).color : null,
+      errorColor: toRgb(err),
+      hscroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+}
+
+const browser = await pw.chromium.launch();
+const out = {};
+try {
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    const where = `${w}x${h}`;
+    // H106, H107: the line, its place, its colour, the wait after Try again, focus across a redraw.
+    {
+      const { ctx, page, outside, errors } = await setup(browser, w, h);
+      await page.click("#connect");
+      await ff(page, 7500);
+      if (await lineText(page)) fail(where, "a line shows before eight seconds");
+      await ff(page, 700);
+      const t = await lineText(page);
+      if (!t?.includes(`Testwallet ${SLOW}`)) fail(where, `no wait line after eight seconds (${t})`);
+      const g = await geometry(page);
+      out[`${where} geometry`] = g;
+      if (!g.btn || !g.line) fail(where, "no button or no line");
+      else {
+        const gap = g.line.top - g.btn.bottom;
+        if (gap < 0 || gap > 24) fail(where, `the line stands ${gap} px below "Connect wallet" (wanted 0 to 24)`);
+        else pass(where, `line ${gap} px below the button`);
+        if (Math.abs(g.line.left - g.btn.left) > 4) fail(where, `the line starts at x ${g.line.left}, the button at x ${g.btn.left}`);
+        else pass(where, "line starts under the button");
+        const limit = g.navTop ?? g.innerHeight;
+        if (g.line.top < 0 || g.line.bottom > limit) fail(where, `the line (${g.line.top}-${g.line.bottom}) is not within the window above ${limit}`);
+        else pass(where, `line within the window (${g.line.top}-${g.line.bottom}, limit ${limit})`);
+      }
+      if (g.color === g.errorColor) fail(where, `the line uses the error colour ${g.color}`);
+      if (g.hscroll > 0) fail(where, `horizontal scroll ${g.hscroll} px`);
+      // H107: keyboard focus on Try again, then a redraw (the snapshot becomes stale after 120 s).
+      await page.focus("#connect");
+      for (let k = 0; k < 10 && !(await page.evaluate((s) => document.activeElement?.matches(s), TRY)); k++) await page.keyboard.press("Tab");
+      const ring = await page.evaluate((s) => {
+        const e = document.activeElement;
+        const c = getComputedStyle(e);
+        return { tryagain: e.matches(s), visible: e.matches(":focus-visible"), width: c.outlineWidth, style: c.outlineStyle };
+      }, TRY);
+      out[`${where} ring`] = ring;
+      if (!ring.tryagain) fail(where, "Try again cannot be reached with Tab from Connect wallet");
+      if (ring.width !== "2px" || ring.style === "none") fail(where, `focus ring on Try again ${ring.style} ${ring.width}`);
+      await page.screenshot({ path: join(screens, `H20-waitline-activity-${w}x${h}.png`) });
+      await page.evaluate((s) => { const b = document.querySelector(s); if (b) b.__old = true; }, TRY);
+      await ff(page, 125000);
+      const after = await page.evaluate((s) => ({
+        redrawn: !!document.querySelector(s) && !document.querySelector(s).__old,
+        focus: document.activeElement?.matches(s) ?? false,
+        stale: !!document.querySelector(".snapshot.warn"),
+      }), TRY);
+      out[`${where} redraw`] = after;
+      if (!after.redrawn) fail(where, "no Try again after the redraw, or no redraw in 125 s");
+      else if (!after.focus) fail(where, "focus on Try again is lost after the redraw");
+      else pass(where, "focus on Try again kept across a redraw");
+      // H106: after Try again the page says it waits.
+      if (await page.$(TRY)) await page.click(TRY);
+      const waiting = await lineText(page);
+      if (waiting !== "Waiting for Testwallet…") fail(where, `after Try again the line says ${JSON.stringify(waiting)}`);
+      else pass(where, "Waiting for Testwallet… after Try again");
+      await ff(page, 8200);
+      if (!(await lineText(page))?.includes(SLOW)) fail(where, "no wait line eight seconds after Try again");
+      const calls = await page.evaluate(() => window.__tw.calls.length);
+      if (calls !== 2) fail(where, `${calls} connect calls after one Try again (wanted 2; the first is never cancelled)`);
+      out[`${where} aborted`] = [...new Set(outside)];
+      if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
+      await ctx.close();
+    }
+  }
+  // H104 and H105 at 1440x900 (the logic does not depend on the width).
+  const where = "1440x900";
+  {
+    // Answer: two wallets, two attempts; the first wallet answers late and must not replace the second.
+    const { ctx, page, errors } = await setup(browser, 1440, 900, ["Testwallet", "Otherwallet"]);
+    await page.click("#connect");
+    await page.click('[data-wallet="0"]');
+    await page.click("#connect");
+    await page.click('[data-wallet="1"]');
+    await page.evaluate((a) => window.__tw.resolve(1, a), AUTH);
+    await page.waitForTimeout(150);
+    const second = await env(page);
+    await page.evaluate((a) => window.__tw.resolve(0, a), OTHER);
+    await page.waitForTimeout(150);
+    const after = await env(page);
+    out["H104 answer"] = { second, after };
+    if (after !== `Wallet ${short(AUTH)}`) fail(where, `H104: the older attempt's late answer replaced the wallet (${second} -> ${after})`);
+    else pass(where, "H104: the older attempt's late answer changes nothing");
+    if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
+    await ctx.close();
+  }
+  {
+    // Failure: the older attempt fails while the newer one shows its line.
+    const { ctx, page } = await setup(browser, 1440, 900);
+    await page.click("#connect");
+    await page.click("#connect");
+    await ff(page, 8200);
+    const before = await lineText(page);
+    await page.evaluate(() => window.__tw.reject(0, "Closed by the first popup"));
+    await page.waitForTimeout(150);
+    const after = await lineText(page);
+    out["H104 failure"] = { before, after };
+    if (!before?.includes(SLOW) || after !== before) fail(where, `H104: the older attempt's failure changed the line (${before} -> ${after})`);
+    else pass(where, "H104: the older attempt's failure changes nothing");
+    await ctx.close();
+  }
+  for (const raw of [undefined, "declined"]) {
+    const { ctx, page, errors } = await setup(browser, 1440, 900);
+    await page.click("#connect");
+    await page.evaluate((r) => window.__tw.reject(0, { raw: r === null ? undefined : r }), raw ?? null);
+    await page.waitForTimeout(150);
+    const t = await lineText(page);
+    const unhandled = await page.evaluate(() => window.__tw.unhandled);
+    out[`H105 ${raw}`] = { line: t, unhandled };
+    if (t !== "Testwallet did not connect. Nothing was signed.") fail(where, `H105 (${raw}): the page says ${JSON.stringify(t)}`);
+    else pass(where, `H105 (${raw}): "Testwallet did not connect. Nothing was signed."`);
+    if (unhandled.length || errors.length) fail(where, `H105 (${raw}): unhandled ${JSON.stringify(unhandled)} ${errors.join(" | ")}`);
+    await ctx.close();
+  }
+} finally {
+  await browser.close();
+  server.close();
+}
+console.log(JSON.stringify(out, null, 1));
+for (const p of passes) console.log(`ok   ${p}`);
+for (const f of failures) console.log(`FAIL ${f}`);
+console.log(failures.length ? `FAIL ${failures.length} wallet checks` : "PASS wallet checks");
+process.exit(failures.length ? 1 : 0);

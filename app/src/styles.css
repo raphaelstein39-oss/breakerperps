@@ -426,6 +426,13 @@ a{color:inherit}
    the text stays within 75ch through the right padding. */
 .signrow .armcost{flex:0 0 100%;margin:0;padding-right:max(0px,calc(100% - 75ch))}
 .error{color:var(--critical);font-size:14px;overflow-wrap:anywhere}
+/* H106 (SPEC 8 "Controls answer", draft 34): the wait line directly below the control that was used; a hint
+   in the secondary text colour, not the error colour. A wallet that declines is said in the error colour. */
+.waitline{margin:8px 0 0;max-width:62ch;font-size:14px;line-height:1.5;color:var(--text-2)}
+.waitline.error{color:var(--critical);overflow-wrap:anywhere}
+.waitline .tryagain{margin-left:8px}
+/* The button and its line as one column, so the line starts under the button. */
+.actcol{display:flex;flex-direction:column;align-items:flex-start}
 .addr{font-family:var(--mono);font-size:14px;overflow-wrap:anywhere}
 .localnote{background:var(--calm-bg);border-radius:8px;padding:10px 14px;font-size:14px;margin-top:10px}
 

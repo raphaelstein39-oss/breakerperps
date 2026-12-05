@@ -1,5 +1,15 @@
 import { expect, test } from "bun:test";
-import { connectAttempts, createWaitLine, slowLineHtml, WALLET_WAIT_MS, type Timers } from "../src/wallet-wait";
+import {
+  connectAttempts,
+  connectFailureText,
+  createConnections,
+  createWaitLine,
+  PAGE_WAITLINE,
+  paintWaitLine,
+  waitLineView,
+  WALLET_WAIT_MS,
+  type Timers,
+} from "../src/wallet-wait";
 
 // H101 (SPEC 8 "Controls answer", line 143, draft 33): if the wallet does not answer a connect within eight
 // seconds, a line with "Try again" appears; the page keeps waiting and never cancels a request the trader may
@@ -75,23 +85,154 @@ test("H101: an earlier request that fails after a retry says nothing; the latest
 test("H101: the line survives a re-render of the page and goes when cleared", () => {
   const line = createWaitLine();
   const retry = () => {};
-  expect(line.paint({ innerHTML: "" })).toBeNull();
-  line.set("slow line", retry);
-  const first = { innerHTML: "" };
-  expect(line.paint(first)).toBe(retry);
-  const rerendered = { innerHTML: "" };
-  expect(line.paint(rerendered)).toBe(retry);
-  expect(rerendered.innerHTML).toBe("slow line");
-  expect(line.paint(null)).toBeNull();
+  expect(line.get().state).toBeNull();
+  line.set({ kind: "slow", wallet: "Phantom" }, retry);
+  // A re-render paints from what is kept here, not from the DOM.
+  const kept = line.get();
+  expect(kept.state).toEqual({ kind: "slow", wallet: "Phantom" });
+  expect(kept.retry).toBe(retry);
   line.clear();
-  const after = { innerHTML: "notice" };
-  expect(line.paint(after)).toBeNull();
-  expect(after.innerHTML).toBe("notice");
+  expect(line.get().state).toBeNull();
 });
 
 test("H101: the line names the wallet and offers Try again", () => {
-  expect(slowLineHtml("Phantom")).toBe(
-    // Nachtrag 24: no number of seconds, which stops being true while the page keeps waiting.
-    'Phantom has not answered yet. Unlock it or answer in its window, or try again. <button class="lightbtn" id="tryagain">Try again</button>',
-  );
+  // Nachtrag 24: no number of seconds. H104 (draft 34): the button is found through its line, never by an id
+  // that the page and the dialog could both carry.
+  expect(waitLineView({ kind: "slow", wallet: "Phantom" })).toEqual({
+    html: 'Phantom has not answered yet. Unlock it or answer in its window, or try again. <button type="button" class="lightbtn tryagain">Try again</button>',
+    cls: "waitline note",
+  });
+});
+
+// ---- Auftrag H20 (SPEC 8 "Controls answer", line 143, draft 34) ----
+
+function harness() {
+  const t = fakeTimers();
+  const c = createConnections(t.timers);
+  const log: string[] = [];
+  const retries: (() => void)[] = [];
+  const on = (tag: string) => ({
+    slow: (r: () => void) => (log.push(`${tag} slow`), retries.push(r)),
+    waiting: () => log.push(`${tag} waiting`),
+    done: (v: string) => log.push(`${tag} done ${v}`),
+    failed: (e: unknown) => log.push(`${tag} failed ${String(e)}`),
+  });
+  return { t, c, log, retries, on };
+}
+
+test("H104: a newer attempt makes the older one's answer change nothing", async () => {
+  const h = harness();
+  const a = deferred<string>(), b = deferred<string>();
+  h.c.start(() => a.promise, h.on("A"));
+  h.c.start(() => b.promise, h.on("B"));
+  a.resolve("first wallet");
+  await tick();
+  expect(h.log).toEqual([]);
+  b.resolve("second wallet");
+  await tick();
+  expect(h.log).toEqual(["B done second wallet"]);
+});
+
+test("H104: a newer attempt makes the older one's failure and its timer change nothing", async () => {
+  const h = harness();
+  const a = deferred<string>(), b = deferred<string>();
+  h.c.start(() => a.promise, h.on("A"));
+  h.c.start(() => b.promise, h.on("B"));
+  h.t.fire(); // both timers run out: only the current attempt shows its line
+  expect(h.log).toEqual(["B slow"]);
+  a.reject(new Error("closed"));
+  await tick();
+  expect(h.log).toEqual(["B slow"]);
+});
+
+test("H104: opening the dialog again makes every earlier attempt change nothing", async () => {
+  const h = harness();
+  const a = deferred<string>();
+  h.c.start(() => a.promise, h.on("A"));
+  h.c.supersede();
+  h.t.fire();
+  a.resolve("late");
+  await tick();
+  expect(h.log).toEqual([]);
+});
+
+test("H104/H106: within one attempt, Try again says it is waiting, asks again, and the first answer counts", async () => {
+  const h = harness();
+  const first = deferred<string>(), second = deferred<string>();
+  const queue = [first, second];
+  h.c.start(() => queue.shift()!.promise, h.on("A"));
+  h.t.fire();
+  h.retries[0]!();
+  expect(queue.length).toBe(0);
+  expect(h.log).toEqual(["A slow", "A waiting"]);
+  first.resolve("first");
+  await tick();
+  expect(h.log).toEqual(["A slow", "A waiting", "A done first"]);
+});
+
+test("H104: Try again of an older attempt does nothing", () => {
+  const h = harness();
+  const queue = [deferred<string>(), deferred<string>()];
+  h.c.start(() => queue.shift()!.promise, h.on("A"));
+  h.t.fire();
+  h.c.supersede();
+  h.retries[0]!();
+  expect(queue.length).toBe(1);
+  expect(h.log).toEqual(["A slow"]);
+});
+
+test("H105: a wallet that declines without a reason is said as such", () => {
+  const plain = "Phantom did not connect. Nothing was signed.";
+  expect(connectFailureText("Phantom", undefined)).toBe(plain);
+  expect(connectFailureText("Phantom", "User rejected")).toBe(plain);
+  expect(connectFailureText("Phantom", null)).toBe(plain);
+  expect(connectFailureText("Phantom", {})).toBe(plain);
+  expect(connectFailureText("Phantom", { message: "  " })).toBe(plain);
+  expect(connectFailureText("Phantom", new Error(""))).toBe(plain);
+  // A reason the wallet gives is said, from an Error or from a plain {code, message} object.
+  expect(connectFailureText("Phantom", new Error("User rejected the request."))).toBe("User rejected the request.");
+  expect(connectFailureText("Phantom", { code: 4001, message: "User rejected the request." })).toBe("User rejected the request.");
+});
+
+test("H106: waiting after Try again, and a failure, each in their own style", () => {
+  expect(waitLineView({ kind: "waiting", wallet: "Phantom" })).toEqual({ html: "Waiting for Phantom…", cls: "waitline note" });
+  expect(waitLineView({ kind: "failed", wallet: "Phantom", text: "Phantom did not connect. Nothing was signed." })).toEqual({
+    html: "Phantom did not connect. Nothing was signed.",
+    cls: "waitline error",
+  });
+  expect(waitLineView({ kind: "slow", wallet: "<b>" })!.html.startsWith("&#60;b&#62; has not answered yet.")).toBe(true);
+  expect(waitLineView(null)).toBeNull();
+});
+
+test("H106: the page's line stands in its own slot, right after the control", () => {
+  expect(PAGE_WAITLINE).toBe('<p class="waitline" id="connectwait" role="status" aria-live="polite" hidden></p>');
+});
+
+function fakeLine() {
+  const clicks: (() => void)[] = [];
+  const button = { focused: false, addEventListener: (_: string, fn: () => void) => clicks.push(fn), focus() { this.focused = true; } };
+  const el = {
+    innerHTML: "",
+    className: "",
+    hidden: true,
+    querySelector: (sel: string) => (sel === ".tryagain" && el.innerHTML.includes("tryagain") ? button : null),
+  };
+  return { el, button, clicks };
+}
+
+test("H104/H107: the line binds Try again through its own element and can give the focus back after a redraw", () => {
+  const f = fakeLine();
+  let retried = 0;
+  paintWaitLine(f.el, { kind: "slow", wallet: "Phantom" }, () => retried++, true);
+  expect(f.el.hidden).toBe(false);
+  expect(f.el.className).toBe("waitline note");
+  expect(f.button.focused).toBe(true);
+  f.clicks[0]!();
+  expect(retried).toBe(1);
+  const g = fakeLine();
+  paintWaitLine(g.el, { kind: "slow", wallet: "Phantom" }, () => {}, false);
+  expect(g.button.focused).toBe(false);
+  paintWaitLine(g.el, null, () => {});
+  expect(g.el.hidden).toBe(true);
+  expect(g.el.innerHTML).toBe("");
 });
