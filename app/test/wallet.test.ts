@@ -49,3 +49,67 @@ test("signAndSend asks for solana:mainnet with the connected account and returns
   expect(w.calls).toEqual([{ account: connected.account, transaction: tx, chain: "solana:mainnet" }]);
   expect(getBase58Encoder().encode(sig)).toEqual(new Uint8Array(64).fill(7));
 });
+
+// H91 (owner, 5 December): with Phantom locked a click opened nothing. Hypothesis from code: the app keeps
+// the account object it got at connect; a Wallet Standard wallet that locks drops its account (reference
+// wallet anza-xyz/wallet-standard packages/wallets/ghost/src/wallet.ts, #disconnected), signAndSend then
+// throws "not connected" (line 195) without opening the wallet, and after unlocking it holds a new account
+// object, so the old one fails its identity check "invalid account" (line 202). This fake wallet behaves
+// like that reference.
+function lockingWallet(address: string) {
+  let current: WalletAccount | null = account(address);
+  const calls: { connect: number; signed: WalletAccount[] } = { connect: 0, signed: [] };
+  const wallet = {
+    name: "Locking",
+    icon: "",
+    chains: ["solana:mainnet"],
+    get accounts() {
+      return current ? [current] : [];
+    },
+    features: {
+      "standard:connect": {
+        connect: async () => {
+          calls.connect++;
+          if (!current) current = account(address); // unlocking: a new account object
+          return { accounts: [current] };
+        },
+      },
+      "solana:signAndSendTransaction": {
+        signAndSendTransaction: async (input: { account: WalletAccount }) => {
+          if (!current) throw new Error("not connected");
+          if (input.account !== current) throw new Error("invalid account");
+          calls.signed.push(input.account);
+          return [{ signature: new Uint8Array(64).fill(7) }];
+        },
+      },
+    },
+  };
+  return { wallet, calls, lock: () => (current = null) };
+}
+
+test("H91: after the wallet locked, signing asks the wallet to connect again and signs with its current account", async () => {
+  const addr = "Own1111111111111111111111111111111111111111";
+  const w = lockingWallet(addr);
+  const connected = await connectWallet(w.wallet as never, addr);
+  w.lock();
+  await signAndSend(connected, new Uint8Array([1, 2, 3]));
+  expect(w.calls.connect).toBe(2);
+  expect(w.calls.signed.length).toBe(1);
+  expect(w.calls.signed[0]!.address).toBe(addr);
+});
+
+test("H91: a wallet that stays connected is not asked to connect again", async () => {
+  const addr = "Own1111111111111111111111111111111111111111";
+  const w = lockingWallet(addr);
+  const connected = await connectWallet(w.wallet as never, addr);
+  await signAndSend(connected, new Uint8Array([1]));
+  expect(w.calls.connect).toBe(1);
+});
+
+test("H91: if the wallet comes back with a different account, nothing is signed", async () => {
+  const w = lockingWallet("Own1111111111111111111111111111111111111111");
+  const connected = await connectWallet(w.wallet as never, "Own1111111111111111111111111111111111111111");
+  const other = { ...connected, account: account("Other111111111111111111111111111111111111111") };
+  await expect(signAndSend(other, new Uint8Array([1]))).rejects.toThrow("Locking is not connected to Other111111111111111111111111111111111111111. Nothing was signed.");
+  expect(w.calls.signed.length).toBe(0);
+});
