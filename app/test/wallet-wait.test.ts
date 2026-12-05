@@ -251,3 +251,14 @@ test("H106: a line that is shown brings itself into view; a cleared one does not
   paintWaitLine(el, null, () => {});
   expect(calls.length).toBe(2);
 });
+
+// H106 (Auftrag H20, on review): a redraw of the activity page repaints the kept line; that repaint must not
+// pull the page back to it (wallet-check.mjs at 390x844: y 775 -> 483 after the stale-snapshot redraw).
+test("H106: a repaint that does not reveal leaves the scroll alone", () => {
+  const f = fakeLine();
+  const calls: unknown[] = [];
+  const el = Object.assign(f.el, { scrollIntoView: (o: unknown) => calls.push(o) });
+  paintWaitLine(el, { kind: "slow", wallet: "Phantom" }, () => {}, false, false);
+  expect(el.hidden).toBe(false);
+  expect(calls).toEqual([]);
+});

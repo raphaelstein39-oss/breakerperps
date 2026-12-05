@@ -58,8 +58,11 @@ interface LineEl {
   scrollIntoView?(o: { block: "nearest" }): void;
 }
 
-/** Writes the line into its slot and binds "Try again" through that slot; `focus` gives the focus back (H107). */
-export function paintWaitLine(el: LineEl | null, s: LineState, onRetry: () => void, focus = false): void {
+/**
+ * Writes the line into its slot and binds "Try again" through that slot; `focus` gives the focus back (H107).
+ * `reveal` brings a shown line into view: for a new state, not for a repaint after a redraw of the page.
+ */
+export function paintWaitLine(el: LineEl | null, s: LineState, onRetry: () => void, focus = false, reveal = true): void {
   if (!el) return;
   const v = waitLineView(s);
   el.hidden = !v;
@@ -67,7 +70,7 @@ export function paintWaitLine(el: LineEl | null, s: LineState, onRetry: () => vo
   el.innerHTML = v ? v.html : "";
   // H106: visible without scrolling, also where the line stands at the foot of a tall dialog (the arm dialog
   // at 390x844); "nearest" leaves it where it is when it is in view already.
-  if (v) el.scrollIntoView?.({ block: "nearest" });
+  if (v && reveal) el.scrollIntoView?.({ block: "nearest" });
   const b = el.querySelector(".tryagain");
   if (!b) return;
   b.addEventListener("click", onRetry);

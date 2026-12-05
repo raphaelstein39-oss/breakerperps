@@ -160,6 +160,23 @@ const out = {};
 try {
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     const where = `${w}x${h}`;
+    // H106 (Auftrag H20, on review): a shown line is brought into view when it is painted; a redraw of the page
+    // repaints it. The page must not jump back to the line when the reader has scrolled away and the page redraws.
+    {
+      const { ctx, page } = await setup(browser, w, h);
+      await page.click("#connect");
+      await ff(page, 8200);
+      await page.evaluate(() => document.activeElement?.blur?.());
+      const before = await page.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight); return Math.round(scrollY); });
+      await ff(page, 125000);
+      const after = await page.evaluate(() => ({ y: Math.round(scrollY), stale: !!document.querySelector(".snapshot.warn"), line: !!document.querySelector("#main .waitline:not([hidden])") }));
+      out[`${where} scroll across a redraw`] = { before, ...after };
+      if (before <= 0) pass(where, "page not scrollable, nothing to move");
+      else if (!after.stale || !after.line) fail(where, `no redraw with the line standing (stale ${after.stale}, line ${after.line})`);
+      else if (Math.abs(after.y - before) > 2) fail(where, `a redraw moved the page from y ${before} to ${after.y}`);
+      else pass(where, `a redraw leaves the page where it was (y ${before})`);
+      await ctx.close();
+    }
     // H106, H107: the line, its place, its colour, the wait after Try again, focus across a redraw.
     {
       const { ctx, page, outside, errors } = await setup(browser, w, h);

@@ -843,10 +843,13 @@ async function connect(): Promise<void> {
 const connectWait = createWaitLine();
 const connections = createConnections();
 
-/** Paints the page's line into its slot below "Connect wallet"; `focus` keeps the focus on Try again (H107). */
-function paintConnectWait(focus = false): void {
+/**
+ * Paints the page's line into its slot below "Connect wallet"; `focus` keeps the focus on Try again (H107).
+ * A new state brings the line into view; a repaint after a redraw (`reveal` false) leaves the page where it is.
+ */
+function paintConnectWait(focus = false, reveal = true): void {
   const { state, retry } = connectWait.get();
-  paintWaitLine($("connectwait"), state, retry, focus);
+  paintWaitLine($("connectwait"), state, retry, focus, reveal);
 }
 
 function bind(id: string, name: string, fn: (e: Event) => void): void {
@@ -922,7 +925,7 @@ function render(): void {
   bind("openyouraccount", "click", openAccount);
   bind("refresh", "click", () => view.authority && void loadAccount(view.authority));
   bind("connect", "click", () => void connect());
-  paintConnectWait(onTryAgain);
+  paintConnectWait(onTryAgain, false);
   const fold = (id: string, key: keyof typeof folds) =>
     bind(id, "click", () => {
       folds[key] = !folds[key];
