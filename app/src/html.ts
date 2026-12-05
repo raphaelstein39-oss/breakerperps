@@ -11,8 +11,16 @@ export const money = (n: number) => (n < 0 ? "−$" : "$") + Math.round(Math.abs
  * H119 (SPEC 8.3, draft 35): dollar values on the activity page below $100 show cents ("$0.64"); from
  * $100 whole dollars. A value that rounds to $100.00 counts as $100.
  */
-export const moneyCents = (n: number): string =>
-  Math.round(Math.abs(n) * 100) < 10_000 ? (n < 0 ? "−$" : "$") + Math.abs(n).toFixed(2) : money(n);
+const belowHundred = (n: number) => Math.round(Math.abs(n) * 100) < 10_000;
+export const moneyCents = (n: number): string => (belowHundred(n) ? (n < 0 ? "−$" : "$") + Math.abs(n).toFixed(2) : money(n));
+/**
+ * H126 (SPEC 8.3, draft 36): a row that compares two values shows both with the same precision: if either is
+ * below $100 (the threshold of moneyCents), both show cents ("$349.10 → $0.00"); otherwise whole dollars.
+ */
+export const moneyPair = (a: number, b: number): string => {
+  const f = belowHundred(a) || belowHundred(b) ? usd : money;
+  return `${f(a)} → ${f(b)}`;
+};
 export const ratio = (n: number) => (!Number.isFinite(n) || n > 999 ? ">999×" : n.toFixed(2) + "×");
 export const short = (a: string) => a.slice(0, 4) + "…" + a.slice(-4);
 export const explorer = (sig: string) => `https://explorer.solana.com/tx/${sig}`;

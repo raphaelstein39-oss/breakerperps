@@ -178,11 +178,15 @@ test("H1: a short closed completely reads 'Bought back' and ends flat", () => {
   expect(t).toContain("0.0001–0.5405 BTC");
 });
 
-test("H7: an execution of an earlier arming is no receipt for the rule on chain, readable log or not", () => {
+// H124 (SPEC 8.3 draft 36), H23 ledger: was "an execution of an earlier arming is no receipt"; now the receipt of
+// the last execution stays after a new arming, with its log row's tag; its arming (nonce 7) was not read, so its
+// title says only what happened (H125).
+test("H7, H124: an execution of an earlier arming keeps its receipt, tagged, readable log or not", () => {
   const r = solRule({ nonce: 8n, status: "armed" });
   const old = event("Old1", "trip", { kind: "other" }, 7n);
   const html = liveActivityHtml(input({ rule: r, state: "expired", events: [old] }));
-  expect(html).not.toContain("Execution receipt");
+  expect(html.match(/<section class="panel receipt">/g)?.length).toBe(1);
+  expect(html).toContain('<h2 style="margin-top:8px">Reduced the position</h2><small class="tag">Earlier arming (nonce 7)</small>');
   expect(text(html)).toContain("Earlier arming (nonce 7)");
 });
 

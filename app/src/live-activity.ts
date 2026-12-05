@@ -16,7 +16,7 @@ import type { MarketInfo } from "./account";
 import type { BoundEvent } from "./chain";
 import { currentExecution, lastExecution, logEntries, type LogRow, type RuleView } from "./activity";
 import { permissionLine, ruleLine, USED_UP } from "./demo-activity";
-import { esc, explorer, fmtUnits, icon, moneyCents, pair, ratio, short, statusLines, ruleAction } from "./html";
+import { esc, explorer, fmtUnits, icon, moneyPair, pair, ratio, short, statusLines, ruleAction } from "./html";
 import { refusalText } from "./refusals";
 import { priceLimitLine, utc } from "./wording";
 import { PAGE_WAITLINE } from "./wallet-wait";
@@ -84,14 +84,39 @@ export function executionTitle(before: bigint, after: bigint, m: MarketRef): str
   if (m.decimals === null) return `${verb} ${fill} of ${abs(before)} lots${m.symbol ? ` ${m.symbol}` : ""}`;
   return `${verb} ${units(fill, m.decimals)} of ${units(before, m.decimals)} ${m.symbol}`;
 }
-/** A confirmed execution whose log lines cannot be read: no amounts to name (H118). */
-export const EXECUTION_UNREAD = "Execution confirmed";
+/** What an arming signed, from the rule on chain (same nonce) or its arm entry (H124, H125). */
+export interface Arming {
+  m: MarketRef;
+  side: "long" | "short";
+  minBaseLots: bigint;
+  maxBaseLots: bigint;
+}
+const UNKNOWN_MARKET: MarketRef = { symbol: "", decimals: null };
+/** marketRef's stand-in name ("market 5") for an asset id it cannot name counts as an unknown market. */
+const knownMarket = (m: MarketRef) => m.symbol !== "" && !/^market \d+$/.test(m.symbol);
 
-function eventTitle(row: LogRow, m: MarketRef): string {
+/**
+ * H125 (SPEC 8.3, draft 36): an execution whose log lines cannot be read says what happened as far as its
+ * arming tells it: "Sold SOL" for a long, "Bought SOL" for a short, "Reduced the position" where market or
+ * direction are not known. The note that the details could not be read stays beside it.
+ */
+export function unreadTitle(a: Arming | undefined): string {
+  if (!a || !knownMarket(a.m)) return "Reduced the position";
+  return `${a.side === "long" ? "Sold" : "Bought"} ${a.m.symbol}`;
+}
+
+function tripTitle(e: BoundEvent, a: Arming | undefined): string {
+  return e.log.kind === "trip" ? executionTitle(e.log.before.baseLots, e.log.after.baseLots, a?.m ?? UNKNOWN_MARKET) : unreadTitle(a);
+}
+
+/** The tag of an entry of an earlier (or unknown) arming, the same on its log row and its receipt (H124). */
+const earlierTag = (e: BoundEvent) => `Earlier arming${e.arming !== null ? ` (nonce ${e.arming})` : ""}`;
+
+function eventTitle(row: LogRow, a: Arming | undefined): string {
   const e = row.event;
   if (e.failed) return row.label;
   if (e.instruction === "arm") return "Rule armed";
-  if (e.instruction === "trip") return e.log.kind === "trip" ? executionTitle(e.log.before.baseLots, e.log.after.baseLots, m) : EXECUTION_UNREAD;
+  if (e.instruction === "trip") return tripTitle(e, a);
   return e.log.kind === "disarm" ? "Rule disarmed, permission revoked" : "Rule disarmed";
 }
 
@@ -106,22 +131,27 @@ function eventDetail(e: BoundEvent, marketOf: (assetId: number) => MarketRef, m:
 
 const link = (e: BoundEvent) => `<a class="txlink" href="${explorer(e.signature)}" target="_blank" rel="noopener">${short(e.signature)}</a>${e.blockTime ? ` <span class="txtime">${utc(e.blockTime)}</span>` : ""}`;
 
-function eventRow(row: LogRow, marketOf: (assetId: number) => MarketRef, m: MarketRef): string {
+function eventRow(row: LogRow, marketOf: (assetId: number) => MarketRef, a: Arming | undefined): string {
   const e = row.event;
-  const earlier = row.earlier ? `<small class="tag">Earlier arming${e.arming !== null ? ` (nonce ${e.arming})` : ""}</small>` : "";
-  return `<div class="event${e.failed ? " failed" : ""}"><i></i><div><b>${esc(eventTitle(row, m))}</b>${earlier}<small>${esc(eventDetail(e, marketOf, m))}</small><small class="mono">${link(e)}</small></div></div>`;
+  const m = a?.m ?? UNKNOWN_MARKET;
+  const earlier = row.earlier ? `<small class="tag">${esc(earlierTag(e))}</small>` : "";
+  return `<div class="event${e.failed ? " failed" : ""}"><i></i><div><b>${esc(eventTitle(row, a))}</b>${earlier}<small>${esc(eventDetail(e, marketOf, m))}</small><small class="mono">${link(e)}</small></div></div>`;
 }
 
-function receipt(e: BoundEvent, m: MarketRef, rule: RuleAccount | null): string {
+/**
+ * The receipt of an execution, worded from its own arming (H124: the last execution's receipt stays after a new
+ * arming, so market, units and signed range never come from the rule now on chain). `tag`: its log row's tag.
+ */
+function receipt(e: BoundEvent, a: Arming | undefined, tag: string): string {
   const l = e.log;
-  if (l.kind !== "trip")
-    return `<section class="panel receipt"><div class="caption muted">Execution receipt, rule used</div><h2 style="margin-top:8px">Executed once</h2><p class="bodycopy">${esc(UNREADABLE_LOG)} The rule's state comes from the rule account.</p>${pair("Transaction", link(e))}</section>`;
+  const m = a?.m ?? UNKNOWN_MARKET;
+  const head = `<section class="panel receipt"><div class="caption muted">Execution receipt, rule used</div><h2 style="margin-top:8px">${esc(tripTitle(e, a))}</h2>${tag ? `<small class="tag">${esc(tag)}</small>` : ""}`;
+  if (l.kind !== "trip") return `${head}<p class="bodycopy">${esc(UNREADABLE_LOG)} The rule's state comes from the rule account.</p>${pair("Transaction", link(e))}</section>`;
   const usd = (q: bigint) => quoteLotsToUsd(q);
   const before = { ec: usd(l.before.ecQuoteLots), mm: usd(l.before.mmQuoteLots) };
   const after = { ec: usd(l.after.ecQuoteLots), mm: usd(l.after.mmQuoteLots) };
   const fill = abs(l.before.baseLots) - abs(l.after.baseLots);
-  const money = moneyCents;
-  return `<section class="panel receipt"><div class="caption muted">Execution receipt, rule used</div><h2 style="margin-top:8px">${esc(executionTitle(l.before.baseLots, l.after.baseLots, m))}</h2><div class="receiptvals"><div><small>Buffer before execution</small><b>${ratio(before.ec / before.mm)}</b></div><div><small>Buffer immediately after execution</small><b>${ratio(after.ec / after.mm)}</b></div></div>${pair("Actual fill / signed range", `${esc(qty(fill, m))} / ${rule ? esc(range(rule.minBaseLots, rule.maxBaseLots, m)) : "—"}`)}${pair("Position", esc(`${position(l.before.baseLots, m)} → ${position(l.after.baseLots, m)}`))}${pair("Effective collateral (recorded)", `${money(before.ec)} → ${money(after.ec)}`)}${pair("Maintenance margin (recorded)", `${money(before.mm)} → ${money(after.mm)}`)}${pair("Dollar buffer (recorded)", `${money(before.ec - before.mm)} → ${money(after.ec - after.mm)}`)}${pair("Transaction", link(e))}</section>`;
+  return `${head}<div class="receiptvals"><div><small>Buffer before execution</small><b>${ratio(before.ec / before.mm)}</b></div><div><small>Buffer immediately after execution</small><b>${ratio(after.ec / after.mm)}</b></div></div>${pair("Actual fill / signed range", `${esc(qty(fill, m))} / ${a ? esc(range(a.minBaseLots, a.maxBaseLots, m)) : "—"}`)}${pair("Position (recorded)", esc(`${position(l.before.baseLots, m)} → ${position(l.after.baseLots, m)}`))}${pair("Effective collateral (recorded)", moneyPair(before.ec, after.ec))}${pair("Maintenance margin (recorded)", moneyPair(before.mm, after.mm))}${pair("Dollar buffer (recorded)", moneyPair(before.ec - before.mm, after.ec - after.mm))}${pair("Transaction", link(e))}</section>`;
 }
 
 export interface LiveInput {
@@ -154,16 +184,22 @@ export function liveActivityHtml(i: LiveInput): string {
   const rr = i.rule;
   const marketOf = (assetId: number) => marketRef(assetId, i.markets, i.risks);
   const m = marketOf(rr?.assetId ?? 0);
-  // The trip log line names no market: each execution entry takes its arming's market,
-  // from the arm entry with that nonce or the rule on chain; unknown arming: raw lots, no symbol.
-  const byArming = new Map<bigint, MarketRef>();
-  if (rr) byArming.set(rr.nonce, m);
-  for (const e of i.events) if (!e.failed && e.log.kind === "arm") byArming.set(e.log.nonce, marketOf(e.log.assetId));
-  const eventMarket = (e: BoundEvent): MarketRef => (e.arming !== null ? byArming.get(e.arming) : undefined) ?? { symbol: "", decimals: null };
+  // The trip log line names no market: each execution entry takes its arming's market, side and signed range,
+  // from the rule on chain (same nonce) or else the arm entry with that nonce; unknown arming: raw lots, no symbol.
+  const armings = new Map<bigint, Arming>();
+  if (rr) armings.set(rr.nonce, { m, side: rr.side, minBaseLots: rr.minBaseLots, maxBaseLots: rr.maxBaseLots });
+  for (const e of i.events)
+    if (!e.failed && e.log.kind === "arm" && !armings.has(e.log.nonce))
+      armings.set(e.log.nonce, { m: marketOf(e.log.assetId), side: e.log.side, minBaseLots: e.log.minBaseLots, maxBaseLots: e.log.maxBaseLots });
+  const armingOf = (e: BoundEvent): Arming | undefined => (e.arming !== null ? armings.get(e.arming) : undefined);
   const exec = currentExecution(i.events, rr);
   const executed = exec !== null && i.state !== "armed";
+  // H124 (SPEC 8.3, draft 36): the receipt of the last confirmed execution stays after a new arming or a
+  // disarming, below the rule on chain, with the tag of its log row.
+  const last = lastExecution(i.events, rr);
+  const kept = !executed && last ? receipt(last.event, armingOf(last.event), last.earlier ? earlierTag(last.event) : "") : "";
   let main: string;
-  if (executed) main = receipt(exec, m, rr);
+  if (executed) main = receipt(exec, armingOf(exec), "");
   else if (rr) {
     const head = i.state === "armed" ? "Rule armed" : i.state === "expired" ? "Rule expired" : ruleLine("tripped");
     const expiredNote =
@@ -175,6 +211,7 @@ export function liveActivityHtml(i: LiveInput): string {
     main = `<section class="summary"><div class="state">${esc(head)}</div><p class="phrase">If the buffer falls below <b class="trig">${ratio(rr.thresholdBps / 10_000)}</b>, ${max} up to <b>${esc(qty(rr.maxBaseLots, m))}${m.decimals === null ? ` ${esc(m.symbol)}` : ""}</b>. Once.</p>${pair("Account buffer now", nowText)}${pair("Minimum fill", esc(qty(rr.minBaseLots, m)))}${pair(esc(k), esc(v))}${pair("Expires", utc(Number(rr.expiresAt)))}${expiredNote}</section>`;
   } else
     main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">There is no Breaker rule for this account on chain.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">${ruleAction(!!i.canArm)}</button></div></section>`;
+  main += kept;
   const walletGate = i.owner === "none" ? `<button class="lightbtn" id="connect">Connect wallet</button>` : i.owner === "other" ? `<span class="reason">The connected wallet does not own this account.</span>` : "";
   const revokeBlock = rr
     ? i.owner === "owner"
@@ -186,7 +223,6 @@ export function liveActivityHtml(i: LiveInput): string {
         : walletGate
       : "";
   const permText = !rr && i.leftover != null ? `Granted, rule disarmed (arming nonce ${i.leftover})` : permissionLine(i.permission);
-  const last = lastExecution(i.events, rr);
   const lastExec = last
     ? `<a class="txlink" href="${explorer(last.event.signature)}" target="_blank" rel="noopener">${last.event.blockTime ? utc(last.event.blockTime) : short(last.event.signature)}</a>${last.earlier ? " (earlier arming)" : ""}`
     : i.eventsStatus === "loading"
@@ -202,7 +238,7 @@ export function liveActivityHtml(i: LiveInput): string {
         : i.events.length === 0
           ? '<p class="bodycopy">No confirmed Breaker transactions for this account.</p>'
           : logEntries(i.events, rr)
-              .map((row) => eventRow(row, marketOf, eventMarket(row.event)))
+              .map((row) => eventRow(row, marketOf, armingOf(row.event)))
               .join("");
   const showAfter = executed && exec.log.kind === "trip";
   const bufferValue = showAfter && exec.log.kind === "trip" ? buffer(exec.log.after) : nowText;

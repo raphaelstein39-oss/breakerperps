@@ -80,7 +80,8 @@ test("H118: an execution of an earlier arming whose arm entry is not read keeps 
 
 test("H118: an execution whose log cannot be read is not called 'Position reduced'", () => {
   const html = liveActivityHtml(input({ events: [event("T2", "trip", { kind: "unknown" } as unknown as BreakerLog)] }));
-  expect(titles(html)).toEqual(["Execution confirmed"]);
+  // H125 (draft 36), H23 ledger: was "Execution confirmed"; the arming (the rule on chain, long SOL) tells "Sold SOL".
+  expect(titles(html)).toEqual(["Sold SOL"]);
   expect(html).not.toContain("Position reduced");
 });
 
