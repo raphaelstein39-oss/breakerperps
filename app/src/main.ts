@@ -44,7 +44,7 @@ import { deploymentRecord } from "./deployment-record";
 import { deploymentStatus, lotUnits, traderAccountCheck, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
 import { breakerLimits, gateInputFor, parseWithField, PHOENIX_GRANTS, reviewBlocker, walletBlocker, type Field } from "./rule-view";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
-import { connectAttempts, slowLineHtml } from "./wallet-wait";
+import { connectAttempts, createWaitLine, slowLineHtml } from "./wallet-wait";
 import { esc, fmtUnits, icon, keep, money, pair, ratio, short, statusLines, ruleAction } from "./html";
 import { liveActivityHtml } from "./live-activity";
 import { decimalField } from "./decimal";
@@ -558,8 +558,10 @@ function reviewSignature(): void {
           });
         },
         done: (c) => {
-          line.textContent = "";
           wallet = c;
+          // A late answer after the dialog was closed (or opened again) connects, but does not arm.
+          if (!line.isConnected || !($("dialog") as HTMLDialogElement).open) return render();
+          line.textContent = "";
           proceed();
         },
         failed: (e) => {
@@ -806,25 +808,24 @@ async function connect(): Promise<void> {
     if (el) el.textContent = "No Solana wallet that supports the Wallet Standard was found in this browser.";
     return;
   }
-  const say = (html: string) => {
-    const el = $("error");
-    if (el) el.innerHTML = html;
-  };
   // H101: after eight seconds without an answer, a line with "Try again"; the request is never cancelled.
+  // The line is kept in connectWait, so a re-render of the page shows it again.
   const pick = (i: number) =>
     connectAttempts(() => connectWallet(list[i]!, view.authority), {
       slow: (retry) => {
-        say(slowLineHtml(list[i]!.name));
-        bind("tryagain", "click", () => {
-          say("");
-          retry();
-        });
+        connectWait.set(slowLineHtml(list[i]!.name), retry);
+        paintConnectWait();
       },
       done: (c) => {
+        connectWait.clear();
         wallet = c;
         render();
       },
-      failed: (e) => say(esc((e as Error).message)),
+      failed: (e) => {
+        connectWait.clear();
+        const el = $("error");
+        if (el) el.textContent = (e as Error).message;
+      },
     });
   if (list.length === 1) return pick(0);
   showDialog(
@@ -837,6 +838,19 @@ async function connect(): Promise<void> {
       void pick(Number(b.dataset.wallet));
     }),
   );
+}
+
+const connectWait = createWaitLine();
+
+function paintConnectWait(): void {
+  const retry = connectWait.paint($("error"));
+  if (retry)
+    bind("tryagain", "click", () => {
+      connectWait.clear();
+      const el = $("error");
+      if (el) el.textContent = "";
+      retry();
+    });
 }
 
 function bind(id: string, name: string, fn: (e: Event) => void): void {
@@ -893,6 +907,7 @@ function render(): void {
   bind("openyouraccount", "click", openAccount);
   bind("refresh", "click", () => view.authority && void loadAccount(view.authority));
   bind("connect", "click", () => void connect());
+  paintConnectWait();
   const fold = (id: string, key: keyof typeof folds) =>
     bind(id, "click", () => {
       folds[key] = !folds[key];

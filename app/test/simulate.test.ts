@@ -83,10 +83,12 @@ test("H98: a simulation that cannot be run is said, and the wallet is still aske
 
 // Draft 33 (Nachtrag 23, change a): a blockhash the RPC node does not know yet counts as a simulation that
 // cannot be run: a note, and the wallet is asked, for every action.
-test("H98: BlockhashNotFound does not hold back arming; it is said, and the wallet is asked", async () => {
-  const f = fakes(async () => sim("BlockhashNotFound"));
-  expect(await simulateThenSign(new Uint8Array([4]), "arm", f.deps)).toBe("SIG");
-  expect(f.log).toEqual(["simulate 4", `waiting ${BLOCKHASH_UNKNOWN}`, "sign 4"]);
+test("H98: BlockhashNotFound holds back no action; it is said, and the wallet is asked", async () => {
+  for (const action of ["arm", "disarm", "revoke"] as const) {
+    const f = fakes(async () => sim("BlockhashNotFound"));
+    expect(await simulateThenSign(new Uint8Array([4]), action, f.deps)).toBe("SIG");
+    expect(f.log).toEqual(["simulate 4", `waiting ${BLOCKHASH_UNKNOWN}`, "sign 4"]);
+  }
   expect(BLOCKHASH_UNKNOWN).toBe("The transaction could not be simulated first: the RPC node does not know its blockhash yet.");
 });
 

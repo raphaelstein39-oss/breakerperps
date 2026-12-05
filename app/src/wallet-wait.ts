@@ -20,6 +20,27 @@ const realTimers: Timers = {
 export const slowLineHtml = (walletName: string) =>
   `${esc(walletName)} has not answered for 8 seconds. Unlock it or answer in its window, or try again. <button class="lightbtn" id="tryagain">Try again</button>`;
 
+/**
+ * The line on the page while a connect waits: kept here, not only in the DOM, so that a re-render of the page
+ * (which rebuilds the error line) shows it again. `paint` returns the retry to bind to the button.
+ */
+export function createWaitLine() {
+  let state: { html: string; retry: () => void } | null = null;
+  return {
+    set(html: string, retry: () => void): void {
+      state = { html, retry };
+    },
+    clear(): void {
+      state = null;
+    },
+    paint(el: { innerHTML: string } | null): (() => void) | null {
+      if (!state || !el) return null;
+      el.innerHTML = state.html;
+      return state.retry;
+    },
+  };
+}
+
 export function connectAttempts<T>(
   start: () => Promise<T>,
   on: { slow(retry: () => void): void; done(value: T): void; failed(error: unknown): void },

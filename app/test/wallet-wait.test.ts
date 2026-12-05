@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { connectAttempts, slowLineHtml, WALLET_WAIT_MS, type Timers } from "../src/wallet-wait";
+import { connectAttempts, createWaitLine, slowLineHtml, WALLET_WAIT_MS, type Timers } from "../src/wallet-wait";
 
 // H101 (SPEC 8 "Controls answer", line 143, draft 33): if the wallet does not answer a connect within eight
 // seconds, a line with "Try again" appears; the page keeps waiting and never cancels a request the trader may
@@ -68,6 +68,25 @@ test("H101: an earlier request that fails after a retry says nothing; the latest
   second.reject("rejected");
   await tick();
   expect(log).toEqual(["failed rejected"]);
+});
+
+// The page is rendered again while a connect is pending (an account refresh, the 15 s staleness check);
+// the line with "Try again" stays on the page until the wallet answers or the trader tries again.
+test("H101: the line survives a re-render of the page and goes when cleared", () => {
+  const line = createWaitLine();
+  const retry = () => {};
+  expect(line.paint({ innerHTML: "" })).toBeNull();
+  line.set("slow line", retry);
+  const first = { innerHTML: "" };
+  expect(line.paint(first)).toBe(retry);
+  const rerendered = { innerHTML: "" };
+  expect(line.paint(rerendered)).toBe(retry);
+  expect(rerendered.innerHTML).toBe("slow line");
+  expect(line.paint(null)).toBeNull();
+  line.clear();
+  const after = { innerHTML: "notice" };
+  expect(line.paint(after)).toBeNull();
+  expect(after.innerHTML).toBe("notice");
 });
 
 test("H101: the line names the wallet and offers Try again", () => {
