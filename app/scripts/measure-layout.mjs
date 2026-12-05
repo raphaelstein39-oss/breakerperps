@@ -198,7 +198,7 @@ async function stressLayout(page, w) {
       if (rects[3][1].top > rects[1][1].top) out.push("the right column does not start beside the finding");
     } else out.push(...chain(rects));
     // REPORT-H11 task 1 (H54), SPEC 8.1 (draft 25): for the sample account the button that opens the
-    // comparison stands directly below the finding, before "Open your account", at every width, and is
+    // comparison stands directly below the finding (H108: and its line), before "Load your account", at every width, and is
     // the page's main action; the right column no longer holds it. A real account has neither.
     const sample = document.body.classList.contains("sample");
     const cmp = document.querySelector("#comparebtn");
@@ -208,15 +208,15 @@ async function stressLayout(page, w) {
       if (!cmp || cmp.offsetParent === null) out.push("no visible comparison button below the finding");
       else {
         const c = cmp.getBoundingClientRect();
-        const lead = (document.querySelector("#places") ?? document.querySelector("#finding")).getBoundingClientRect();
+        const lead = (document.querySelector("#findingline") ?? document.querySelector("#finding")).getBoundingClientRect();
         const open = document.querySelector("#openyouraccount")?.getBoundingClientRect();
         const chartTop = document.querySelector(".stresspanel").getBoundingClientRect().top;
         if (!cmp.classList.contains("darkbtn")) out.push("the comparison button is not the main action (darkbtn)");
         if (c.top < lead.bottom - 1) out.push("the comparison button is not below the finding");
         if (c.bottom > chartTop + 1) out.push("the comparison button is not above the chart");
         if (c.top - lead.bottom > 40) out.push(`the comparison button stands ${Math.round(c.top - lead.bottom)} px below the finding`);
-        if (!open) out.push('no "Open your account"');
-        else if (!(c.top < open.top - 1 || (Math.abs(c.top - open.top) <= 1 && c.left < open.left))) out.push('the comparison button does not come before "Open your account"');
+        if (!open) out.push('no "Load your account"');
+        else if (!(c.top < open.top - 1 || (Math.abs(c.top - open.top) <= 1 && c.left < open.left))) out.push('the comparison button does not come before "Load your account"');
       }
     }
     // Content up to 1720 px with 56 px side padding (design/wide/README.md): from 1832 px it is exactly 1720 wide.
@@ -404,58 +404,41 @@ async function marketBreaks(page) {
 }
 
 /**
- * REPORT-H15 task 1 (H77), SPEC 8 "First visit" (draft 29): with the sample account the stress test
- * opens with an introduction above the finding, at every width, as body text (16 px), without a
- * heading of its own; below 1200 px the header line comes first. A loaded account shows none.
- * At 390x844 the h1 stands whole in the first screen above the bottom navigation; at 1920x1080 the
- * 1.00x line of the chart is in the first screen.
+ * H108 (SPEC 8 "First visit", lines 149-153, draft 34; replaces the H77/H89/H100 checks of the band): the
+ * stress test opens without an introduction, sample line, sentence on places or note beside the button.
+ * With the sample the line "Stops watch one price. ..." stands directly below the finding, 20 px (18 px
+ * below 700 px), in the main text colour; a loaded account has no such line. Below 1200 px a link "How it
+ * works" stands directly below the buttons (sample and loaded account); from 1200 px it is not shown there.
+ * Kept from H77: at 390x844 the h1 stands whole above the bottom navigation; at 1920x1080 the 1.00x line of
+ * the chart is in the first screen.
  */
-async function introChecks(page, vp, demo) {
+async function firstVisitChecks(page, vp, demo) {
   return page.evaluate(([w, h, demo, MOTTO]) => {
     const out = [];
     const vis = (e) => !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden";
-    const intro = document.querySelector(".intro");
-    if (!demo) {
-      if (intro) out.push("a loaded account shows the introduction");
-      return out;
-    }
-    if (!vis(intro)) return ["no introduction above the finding"];
+    for (const sel of [".intro", ".samplenote", "#places", ".readonly"]) if (document.querySelector(sel)) out.push(`the stress test still has ${sel}`);
     window.scrollTo(0, 0);
     const h1 = document.querySelector("main h1");
-    if (intro.getBoundingClientRect().bottom > h1.getBoundingClientRect().top + 1) out.push("the introduction does not stand above the finding");
-    if (intro.querySelector("h1,h2,h3,h4,h5,h6")) out.push("the introduction has a heading of its own");
-    const det = intro.querySelector("details.howitworks");
-    if (!det || det.open) out.push('"How it works" is missing or open at first');
-    // H89 (SPEC 8 "First visit", draft 31): a band across both columns on the cards' surface; "How it works"
-    // with the disclosure marker of "About these limits"; the sample line (14 px) directly above the finding.
-    const grid = document.querySelector(".stressgrid").getBoundingClientRect();
-    const band = intro.getBoundingClientRect();
-    if (Math.abs(band.width - grid.width) > 1) out.push(`the band is ${band.width.toFixed(0)} px wide, the content ${grid.width.toFixed(0)} px`);
-    const side = document.querySelector(".stressside").getBoundingClientRect();
-    if (band.bottom > side.top + 1) out.push("the band does not stand above the right column");
-    if (getComputedStyle(intro).backgroundColor !== getComputedStyle(document.querySelector(".buffernow")).backgroundColor) out.push("the band is not on the surface of the cards");
-    const sum = det?.querySelector("summary");
-    if (sum && getComputedStyle(sum).display !== "list-item") out.push('"How it works" has no disclosure marker (summary is not a list item)');
-    const note = document.querySelector(".samplenote");
-    if (!vis(note) || note.nextElementSibling !== h1) out.push("the sample line does not stand directly above the finding");
-    else if (parseFloat(getComputedStyle(note).fontSize) !== 14) out.push(`the sample line is ${getComputedStyle(note).fontSize}, not 14px`);
-    if (intro.contains(note)) out.push("the sample line stands inside the band");
-    // H100 (draft 33): from 1200 px "How it works" follows the program line (and links) without an empty row.
-    const sideBox = intro.querySelector(".introside")?.getBoundingClientRect();
-    if (w >= 1200 && sum && sideBox && !det.open) {
-      const gap = sum.getBoundingClientRect().top - sideBox.bottom;
-      if (gap > 4) out.push(`"How it works" stands ${gap.toFixed(0)} px below the program line (an empty row in the band)`);
-    }
-    for (const e of intro.querySelectorAll("p, summary, a")) {
-      if (!vis(e)) continue;
-      const px = parseFloat(getComputedStyle(e).fontSize);
-      if (px < 16) out.push(`introduction text ${px}px: "${e.textContent.trim().slice(0, 40)}"`);
-    }
-    const first = [...intro.querySelectorAll("p")].find(vis);
-    const m = intro.querySelector(".intromotto");
+    const line = document.querySelector("#findingline");
+    if (demo) {
+      if (!vis(line) || h1.nextElementSibling !== line) out.push("the line does not stand directly below the finding");
+      else {
+        if (line.textContent.trim() !== MOTTO) out.push(`the line below the finding reads "${line.textContent.trim()}"`);
+        const cs = getComputedStyle(line);
+        const want = w < 700 ? "18px" : "20px";
+        if (cs.fontSize !== want) out.push(`the line below the finding is ${cs.fontSize}, not ${want}`);
+        if (cs.color !== getComputedStyle(document.body).color) out.push("the line below the finding is not in the main text colour");
+      }
+    } else if (line) out.push("a loaded account shows the line below the finding");
+    const how = document.querySelector("#main .howbelow");
+    const acts = demo ? document.querySelector(".findactions") : document.querySelector(".headact #openyouraccount");
     if (w < 1200) {
-      if (!vis(m) || first !== m || m.textContent.trim() !== MOTTO) out.push("below 1200 px the introduction does not open with the header line");
-    } else if (vis(m)) out.push("from 1200 px the introduction repeats the header line");
+      if (!vis(how)) out.push('below 1200 px no "How it works" below the buttons');
+      else if (acts) {
+        const a = acts.getBoundingClientRect(), b = how.getBoundingClientRect();
+        if (b.top < a.bottom - 1 || b.top - a.bottom > 24) out.push(`"How it works" stands ${Math.round(b.top - a.bottom)} px below the buttons`);
+      }
+    } else if (vis(how)) out.push('from 1200 px "How it works" also stands below the buttons');
     if (w === 390 && h === 844) {
       const nav = document.querySelector(".tabs").getBoundingClientRect();
       const r = h1.getBoundingClientRect();
@@ -529,22 +512,16 @@ async function positionLabels(page, w) {
 }
 
 /**
- * REPORT-H15 task 4 (H80), SPEC 8.1 (draft 29): beside "Open your account" on the stress test the
- * sentence "Read-only: you enter a wallet address. No wallet is connected." (to its right, or directly
- * below it where the row is narrow).
+ * H108 (SPEC 8 "First visit", line 153, draft 34; replaces the H80 check of the read-only sentence): the
+ * button reads "Load your account" and carries no note beside it.
  */
-async function readOnlyLine(page) {
+async function noNoteBeside(page) {
   return page.evaluate(() => {
     const out = [];
     const btn = document.querySelector("#openyouraccount");
     if (!btn || btn.offsetParent === null) return out;
-    const want = "Read-only: you enter a wallet address. No wallet is connected.";
-    const line = [...document.querySelectorAll("main p")].find((p) => p.textContent.trim() === want);
-    if (!line || line.getBoundingClientRect().width === 0) return [`no "${want}" beside "Open your account"`];
-    const b = btn.getBoundingClientRect(), l = line.getBoundingClientRect();
-    const right = l.left >= b.right - 1 && l.top < b.bottom && l.bottom > b.top;
-    const below = l.top >= b.bottom - 1 && l.top - b.bottom <= 16 && l.left < b.right && l.right > b.left;
-    if (!right && !below) out.push("the read-only sentence does not stand beside the button");
+    if (btn.textContent.trim() !== "Load your account") out.push(`the button reads "${btn.textContent.trim()}"`);
+    if ([...document.querySelectorAll("main p")].some((p) => /^Read-only: you enter/.test(p.textContent.trim()))) out.push("a note still stands beside the button");
     return out;
   });
 }
@@ -995,50 +972,42 @@ async function reducedMotion(page) {
 }
 
 /**
- * REPORT-H6 H36 (SPEC 8 draft 17): from 1200 px the line stands in the header
- * between the navigation and the account indicator, 14 px, secondary colour on
- * dark, and the header stays on one line; below 1200 px it stands at the foot
- * of the page instead. Returns failures.
+ * H108 (SPEC 8, line 136 and "First visit" line 150, draft 34; replaces the H36/H77 checks of the line in
+ * the header and at the foot): the header stays on one line and carries the brand, the navigation, "How it
+ * works" (from 1200 px: on the right before the account indicator, 14 px in the header's secondary text
+ * colour) and the account indicator. Neither the header nor the foot carries the line "Stops watch one
+ * price. ..."; it is visible only on the sample's stress test, once, below the finding. Returns failures.
  */
 const MOTTO = "Stops watch one price. Breaker watches the whole account.";
-async function mottoChecks(page, w) {
+async function headerChecks(page, w) {
   return page.evaluate(([w, MOTTO]) => {
     const out = [];
     const vis = (e) => !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden";
     const head = document.querySelector("header .head");
-    const motto = document.querySelector("header .motto");
-    const foot = document.querySelector(".motto-foot");
+    const how = document.querySelector("header .howhead");
     const nav = document.querySelector("header .tabs");
     const env = document.querySelector("header .env");
-    // One line: no two children of the header bar stand above each other.
     const kids = [...head.children].filter(vis).map((e) => e.getBoundingClientRect());
     const fixedNav = getComputedStyle(nav).position === "fixed";
     const row = kids.filter((r, i) => !(fixedNav && head.children[i] === nav));
     const mid = (r) => (r.top + r.bottom) / 2;
     if (row.some((r) => Math.abs(mid(r) - mid(row[0])) > 4)) out.push("the header is not on one line");
+    if (head.scrollWidth > head.clientWidth + 1) out.push("the header overflows");
     if (w >= 1200) {
-      if (!vis(motto)) out.push("from 1200 px the line is not in the header");
+      if (!vis(how) || how.textContent.trim() !== "How it works") out.push('from 1200 px no "How it works" in the header');
       else {
-        if (motto.textContent.trim() !== MOTTO) out.push(`the header line reads "${motto.textContent.trim()}"`);
-        const m = motto.getBoundingClientRect();
-        if (m.left < nav.getBoundingClientRect().right - 1 || m.right > env.getBoundingClientRect().left + 1) out.push("the line does not stand between the navigation and the account indicator");
-        const cs = getComputedStyle(motto);
-        if (cs.fontSize !== "14px" || cs.color !== "rgb(180, 194, 182)") out.push(`the line is ${cs.fontSize} in ${cs.color}, not 14px in #B4C2B6`);
-        if (motto.scrollWidth > motto.clientWidth + 1) out.push("the header line is cut");
+        const h = how.getBoundingClientRect(), e = env.getBoundingClientRect();
+        if (h.left < nav.getBoundingClientRect().right - 1 || h.right > e.left + 1) out.push('"How it works" does not stand between the navigation and the account indicator');
+        if (e.left - h.right > 40) out.push(`"How it works" stands ${Math.round(e.left - h.right)} px before the account indicator`);
+        const cs = getComputedStyle(how);
+        if (cs.fontSize !== "14px" || cs.color !== getComputedStyle(env).color) out.push(`"How it works" is ${cs.fontSize} in ${cs.color}, not 14px in the header's secondary colour`);
       }
-      if (vis(foot)) out.push("from 1200 px the line also stands at the foot");
-    } else {
-      if (vis(motto)) out.push("below 1200 px the line is still in the header");
-      // REPORT-H15 task 1 (H77), SPEC 8 (draft 29): where the introduction on the stress test carries the
-      // line, the foot of that page does not repeat it; everywhere else it stands at the foot.
-      const intro = document.querySelector(".intro .intromotto");
-      if (vis(intro)) {
-        if (vis(foot)) out.push("the introduction carries the line and the foot repeats it");
-      } else if (!vis(foot) || foot.textContent.trim() !== MOTTO) out.push("below 1200 px the line is not at the foot of the page");
-      else if (foot.getBoundingClientRect().top < document.querySelector("main").getBoundingClientRect().bottom - 1) out.push("the foot line is not below the page's content");
-    }
-    const shown = [motto, foot, ...document.querySelectorAll(".intromotto")].filter(vis).filter((e) => e.textContent.trim() === MOTTO).length;
-    if (shown !== 1) out.push(`the line "${MOTTO}" is visible ${shown} times`);
+    } else if (vis(how)) out.push('below 1200 px "How it works" is in the header');
+    if (document.querySelector(".motto, .motto-foot")) out.push("the header or the foot still carries the line");
+    const shown = [...document.querySelectorAll("body *")].filter((e) => e.children.length === 0 && vis(e) && e.textContent.trim() === MOTTO);
+    const want = document.body.classList.contains("sample") && document.querySelector("#findingline") ? 1 : 0;
+    if (shown.length !== want) out.push(`the line "${MOTTO}" is visible ${shown.length} times, wanted ${want}`);
+    if (shown.some((e) => e.closest("header") || !e.closest("main"))) out.push("the line stands outside the page's content");
     return out;
   }, [w, MOTTO]);
 }
@@ -1244,27 +1213,28 @@ for (const vp of VIEWPORTS) {
     for (const h of await heroRow(page)) fail(where, h);
     if (pg.name === "stress") {
       // Review H9: a visible button in the page head opens the account dialog; the account name link stays.
-      const btn = page.locator(".heading button", { hasText: "Open your account" });
-      if (!(await btn.count()) || !(await btn.first().isVisible())) fail(where, 'no visible "Open your account" button in the page head');
+      // H108 (draft 34): the button reads "Load your account" and the window it opens has the same title.
+      const btn = page.locator(".heading button", { hasText: "Load your account" });
+      if (!(await btn.count()) || !(await btn.first().isVisible())) fail(where, 'no visible "Load your account" button in the page head');
       else {
         await btn.first().click();
         const open = await page.evaluate(() => {
           const d = document.querySelector("#dialog");
-          return !!d?.open && !!d.querySelector("input");
+          return !!d?.open && !!d.querySelector("input") && d.querySelector("h2")?.textContent === "Load your account";
         });
-        if (!open) fail(where, '"Open your account" does not open the account dialog');
+        if (!open) fail(where, '"Load your account" does not open the account dialog titled "Load your account"');
         await page.keyboard.press("Escape");
       }
       // REPORT-H15 task 2 (H78): below 700 px the breadcrumb with the account link is hidden for the sample.
       // H89 (SPEC 8 "Said once", draft 31): on the stress test the sample has no breadcrumb at any width;
-      // "Open your account" (checked above) opens the dialog there. Other pages: as before.
+      // "Load your account" (checked above) opens the dialog there. Other pages: as before.
       const sampleShown = await page.evaluate(() => document.body.classList.contains("sample"));
       if (sampleShown && pg.name === "stress") {
         if (await page.locator("#accountlink").isVisible()) fail(where, "the sample shows a breadcrumb on the stress test");
       } else if (vp.width >= 700 && !(await page.locator("#accountlink").isVisible())) fail(where, "the account name link is gone");
     }
     for (const f of await plainChecks(page)) fail(where, f);
-    for (const f of await mottoChecks(page, vp.width)) fail(where, f);
+    for (const f of await headerChecks(page, vp.width)) fail(where, f);
     for (const m of await markerAxis(page)) fail(where, m);
     for (const f of await saidOnce(page, vp.width)) fail(where, f);
     for (const b of await marketBreaks(page)) fail(where, b);
@@ -1273,9 +1243,9 @@ for (const vp of VIEWPORTS) {
     for (const e of await eventRows(page)) fail(where, e);
     await collectActions(page, where);
     if (pg.name === "stress") {
-      for (const f of await introChecks(page, vp, true)) fail(where, f);
+      for (const f of await firstVisitChecks(page, vp, true)) fail(where, f);
       for (const f of await positionLabels(page, vp.width)) fail(where, f);
-      for (const f of await readOnlyLine(page)) fail(where, f);
+      for (const f of await noNoteBeside(page)) fail(where, f);
       // REPORT-H15 task 6 (H82): the checks above ran with the folds closed; open them and run again.
       for (const f of await stressFolds(page, vp.width, true)) fail(where, f);
       if (vp.width < 700) {
@@ -1365,9 +1335,9 @@ for (const vp of VIEWPORTS) {
       for (const f of await plainChecks(page)) fail(where, f);
       for (const f of await stressLayout(page, vp.width)) fail(where, f);
       for (const f of await stressContent(page, {})) fail(where, f);
-      for (const f of await introChecks(page, vp, false)) fail(where, f);
+      for (const f of await firstVisitChecks(page, vp, false)) fail(where, f);
       for (const f of await positionLabels(page, vp.width)) fail(where, f);
-      for (const f of await readOnlyLine(page)) fail(where, f);
+      for (const f of await noNoteBeside(page)) fail(where, f);
       for (const f of await stressFolds(page, vp.width, false)) fail(where, f);
       if (vp.width < 700) {
         for (const f of await plainChecks(page)) fail(`${where} folds open`, f);
@@ -1494,7 +1464,8 @@ for (const vp of VIEWPORTS) {
   if (overErr > 0) fail(`${vp.name} rule`, `long error text scrolls sideways by ${overErr}px`);
   await page.screenshot({ path: join(screens, `${vp.name}-rule-long-error.png`), fullPage: true });
 
-  // REPORT-H6 H36: with a long account indicator the header stays on one line; the line goes first.
+  // REPORT-H6 H36: with a long account indicator the header stays on one line. H108: the line is no longer in
+  // the header (so it no longer goes first); "How it works" stays.
   if (vp.width >= 1200) {
     await open(page, "");
     await page.evaluate(() => {
@@ -1506,11 +1477,11 @@ for (const vp of VIEWPORTS) {
       const head = document.querySelector("header .head");
       const kids = [...head.children].filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none");
       const mids = kids.map((e) => (e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 2);
-      const motto = document.querySelector("header .motto");
-      return { oneLine: mids.every((m) => Math.abs(m - mids[0]) <= 4), overflow: head.scrollWidth > head.clientWidth + 1, motto: !!motto && getComputedStyle(motto).display !== "none" };
+      const how = document.querySelector("header .howhead");
+      return { oneLine: mids.every((m) => Math.abs(m - mids[0]) <= 4), overflow: head.scrollWidth > head.clientWidth + 1, how: !!how && getComputedStyle(how).display !== "none" };
     });
     if (!long.oneLine || long.overflow) fail(`${vp.name} header long account`, "the header does not stay on one line");
-    if (long.motto && vp.width <= 1440) fail(`${vp.name} header long account`, "the line stays although the account indicator needs the room");
+    if (!long.how) fail(`${vp.name} header long account`, '"How it works" is gone from the header');
   }
 
   // REPORT-H6 H34: every kind of control answers hover, press and keyboard focus, on every page.
@@ -1608,14 +1579,14 @@ for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", wi
     const where = `${vp.name} opening an account from ${hash || "#stress"}`;
     await open(page, hash);
     // REPORT-H15 task 2 (H78): below 700 px the sample hides the breadcrumb with the account link on the
-    // stress test and the comparison. The stress test opens the dialog with "Open your account"; the
+    // stress test and the comparison. The stress test opens the dialog with "Load your account"; the
     // comparison has no control for it below 700 px, so that case is not run there (REPORT-H15).
     const opener = (await page.locator("#accountlink").isVisible()) ? "#accountlink" : (await page.locator("#openyouraccount").isVisible()) ? "#openyouraccount" : null;
-    // H99 (SPEC 8 "Said once", draft 33): below 700 px the rule and activity pages carry "Open your account"
+    // H99 (SPEC 8 "Said once", draft 33): below 700 px the rule and activity pages carry "Load your account"
     // where the breadcrumb is not shown, so the check applies to the stress test, the rule page and the
-    // activity page again. The comparison gets no control below 700 px (owner, Nachtrag 24; SPEC draft 34, to
-    // come, names three pages): it is opened from the stress test and leads back there by "Back to stress test" and the bottom
-    // navigation, where the button stands.
+    // activity page again. The comparison gets no control below 700 px (owner, Nachtrag 24; SPEC draft 34,
+    // line 158, names three pages): it is opened from the stress test and leads back there by "Back to stress
+    // test" and the bottom navigation, where the button stands.
     if (!opener) {
       if (vp.width < 700 && hash === "#compare") continue;
       fail(where, "no control opens the account dialog");

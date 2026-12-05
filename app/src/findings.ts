@@ -47,13 +47,8 @@ export interface Finding {
   liqWith: number | null;
   /** Positions with a stop in the account data: the stop table counts the same set. */
   stopsInAccount: number;
-  /**
-   * REPORT-H7 task 2 (H32), SPEC 8.1: the two places in the scenario's move, without the rule:
-   * where the liquidation level is reached and where the first stop level is reached. Null where
-   * the account has no stop on this path or the liquidation level is not reached within the range.
-   */
-  places: string | null;
 }
+// H108 (SPEC 8.1, draft 34): the sentence on places below the finding (H32) is gone; the numbered events give them.
 
 const ORDER: Record<EventKind, number> = { sale: 0, liq: 1, stop: 2, liqWith: 3 };
 const dollar = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -74,33 +69,6 @@ function stopAt(l: Leg, scenario: Scenario): number | null {
   return stopReached(stop, l.side, l.mark * (1 - (f * (s + 1e-9)) / 100)) ? s : null;
 }
 
-/**
- * "The account reaches the liquidation level at SOL −6.2%. Your first stop, on NVDA, would only trigger
- * at SOL −7.0%." REPORT-H11 task 2 (H55), SPEC 8.1 (draft 25): both places name the move the way the
- * slider does, and the second names the market of the first stop.
- */
-function placesSentence(scenario: Scenario, f: number, liq: number | null, first: { s: number; symbol: string } | null): string | null {
-  if (liq === null || first === null) return null;
-  const at = (s: number) => `${moveSubject(scenario)} ${moveLabel(f * s)}`;
-  const liqAt = at(liq);
-  const stopAt = at(first.s);
-  // REPORT-H15 task 3 (H79), SPEC 8.1 (draft 29): "The first stop", not "Your" (anyone can load any
-  // address); where the stop's market is not the one the move is named after, its own move at that
-  // point, from moveLabel as in the rows ("when NVDA is down 5.0%", "up" for a short). Not for "markets".
-  const on = `The first stop, on ${first.symbol},`;
-  const subject = moveSubject(scenario);
-  const down = (scenario.factors[first.symbol] ?? 0) * first.s;
-  const own = first.symbol !== subject && subject !== "markets" && moveLabel(down) !== "0.0%" ? `, when ${first.symbol} is ${down > 0 ? "down" : "up"} ${moveLabel(down).slice(1)}` : "";
-  // H52, SPEC 8.1 (draft 23): the same value after rounding is neither "earlier" nor "only".
-  const second =
-    stopAt === liqAt
-      ? `${on} sits at about the same point, at ${stopAt}${own}.`
-      : first.s < liq
-        ? `${on} would trigger earlier, at ${stopAt}${own}.`
-        : `${on} would only trigger at ${stopAt}${own}.`;
-  return `The account reaches the liquidation level at ${liqAt}. ${second}`;
-}
-
 export function stressFinding(i: FindingInput): Finding {
   const { account, scenario, legs, max, rule, ruleOn, opts } = i;
   const f = scenario.factors[scenario.primary] ?? 1;
@@ -108,7 +76,7 @@ export function stressFinding(i: FindingInput): Finding {
   const withStops = legs.filter((l) => nearestStop(l));
   const stopsInAccount = withStops.length;
   const rises = evaluate(account, scenario, 1).buffer > evaluate(account, scenario, 0).buffer;
-  if (rises) return { sentence: "In this scenario the buffer rises, so the account does not reach the liquidation level.", events: [], liq: null, liqWith: null, stopsInAccount, places: null };
+  if (rises) return { sentence: "In this scenario the buffer rises, so the account does not reach the liquidation level.", events: [], liq: null, liqWith: null, stopsInAccount };
 
   const liq = crossing(account, scenario, 1, max);
   const stops = withStops
@@ -176,5 +144,5 @@ export function stressFinding(i: FindingInput): Finding {
         : stopsInAccount === 2
           ? "This account can be liquidated before either stop triggers."
           : `This account can be liquidated before any of its ${stopsInAccount} stops triggers.`;
-  return { sentence, events: numbered, liq, liqWith, stopsInAccount, places: placesSentence(scenario, f, liq, stops[0] ? { s: stops[0].s, symbol: stops[0].l.symbol } : null) };
+  return { sentence, events: numbered, liq, liqWith, stopsInAccount };
 }

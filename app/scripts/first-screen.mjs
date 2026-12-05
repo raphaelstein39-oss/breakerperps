@@ -1,15 +1,21 @@
-// H90 (SPEC 8 "First screen", draft 31): the opening state of the sample account in the first screen.
-// Serves a built app/dist (measurement config, see measure-layout.mjs) and measures, per window:
-//   - 1920x945 and 1800x880: band, sample line, finding, the sentence below it, the buttons and the chart
-//     down to its axis labels without scrolling (fails otherwise);
-//   - 1440x780: the chart down to the 1.00x line (reported, not failed: SPEC names it a target);
-//   - 390x844: the finding ends above the bottom navigation (fails otherwise);
-//   - from 1200 px: the chart's height is min(drawn, max(320, window height - 560)); the sentence below the
-//     finding has at most 75 characters per rendered line (fails otherwise).
-// Each window is measured twice: as built (links from app/src/links.ts, empty until the owner sets them)
-// and with three placeholder links added to the band, as the production page may carry them.
-// Screenshots: <screens>/H17-stress-<w>x<h>.png, H17-stress-howitworks-open-1920.png,
-// H17-stress-ruleeffect-1920.png. A table goes to stdout (tab separated) and <screens>/H17-first-screen.json.
+// H108 (SPEC 8 "First visit" and "First screen", lines 147-156, draft 34; replaces the H90 version of the band).
+// Serves a built app/dist (measurement config, see measure-layout.mjs) and measures the opening state of
+// the sample account, per window:
+//   - 1920x945, 1800x880 and 1440x780: the finding, its line, the buttons and the chart down to its axis
+//     labels without scrolling (fails otherwise; 1440x780 was reported only before draft 34);
+//   - 390x844: the finding, its line, the buttons and "How it works" above the bottom navigation, and the
+//     chart begins within the first screen (fails otherwise);
+//   - from 1200 px: the chart's height is min(drawn, max(320, window height - 440));
+//   - no band, no sample line, no sentence on places, no note beside the button; the line
+//     "Stops watch one price. ..." directly below the finding, 20 px (18 px below 700 px), main text colour;
+//   - the spacing of SPEC: 64/14/40/40 px from 1200 px; below 700 px 32/12/24 px and 20 px from the link's
+//     44 px touch target to the chart (its text about 32 px above the chart, as in the prototype) (3 px tolerance);
+//   - "How it works": in the header from 1200 px, as a link below the buttons below 1200 px; the window
+//     opens from it, closes with Close, Escape and a click outside, and gives the focus back to the
+//     control that opened it (also after main was redrawn while it was open); at 390 px it fits the window
+//     and scrolls inside, without sideways scrolling.
+// Screenshots: <screens>/H20-start-<w>x<h>.png, H20-howitworks-<w>-top.png, H20-howitworks-<w>-end.png,
+// H20-start-ruleeffect-1920.png. A table goes to stdout and <screens>/H20-first-screen.json.
 //
 // Usage: node app/scripts/first-screen.mjs <dist dir> <screens dir>
 
@@ -42,138 +48,214 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await pw.chromium.launch();
 const failures = [];
 const rows = [];
+const MOTTO = "Stops watch one price. Breaker watches the whole account.";
 
 const WINDOWS = [
   { w: 1920, h: 945, need: "axis" },
   { w: 1800, h: 880, need: "axis" },
-  { w: 1440, h: 780, need: "liq", reportOnly: true },
-  { w: 390, h: 844, need: "finding" },
+  { w: 1440, h: 780, need: "axis" },
+  { w: 390, h: 844, need: "phone" },
 ];
 
 async function measure(page) {
   return page.evaluate(() => {
-    const r = (sel) => document.querySelector(sel)?.getBoundingClientRect() ?? null;
-    const bottom = (sel) => {
-      const x = r(sel);
-      return x && x.height > 0 ? Math.round(x.bottom) : null;
+    const vis = (e) => !!e && e.getBoundingClientRect().height > 0 && getComputedStyle(e).visibility !== "hidden";
+    const box = (sel) => {
+      const e = document.querySelector(sel);
+      if (!vis(e)) return null;
+      const b = e.getBoundingClientRect();
+      return { top: Math.round(b.top), bottom: Math.round(b.bottom) };
     };
     const texts = [...document.querySelectorAll("#chart svg text")].map((t) => t.getBoundingClientRect()).filter((b) => b.width > 0);
     const svg = document.querySelector("#chart svg");
-    const liq = document.querySelector("#chart path.l-liq");
-    // Characters per rendered line of the sentence below the finding.
-    const places = document.querySelector("#places");
-    let maxChars = null;
-    if (places) {
-      const lines = new Map();
-      const walk = document.createTreeWalker(places, NodeFilter.SHOW_TEXT);
-      for (let n; (n = walk.nextNode()); ) {
-        for (let i = 0; i < n.data.length; i++) {
-          const range = document.createRange();
-          range.setStart(n, i);
-          range.setEnd(n, i + 1);
-          const b = range.getClientRects()[0];
-          if (!b) continue;
-          const top = Math.round(b.top);
-          lines.set(top, (lines.get(top) ?? 0) + 1);
-        }
-      }
-      // A space at a line end is not drawn on that line; count what each line holds.
-      maxChars = Math.max(...lines.values());
-    }
     const h1 = document.querySelector("#finding");
-    const h1Lines = h1 ? new Set([...h1.getClientRects()].length ? (() => {
-      const tops = new Set();
+    const tops = new Set();
+    if (h1) {
       const walk = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT);
       for (let n; (n = walk.nextNode()); ) {
         const range = document.createRange();
         range.selectNodeContents(n);
         for (const b of range.getClientRects()) if (b.width > 0) tops.add(Math.round(b.top));
       }
-      return [...tops];
-    })() : []).size : null;
+    }
+    const line = document.querySelector("#findingline");
+    const ls = line ? getComputedStyle(line) : null;
+    const textColor = getComputedStyle(document.body).color;
+    const nav = document.querySelector(".tabs");
+    const nowtext = document.querySelector(".buffernow .nowtext");
     return {
-      band: bottom(".intro.band"),
-      sample: bottom(".samplenote"),
-      finding: bottom("#finding"),
-      findingLines: h1Lines,
-      places: bottom("#places"),
-      placesMaxChars: maxChars,
-      buttons: bottom(".findactions"),
+      gone: [".intro", ".samplenote", "#places", ".readonly"].filter((s) => document.querySelector(s)),
+      header: Math.round(document.querySelector("header.global").getBoundingClientRect().bottom),
+      finding: box("#finding"),
+      findingLines: tops.size,
+      line: box("#findingline"),
+      lineText: line?.textContent.trim() ?? null,
+      lineFont: ls ? ls.fontSize : null,
+      lineColorIsText: ls ? ls.color === textColor : null,
+      buttons: box(".findactions"),
+      buttonLabels: [...document.querySelectorAll(".findactions button")].map((b) => b.textContent.trim()),
+      howbelow: box(".howbelow"),
+      howhead: box("header .howhead"),
+      panel: box(".stresspanel"),
       chartTop: svg ? Math.round(svg.getBoundingClientRect().top) : null,
       chartHeight: svg ? Math.round(svg.getBoundingClientRect().height) : null,
-      liqLine: liq ? Math.round(liq.getBoundingClientRect().top) : null,
       axisLabels: texts.length ? Math.round(Math.max(...texts.map((b) => b.bottom))) : null,
-      nav: (() => {
-        const n = document.querySelector(".tabs");
-        return n && getComputedStyle(n).position === "fixed" ? Math.round(n.getBoundingClientRect().top) : null;
-      })(),
+      nav: nav && getComputedStyle(nav).position === "fixed" ? Math.round(nav.getBoundingClientRect().top) : null,
+      nowtext: nowtext ? nowtext.innerText.trim() : null,
       scrollWidth: document.documentElement.scrollWidth,
     };
   });
 }
 
-async function addLinks(page) {
-  await page.evaluate(() => {
-    const side = document.querySelector(".introside");
-    if (!side || side.querySelector(".introlinks")) return;
-    const ul = document.createElement("ul");
-    ul.className = "introlinks";
-    ul.innerHTML = ["Watch the demo", "Source code", "A real execution on mainnet"].map((t) => `<li><a href="#" target="_blank" rel="noopener">${t}</a></li>`).join("");
-    side.appendChild(ul);
-  });
-  // The band changed height; let the page lay out and the chart keep its window-only height.
-  await page.waitForTimeout(100);
-}
+const near = (a, b, tol = 2) => a !== null && b !== null && Math.abs(a - b) <= tol;
+const focusIs = (page, sel) => page.evaluate((s) => document.activeElement?.matches(s) ?? false, sel);
 
-for (const win of WINDOWS) {
-  for (const links of ["as built", "three links"]) {
-    const ctx = await browser.newContext({ viewport: { width: win.w, height: win.h }, deviceScaleFactor: 1 });
-    const page = await ctx.newPage();
-    await page.goto(base + "/");
-    await page.waitForSelector("#chart svg");
-    await page.evaluate(() => document.fonts.ready);
-    if (links === "three links") await addLinks(page);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    const m = await measure(page);
-    const where = `${win.w}x${win.h} ${links}`;
-    const expectH = win.w >= 1200 ? Math.min(await page.evaluate(() => {
-      const w = document.querySelector("#chart").clientWidth;
-      return w < 520 ? 300 : Math.round(Math.min(420, Math.max(320, w * 0.36)));
-    }), Math.max(320, win.h - 560)) : null;
-    const lastNeeded = win.need === "axis" ? m.axisLabels : win.need === "liq" ? m.liqLine : m.finding;
-    const limit = win.need === "finding" ? m.nav ?? win.h : win.h;
-    const ok = lastNeeded !== null && lastNeeded <= limit;
-    rows.push({ window: `${win.w}x${win.h}`, links, ...m, expectChartHeight: expectH, need: win.need, lastNeeded, limit, ok });
-    if (!ok) (win.reportOnly ? console.log : (s) => failures.push(s))(`${where}: ${win.need} ends at ${lastNeeded}px, the first screen at ${limit}px${win.reportOnly ? " (reported, not failed)" : ""}`);
-    if (expectH !== null && Math.abs(m.chartHeight - expectH) > 1) failures.push(`${where}: chart ${m.chartHeight}px high, expected ${expectH}px`);
-    if (win.w >= 1200 && m.placesMaxChars > 75) failures.push(`${where}: the sentence below the finding holds ${m.placesMaxChars} characters in a line, more than 75`);
-    if (m.scrollWidth > win.w) failures.push(`${where}: scrolls sideways (${m.scrollWidth}px)`);
-    if (links === "as built") {
-      await page.screenshot({ path: join(screens, `H17-stress-${win.w}x${win.h}.png`) });
-      if (win.w === 1920) {
-        await page.evaluate(() => (document.querySelector("details.howitworks").open = true));
-        await page.waitForTimeout(100);
-        const open = await measure(page);
-        if (Math.abs(open.chartHeight - m.chartHeight) > 1) failures.push(`${where}: the chart changes height when "How it works" opens (${m.chartHeight} to ${open.chartHeight})`);
-        rows.push({ window: `${win.w}x${win.h}`, links: "How it works open", ...open, expectChartHeight: expectH, need: "", lastNeeded: null, limit: null, ok: null });
-        await page.screenshot({ path: join(screens, "H17-stress-howitworks-open-1920.png") });
-        await page.evaluate(() => (document.querySelector("details.howitworks").open = false));
-        await page.locator("#ruleeffect").check();
-        await page.waitForTimeout(150);
-        const eff = await measure(page);
-        if (Math.abs(eff.chartHeight - m.chartHeight) > 1) failures.push(`${where}: the chart changes height with the rule's effect (${m.chartHeight} to ${eff.chartHeight})`);
-        rows.push({ window: `${win.w}x${win.h}`, links: "rule effect on", ...eff, expectChartHeight: expectH, need: "axis", lastNeeded: eff.axisLabels, limit: win.h, ok: eff.axisLabels <= win.h });
-        await page.screenshot({ path: join(screens, "H17-stress-ruleeffect-1920.png") });
-      }
-    }
-    await ctx.close();
+async function howWindow(page, win, where) {
+  const opener = win.w >= 1200 ? "header .howhead" : "#main .howlink";
+  const d = "#howdialog";
+  const open = async () => {
+    await page.focus(opener);
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(80);
+    return page.evaluate((s) => document.querySelector(s).open, d);
+  };
+  if (!(await page.$(opener)) || !(await page.$(d))) return failures.push(`${where}: no "How it works" control or no window`);
+  if (!(await open())) return failures.push(`${where}: "How it works" does not open the window`);
+  const state = await page.evaluate(() => {
+    const d = document.querySelector("#howdialog");
+    const r = d.getBoundingClientRect();
+    return {
+      title: d.querySelector("h2")?.textContent,
+      focusClose: document.activeElement?.id === "howclose",
+      top: Math.round(r.top), bottom: Math.round(r.bottom), height: Math.round(r.height),
+      scrolls: d.scrollHeight > d.clientHeight + 1,
+      sideways: d.scrollWidth - d.clientWidth,
+      downShown: getComputedStyle(d.querySelector(".hw-down")).display !== "none",
+    };
+  });
+  rows.push({ window: where, links: "How it works window", ...state });
+  if (state.title !== "How it works") failures.push(`${where}: the window is titled ${JSON.stringify(state.title)}`);
+  if (!state.focusClose) failures.push(`${where}: the focus is not on Close when the window opens`);
+  if (state.top < 0 || state.bottom > win.h) failures.push(`${where}: the window (${state.top}-${state.bottom}) does not fit the screen`);
+  if (state.sideways > 0) failures.push(`${where}: the window scrolls sideways (${state.sideways}px)`);
+  if (win.w < 700 && state.downShown) failures.push(`${where}: below 700 px the line from the rule row to the program is shown`);
+  if (win.w < 700 && !state.scrolls) failures.push(`${where}: below 700 px the window is expected to scroll inside`);
+  if (win.w === 1800 || win.w === 390) {
+    await page.screenshot({ path: join(screens, `H20-howitworks-${win.w}-top.png`) });
+    await page.evaluate((s) => { const e = document.querySelector(s); e.scrollTop = e.scrollHeight; }, d);
+    await page.waitForTimeout(80);
+    await page.screenshot({ path: join(screens, `H20-howitworks-${win.w}-end.png`) });
+  }
+  // Escape
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(80);
+  if (await page.evaluate((s) => document.querySelector(s).open, d)) failures.push(`${where}: Escape does not close the window`);
+  else if (!(await focusIs(page, opener))) failures.push(`${where}: after Escape the focus is not back on "How it works"`);
+  // Close
+  await open();
+  await page.click("#howclose");
+  await page.waitForTimeout(80);
+  if (await page.evaluate((s) => document.querySelector(s).open, d)) failures.push(`${where}: Close does not close the window`);
+  else if (!(await focusIs(page, opener))) failures.push(`${where}: after Close the focus is not back on "How it works"`);
+  // A click outside
+  await open();
+  await page.mouse.click(4, Math.round(win.h / 2));
+  await page.waitForTimeout(80);
+  if (await page.evaluate((s) => document.querySelector(s).open, d)) failures.push(`${where}: a click outside does not close the window`);
+  else if (!(await focusIs(page, opener))) failures.push(`${where}: after a click outside the focus is not back on "How it works"`);
+  // A click inside does not close it.
+  await open();
+  await page.click("#howdialog .hw-lead");
+  await page.waitForTimeout(80);
+  if (!(await page.evaluate((s) => document.querySelector(s).open, d))) failures.push(`${where}: a click inside the window closes it`);
+  // Below 1200 px the opener is in main: main redrawn while the window is open (the page redraws on a stale
+  // snapshot or a change of state); the focus goes to the new link. Put in here: main's markup set again.
+  if (win.w < 1200) await page.evaluate(() => { const m = document.querySelector("#main"); m.innerHTML = m.innerHTML; });
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(80);
+  if (!(await focusIs(page, opener))) failures.push(`${where}: after a redraw of main the focus is not back on "How it works"`);
+  if (win.w >= 1200) {
+    // The header button's focus ring: 2 px, visible on the dark green.
+    const ring = await page.evaluate((s) => {
+      const c = getComputedStyle(document.querySelector(s));
+      return { w: c.outlineWidth, style: c.outlineStyle, color: c.outlineColor };
+    }, opener);
+    rows.push({ window: where, links: "header button focus ring", ...ring });
+    if (ring.w !== "2px" || ring.style === "none") failures.push(`${where}: focus ring of the header button ${ring.style} ${ring.w}`);
   }
 }
 
-const cols = ["window", "links", "band", "sample", "finding", "findingLines", "places", "placesMaxChars", "buttons", "chartTop", "chartHeight", "expectChartHeight", "liqLine", "axisLabels", "nav", "need", "lastNeeded", "limit", "ok"];
+for (const win of WINDOWS) {
+  const ctx = await browser.newContext({ viewport: { width: win.w, height: win.h }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.goto(base + "/");
+  await page.waitForSelector("#chart svg");
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const m = await measure(page);
+  const where = `${win.w}x${win.h}`;
+  const wide = win.w >= 1200;
+  const phone = win.w < 700;
+  const expectH = wide ? Math.min(await page.evaluate(() => {
+    const w = document.querySelector("#chart").clientWidth;
+    return w < 520 ? 300 : Math.round(Math.min(420, Math.max(320, w * 0.36)));
+  }), Math.max(320, win.h - 440)) : null;
+  let lastNeeded, limit, ok;
+  if (win.need === "axis") {
+    lastNeeded = m.axisLabels;
+    limit = win.h;
+    ok = lastNeeded !== null && lastNeeded <= limit;
+    if (!ok) failures.push(`${where}: the chart's axis labels end at ${lastNeeded}px, the first screen at ${limit}px`);
+  } else {
+    lastNeeded = Math.max(m.finding?.bottom ?? Infinity, m.line?.bottom ?? Infinity, m.buttons?.bottom ?? Infinity, m.howbelow?.bottom ?? Infinity);
+    limit = m.nav ?? win.h;
+    ok = lastNeeded <= limit && m.chartTop !== null && m.chartTop < limit;
+    if (lastNeeded > limit) failures.push(`${where}: the finding, its line, the buttons and "How it works" end at ${lastNeeded}px, the bottom navigation starts at ${limit}px`);
+    if (!(m.chartTop < limit)) failures.push(`${where}: the chart begins at ${m.chartTop}px, below the first screen (${limit}px)`);
+  }
+  rows.push({ window: where, links: "as built", ...m, expectChartHeight: expectH, need: win.need, lastNeeded, limit, ok });
+  if (m.gone.length) failures.push(`${where}: still on the page: ${m.gone.join(", ")}`);
+  if (m.lineText !== MOTTO) failures.push(`${where}: the line below the finding reads ${JSON.stringify(m.lineText)}`);
+  if (m.lineFont !== (phone ? "18px" : "20px")) failures.push(`${where}: the line is ${m.lineFont}, wanted ${phone ? 18 : 20}px`);
+  if (m.lineColorIsText !== true) failures.push(`${where}: the line is not in the main text colour`);
+  if (JSON.stringify(m.buttonLabels) !== JSON.stringify(["Compare with and without Breaker", "Load your account"])) failures.push(`${where}: buttons ${JSON.stringify(m.buttonLabels)}`);
+  if (wide ? !m.howhead || m.howbelow : m.howhead || !m.howbelow) failures.push(`${where}: "How it works" header ${!!m.howhead}, below the buttons ${!!m.howbelow}`);
+  const [g1, g2, g3, g4] = phone ? [32, 12, 24, 20] : wide ? [64, 14, 40, 40] : [null, null, null, null];
+  const lower = phone ? m.howbelow : m.buttons;
+  if (g1 !== null && !(m.finding && m.line && m.buttons && m.panel && lower)) failures.push(`${where}: no gaps measured: finding ${!!m.finding}, line ${!!m.line}, buttons ${!!m.buttons}, link ${!!m.howbelow}, chart ${!!m.panel}`);
+  else if (g1 !== null) {
+    const got = [m.finding.top - m.header, m.line.top - m.finding.bottom, m.buttons.top - m.line.bottom, m.panel.top - lower.bottom];
+    rows.push({ window: where, links: "gaps", gaps: got.join("/"), want: [g1, g2, g3, g4].join("/") });
+    // The line's own leading adds to the visible gap; the box gaps are what the CSS sets.
+    if (!near(got[0], g1, 3) || !near(got[1], g2, 3) || !near(got[2], g3, 3) || !near(got[3], g4, 3)) failures.push(`${where}: gaps header/line/buttons/chart ${got.join("/")} px, wanted ${g1}/${g2}/${g3}/${g4}`);
+  }
+  if (wide && m.nowtext !== "The collateral value is 3.11 times the maintenance margin.") failures.push(`${where}: Buffer now says ${JSON.stringify(m.nowtext)}`);
+  if (!wide && !m.nowtext?.endsWith("At 1.00× the account can be liquidated.")) failures.push(`${where}: below 1200 px Buffer now lost its second sentence: ${JSON.stringify(m.nowtext)}`);
+  if (expectH !== null && Math.abs(m.chartHeight - expectH) > 1) failures.push(`${where}: chart ${m.chartHeight}px high, expected ${expectH}px`);
+  if (m.scrollWidth > win.w) failures.push(`${where}: scrolls sideways (${m.scrollWidth}px)`);
+  await page.screenshot({ path: join(screens, `H20-start-${win.w}x${win.h}.png`) });
+  if (win.w === 1920) {
+    await page.locator("#ruleeffect").check();
+    await page.waitForTimeout(150);
+    const eff = await measure(page);
+    if (Math.abs(eff.chartHeight - m.chartHeight) > 1) failures.push(`${where}: the chart changes height with the rule's effect (${m.chartHeight} to ${eff.chartHeight})`);
+    if (!(eff.axisLabels <= win.h)) failures.push(`${where}: with the rule's effect the axis labels end at ${eff.axisLabels}px`);
+    rows.push({ window: where, links: "rule effect on", ...eff, expectChartHeight: expectH, need: "axis", lastNeeded: eff.axisLabels, limit: win.h, ok: eff.axisLabels <= win.h });
+    await page.screenshot({ path: join(screens, "H20-start-ruleeffect-1920.png") });
+    await page.locator("#ruleeffect").uncheck();
+  }
+  await howWindow(page, win, where);
+  if (errors.length) failures.push(`${where}: page errors ${errors.join(" | ")}`);
+  await ctx.close();
+}
+
+const cols = ["window", "links", "header", "finding", "findingLines", "line", "buttons", "howbelow", "chartTop", "chartHeight", "expectChartHeight", "axisLabels", "nav", "need", "lastNeeded", "limit", "ok", "gaps", "want"];
+const cell = (v) => (v && typeof v === "object" ? `${v.top}-${v.bottom}` : v ?? "");
 console.log(cols.join("\t"));
-for (const r of rows) console.log(cols.map((c) => r[c] ?? "").join("\t"));
-await writeFile(join(screens, "H17-first-screen.json"), JSON.stringify(rows, null, 2));
+for (const r of rows) console.log(cols.map((c) => cell(r[c])).join("\t"));
+await writeFile(join(screens, "H20-first-screen.json"), JSON.stringify(rows, null, 2));
 await browser.close();
 server.close();
 if (failures.length) {

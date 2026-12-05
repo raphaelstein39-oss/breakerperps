@@ -26,13 +26,13 @@ const allKept = (html: string) => {
   return pairs.length;
 };
 
-test("H75: the finding, the places and the events keep market and value together", () => {
+// H108 (draft 34): no sentence on places any more; the finding and the events as before.
+test("H75: the finding and the events keep market and value together", () => {
   const html = stressPageHtml(input());
   const h1 = between(html, '<h1 id="finding" class="finding">', "</h1>");
   expect(bare(h1)).toBe("With the rule, the liquidation level moves from SOL −6.2% to SOL −7.6%.");
   expect(h1).toContain(nw("SOL −7.6%"));
   allKept(h1);
-  allKept(between(html, '<p class="places" id="places">', "</p>"));
   allKept(between(html, '<ol class="events" id="events"', "</ol>"));
 });
 

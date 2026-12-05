@@ -1,9 +1,31 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { headingHtml, OPEN_ACCOUNT } from "../src/stress-page";
 
-// H99 (SPEC 8 "Said once", line 158, draft 33): where the rule page and the activity page do not show the
-// breadcrumb for the sample (below 700 px), they carry "Open your account" with the hint from the stress test.
-test("H99: the sample's page head carries Open your account for narrow windows; a loaded account does not", () => {
+// H108 (SPEC 8 "First visit", line 153, draft 34): the button reads "Load your account" on every page where
+// it stands, and the window it opens is titled "Load your account"; beside it no note (the window says that
+// the page reads an address and that nothing is signed). Replaces the H80 sentence beside the button.
+test("H108: the button reads Load your account, with no note beside it", () => {
+  expect(OPEN_ACCOUNT).toBe('<button class="lightbtn" id="openyouraccount">Load your account</button>');
+});
+
+test("H108: the window it opens is titled Load your account and says that nothing is signed", () => {
+  const src = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
+  const open = src.slice(src.indexOf("function openAccount()"), src.indexOf("function useSample()"));
+  expect(open).toContain('<h2 id="dialogtitle">Load your account</h2>');
+  expect(open).toContain("nothing is signed");
+});
+
+test("H108: no source renders the old label or the read-only note", () => {
+  for (const f of ["../src/main.ts", "../src/stress-page.ts", "../measure/stress-account.ts", "../src/styles.css"]) {
+    const src = readFileSync(new URL(f, import.meta.url), "utf8");
+    expect({ f, old: /Open your account|Open account<|readonly note|Read-only: you enter/.test(src) }).toEqual({ f, old: false });
+  }
+});
+
+// H99 (SPEC 8 "Said once", line 158, draft 34): where the rule page and the activity page do not show the
+// breadcrumb for the sample (below 700 px), they carry the button as on the stress test.
+test("H99: the sample's page head carries the button for narrow windows; a loaded account does not", () => {
   const demo = headingHtml("Configure rule", "Sample cross-margin account (simulated)", true, "", "A preview.");
   expect(demo).toContain(`<div class="narrowopen">${OPEN_ACCOUNT}</div>`);
   expect(demo).toContain('<div class="trail">');

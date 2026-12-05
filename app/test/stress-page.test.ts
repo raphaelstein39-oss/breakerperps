@@ -70,16 +70,17 @@ test("H20: the chart title names the moving market, or all markets", () => {
 // REPORT-H11 task 1 (H54), SPEC 8.1 (draft 25): for the sample account the button that opens the
 // comparison stands directly below the finding, before "Open your account", and is the page's main
 // action; the right column keeps only the way to the rule page. A real account is unchanged.
-const OPEN = `<button class="lightbtn" id="openyouraccount">Open your account</button>`;
-test("H54: the sample's comparison button below the finding, before Open your account", () => {
+// H108 (draft 34): the button reads "Load your account"; between the finding and the button row stands the line.
+const OPEN = `<button class="lightbtn" id="openyouraccount">Load your account</button>`;
+test("H54: the sample's comparison button below the finding, before Load your account", () => {
   const html = stressPageHtml(input({ action: OPEN }));
   expect(html).toContain('<button class="darkbtn" id="comparebtn" data-nav="compare">Compare with and without Breaker</button>');
   const at = (needle: string) => html.indexOf(needle);
-  expect(at('id="places"')).toBeLessThan(at('id="comparebtn"'));
+  expect(at('id="findingline"')).toBeLessThan(at('id="comparebtn"'));
   expect(at('id="comparebtn"')).toBeLessThan(at('id="openyouraccount"'));
   expect(at('id="openyouraccount"')).toBeLessThan(at('id="chart"'));
-  // Nothing but the places sentence between the finding and the button row.
-  expect(html).toMatch(/<p class="places" id="places">[^<]*<\/p><div class="findactions"><button class="darkbtn" id="comparebtn"/);
+  // Nothing but the line between the finding and the button row.
+  expect(html).toMatch(/<\/h1><p class="findingline" id="findingline">[^<]*<\/p><div class="findactions"><button class="darkbtn" id="comparebtn"/);
   const side = html.slice(html.indexOf('<div class="sideactions">'));
   expect(side).not.toContain('data-nav="compare"');
   expect(side).toMatch(/^<div class="sideactions"><button class="lightbtn" data-nav="rule">Preview a rule<\/button><\/div>/);
@@ -91,16 +92,18 @@ test("H54: a real account keeps its heading and right column", () => {
   expect(html).not.toContain("comparebtn");
   expect(html).not.toContain("findactions");
   expect(html).not.toContain('data-nav="compare"');
-  // The action stays beside the heading's text block, as before.
-  expect(html).toMatch(/<\/h1>(<p class="places" id="places">[^<]*<\/p>)?<\/div><button class="lightbtn" id="openyouraccount">Open your account<\/button><\/div>/);
+  // The action stays beside the heading's text block, as before; H108: with the link below it.
+  expect(html).toMatch(/<\/h1><\/div><div class="headact"><button class="lightbtn" id="openyouraccount">Load your account<\/button><p class="howbelow">/);
   expect(html).toContain('<div class="sideactions"><button class="darkbtn" data-nav="rule">Preview a rule</button></div>');
 });
 
 // REPORT-H11 task 6 (H59), SPEC 8.1 (draft 25): the card with the buffer now says that at 1.00× the
 // account can be liquidated, in the same 16 px text as the first sentence (not the note).
+// H108 (draft 34): both sentences stay in the markup, each in its own span; from 1200 px CSS hides the second
+// (first-visit.test.ts). The text below 1200 px is unchanged.
 test("H59: Buffer now says where the account can be liquidated", () => {
   for (const kind of ["demo", "account"] as const) {
     const html = stressPageHtml(input({ kind }));
-    expect(html).toContain('<p class="nowtext">The collateral value is 3.11 times the maintenance margin. At 1.00× the account can be liquidated.</p>');
+    expect(text(html.slice(html.indexOf('<p class="nowtext">')))).toStartWith("The collateral value is 3.11 times the maintenance margin. At 1.00× the account can be liquidated.");
   }
 });

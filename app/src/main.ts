@@ -16,7 +16,8 @@ import { lotsFromUnits, unitsFromLots } from "../../packages/core/src/units";
 import { legsFromTraderState, traderIdentity, type Leg, type MarketInfo } from "./account";
 import { clampShock, DEMO_OPENING_SHOCK, DEMO_SLIDER_MAX, demoLegs, moveLabel, scenarioSlider, type StopRow } from "./stress-view";
 import { drawChart, type ChartSpec } from "./chart";
-import { refreshStressPage, stressPageHtml, type StressPageInput, OPEN_ACCOUNT, headingHtml } from "./stress-page";
+import { refreshStressPage, stressPageHtml, type StressPageInput, OPEN_ACCOUNT, HOW_BELOW, headingHtml } from "./stress-page";
+import { howDialogHtml } from "./intro";
 import { compareChart, comparePageHtml, type CompareStepId } from "./compare-view";
 import { fetchMarkets, fetchTraderState } from "./api";
 import {
@@ -339,7 +340,6 @@ function stressInput(): StressPageInput {
     opts: ruleOpts(),
     folds: { scenario: folds.scenario, stops: folds.stops },
     viewport: { width: window.innerWidth, height: window.innerHeight },
-    intro: { deployment: deploymentRecord, links: { video: DEMO_VIDEO_URL, source: SOURCE_CODE_URL, execution: MAINNET_EXECUTION_SIGNATURE } },
     // REPORT-H15 task 2 (H78): the header says "Sample account, simulated" on every page.
     nowSource: view.kind === "demo" ? "" : view.marginRead === false ? "Hawkeye margin not read." : "From a Hawkeye simulation at load.",
   };
@@ -348,7 +348,7 @@ function stressInput(): StressPageInput {
 function stress(): string {
   if (showsLoading(loadingFor, view)) return loadingPageHtml("stress", loadingFor!);
   if (noPosition())
-    return heading("Account stress test", OPEN_ACCOUNT) + snapshotBar() + noPositionHtml("stress", view.skipped) + footer();
+    return heading("Account stress test", `<div class="headact">${OPEN_ACCOUNT}${HOW_BELOW}</div>`) + snapshotBar() + noPositionHtml("stress", view.skipped) + footer();
   return stressPageHtml(stressInput());
 }
 
@@ -638,7 +638,7 @@ function demoActivity(): string {
   const log = (st?.events ?? []).length
     ? newestFirst(st!.events).map((e) => `<div class="event"><i></i><div><b>${esc(e.title)}</b><small class="tag">${esc(e.tag)}</small><small>${esc(e.detail)}</small></div></div>`).join("")
     : '<p class="bodycopy">No events yet.</p>';
-  return `${heading("Rule activity", "", "A local example with the sample account. Nothing here is on chain.")}${statusLines(lines)}<div class="split"><div>${main}<p class="bodycopy">Load your own account to see its rule, its Phoenix permission and confirmed receipts from chain.</p><div class="actionlist"><button class="lightbtn" id="openaccount">Open your account</button></div></div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}</section></div>${footer()}`;
+  return `${heading("Rule activity", "", "A local example with the sample account. Nothing here is on chain.")}${statusLines(lines)}<div class="split"><div>${main}<p class="bodycopy">Load your own account to see its rule, its Phoenix permission and confirmed receipts from chain.</p><div class="actionlist"><button class="lightbtn" id="openaccount">Load your account</button></div></div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}</section></div>${footer()}`;
 }
 
 function activityPage(): string {
@@ -760,7 +760,7 @@ function showDialog(content: string, focusId?: string): void {
 
 function openAccount(): void {
   showDialog(
-    `<h2 id="dialogtitle">Open account</h2><p class="bodycopy">Paste the wallet address that owns a Phoenix cross-margin account. Breaker reads it from the Phoenix API and simulates its margin with Hawkeye; nothing is signed.</p><form id="lookupform"><label for="addr">Phoenix account address</label><input id="addr" class="lookup" autocomplete="off" spellcheck="false" placeholder="Paste a wallet address" value="${view.authority ? esc(view.authority) : ""}"><p id="lookupMsg" class="note" role="status">Read-only</p><div class="dialogrow"><button type="button" id="cancelDialog" class="ghost">Close</button><div class="btnrow"><button type="button" id="example" class="lightbtn">Use sample account</button><button type="submit" class="darkbtn">Load account</button></div></div></form>`,
+    `<h2 id="dialogtitle">Load your account</h2><p class="bodycopy">Paste the wallet address that owns a Phoenix cross-margin account. Breaker reads it from the Phoenix API and simulates its margin with Hawkeye; nothing is signed.</p><form id="lookupform"><label for="addr">Phoenix account address</label><input id="addr" class="lookup" autocomplete="off" spellcheck="false" placeholder="Paste a wallet address" value="${view.authority ? esc(view.authority) : ""}"><p id="lookupMsg" class="note" role="status">Read-only</p><div class="dialogrow"><button type="button" id="cancelDialog" class="ghost">Close</button><div class="btnrow"><button type="button" id="example" class="lightbtn">Use sample account</button><button type="submit" class="darkbtn">Load account</button></div></div></form>`,
     "addr",
   );
   bind("lookupform", "submit", (e) => {
@@ -868,16 +868,36 @@ function envLabel(): string {
   return view.kind === "demo" ? "Sample account, simulated" : "Mainnet, read-only";
 }
 
-/** REPORT-H6 H36: the header stays on one line; the line in it goes first when the room runs out. */
-function fitHeader(): void {
-  const head = document.querySelector<HTMLElement>("header .head");
-  if (!head) return;
-  head.classList.remove("nomotto");
-  const motto = head.querySelector<HTMLElement>(".motto");
-  if (!motto || getComputedStyle(motto).display === "none") return;
-  const env = head.querySelector<HTMLElement>(".env");
-  const tight = head.scrollWidth > head.clientWidth + 1 || motto.scrollWidth > motto.clientWidth + 1 || (env !== null && motto.getBoundingClientRect().right > env.getBoundingClientRect().left - 16);
-  if (tight) head.classList.add("nomotto");
+/**
+ * H108 (SPEC 8 "First visit", line 151, draft 34): the window "How it works", filled once; opened from the
+ * header button and from the link below the stress test's buttons; closed by Close, Escape (the dialog's
+ * own cancel) and a click outside it. The focus goes back to the control that opened it; the link is looked
+ * up again, since main may have been redrawn while the window was open.
+ */
+let howOpener: "head" | "main" | null = null;
+function initHowItWorks(): void {
+  const d = $("howdialog") as HTMLDialogElement;
+  d.innerHTML = howDialogHtml({ deployment: deploymentRecord, links: { video: DEMO_VIDEO_URL, source: SOURCE_CODE_URL, execution: MAINNET_EXECUTION_SIGNATURE } });
+  document.addEventListener("click", (e) => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>("[data-howitworks]");
+    if (!t || d.open) return;
+    howOpener = t.closest("header") ? "head" : "main";
+    d.showModal();
+    d.scrollTop = 0;
+    $("howclose")?.focus({ preventScroll: true });
+  });
+  $("howclose")!.addEventListener("click", () => d.close());
+  d.addEventListener("click", (e) => {
+    // A click on the backdrop lands on the dialog itself, outside its box.
+    if (e.target !== d) return;
+    const r = d.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
+  });
+  d.addEventListener("close", () => {
+    const back = howOpener === "head" ? document.querySelector<HTMLElement>("header .howhead") : document.querySelector<HTMLElement>("#main [data-howitworks]");
+    howOpener = null;
+    back?.focus();
+  });
 }
 
 function render(): void {
@@ -890,12 +910,9 @@ function render(): void {
     else t.removeAttribute("aria-current");
   });
   $("envlabel")!.textContent = envLabel();
-  fitHeader();
   // H107: keyboard focus on "Try again" survives the redraw.
   const onTryAgain = document.activeElement instanceof HTMLElement && document.activeElement.matches("#main .tryagain");
   $("main")!.innerHTML = page === "stress" ? stress() : page === "compare" ? compare() : page === "rule" ? rule() : activityPage();
-  // REPORT-H15 task 1 (H77): where the introduction carries the header line, the foot does not repeat it.
-  document.body.classList.toggle("hasintro", !!document.querySelector("#main .intro"));
   // REPORT-H15 task 2 (H78): below 700 px no breadcrumb on the stress test and the comparison for the sample.
   // H88: only while the sample is on screen; the loading page keeps its breadcrumb ("Loading account").
   document.body.classList.toggle("sample", view.kind === "demo" && !showsLoading(loadingFor, view));
@@ -985,8 +1002,8 @@ function boot(): void {
     const t = target.closest<HTMLElement>("[data-nav]");
     if (t) navigate(t.dataset.nav as Page);
   });
+  initHowItWorks();
   window.addEventListener("resize", () => {
-    fitHeader();
     if (page === "stress") refreshStress();
     if (page === "compare") refreshCompare();
   });

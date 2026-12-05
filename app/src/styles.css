@@ -91,16 +91,14 @@ a{color:inherit}
 .tab{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:550;color:var(--on-dark-2);border-bottom:2px solid transparent;min-height:44px;padding:0 10px}
 .tab svg{display:none;width:20px;height:20px}
 .tab[aria-current=page]{color:var(--on-dark);border-color:var(--with)}
-/* The line (SPEC 8 draft 17, REPORT-H6 H36): in the header from 1200 px, at the foot below that.
-   It goes first when the header needs the room (main.ts fitHeader adds .nomotto). */
-/* Secondary text (.note in the markup), so the body-text size check counts it as such. */
-.motto{display:none;margin:0;font-size:14px;color:var(--on-dark-2);white-space:nowrap;min-width:0}
-.motto-foot{font-size:14px;color:var(--text-2);margin:8px 0 28px}
-@media (min-width:1200px){
-  .motto{display:block}
-  .head.nomotto .motto{display:none}
-  .motto-foot{display:none}
-}
+/* H108 (SPEC 8 "First visit", line 150, draft 34): "How it works" in the header from 1200 px, on the right
+   before the account indicator, in the header's secondary text style; hover underlines, 2 px focus ring in
+   the light green (.global :focus-visible). Below 1200 px the stress test carries a link instead (.howbelow). */
+.howhead{display:none}
+@media (min-width:1200px){.head .howhead{display:inline-flex;align-items:center;margin-left:auto;min-height:32px;padding:0 2px;font:inherit;font-size:14px;color:var(--on-dark-2);background:none;border:0;border-radius:4px;cursor:pointer;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px;white-space:nowrap}}
+.head .howhead:hover{color:var(--on-dark);text-decoration-color:currentColor}
+.head .howhead:focus-visible{outline:2px solid var(--with);outline-offset:2px}
+@media (min-width:1200px){.head .howhead+.env{margin-left:-12px}}
 .env{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font-size:14px;color:var(--on-dark-2)}
 .env svg{width:16px;height:16px}
 
@@ -108,7 +106,7 @@ a{color:inherit}
 .heading{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin:28px 0 20px}
 .trail{font-size:14px;color:var(--text-2);margin-bottom:8px}
 .trail span{padding:0 6px}
-.lede,.places{color:var(--text-2);margin-top:10px;max-width:70ch}
+.lede{color:var(--text-2);margin-top:10px;max-width:70ch}
 .accountbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
 .accountbar .note{flex-basis:100%;text-align:right}
 .accountname{font-weight:600}
@@ -241,7 +239,7 @@ a{color:inherit}
 .second{display:block;font-size:13px;color:var(--text-2);font-weight:400}
 .second.reached{color:var(--critical);font-weight:600}
 .sideactions{display:flex;flex-direction:column;gap:10px}
-/* REPORT-H11 task 1 (H54): the sample's comparison button and "Open your account" in one row below the finding. */
+/* REPORT-H11 task 1 (H54): the sample's comparison button and "Load your account" in one row below the finding. */
 .findactions{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
 .findactions button{min-height:48px;font-size:16px}
 .sideactions button{width:100%;min-height:48px;font-size:16px}
@@ -536,7 +534,7 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
   .accountbar{width:100%;justify-content:stretch}
   .accountbar .note{text-align:left}
   .accountbar .darkbtn,.accountbar .lightbtn{flex:1}
-  .lede,.places{font-size:16px}
+  .lede{font-size:16px}
   .heroleft{padding:18px 18px 4px}
   .readings{gap:14px}
   .reading b{font-size:clamp(24px,calc((100cqi - 56px) / (var(--chars,10) * .6)),46px)}
@@ -563,62 +561,84 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
   .reading b{font-size:clamp(22px,calc((100cqi - 56px) / (var(--chars,10) * .6)),38px)}
 }
 
-/* REPORT-H15 task 1 (H77) and H89, SPEC 8 "First visit" (draft 31): for the sample account the
-   introduction is one flat band above both columns, on the surface of the cards (as "Buffer now").
-   From 1200 px two columns, about 3:2 with a 48 px gap: the text on the left; the program line, the
-   links and "How it works" on the right; opened, the sentences stand below both columns across the
-   band. Below 1200 px one column: the header line, the text, program line and links, "How it works".
-   "How it works" carries the same disclosure marker as "About these limits" (list-item summary). */
-.intro.band{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 24px;font-size:16px;line-height:1.5;color:var(--text)}
-.stressgrid>.intro.band{grid-column:1/-1}
-.intro p{margin:0;font-size:16px}
-.intro .intromotto{font-weight:600}
-.intro .introtext{max-width:80ch}
-.intro a{text-decoration:underline;text-underline-offset:3px}
-.introside{display:flex;flex-wrap:wrap;align-items:center;column-gap:24px;min-width:0}
-.introside .programline{min-height:44px;display:flex;align-items:center;flex-wrap:wrap;column-gap:.3em}
-.introside .programline a,.introlinks a{min-height:24px;display:inline-flex;align-items:center;border-radius:4px}
-.introlinks{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;column-gap:24px}
-.introlinks li{font-size:16px;min-height:44px;display:flex;align-items:center}
-.howitworks{margin:0}
-.intro .howitworks>summary{display:list-item;min-height:44px;line-height:44px;width:fit-content;border-radius:4px;font-size:16px;font-weight:600;color:var(--text)}
-.howbody{max-width:38em}
-.howbody p{margin:0 0 8px;break-inside:avoid}
-.howbody p:last-child{margin-bottom:0}
-/* H89: the sample line, secondary text directly above the finding. */
-.samplenote{margin:0 0 8px}
+/* H108 (SPEC 8 "First visit" and "First screen", lines 149-156, draft 34): the stress test opens without an
+   introduction. For the sample: 64 px from the header to the finding, 14 px to its line, 40 px to the
+   buttons and from the buttons to the chart (24 px margin + the column's 16 px gap); below 700 px
+   32/12/24/32. The line is large body text in the main text colour. Below 1200 px the link "How it works"
+   stands directly below the buttons (sample and loaded account); from 1200 px it is in the header. */
+.stressgrid.sampleopen{margin-top:64px}
+.sampleopen .stresshead{margin:0 0 24px}
+.findingline{margin:14px 0 0;font-size:20px;line-height:1.35;font-weight:500;color:var(--text);max-width:40em}
+.sampleopen .stresshead .findactions{margin-top:40px}
+.headact{display:flex;flex-direction:column;align-items:flex-start}
+.howbelow{margin:16px 0 0}
+.howlink{font:inherit;font-size:14px;font-weight:400;color:var(--text-2);background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer;border-radius:4px;min-height:24px;white-space:nowrap}
+.howlink:hover{color:var(--link-hover);text-decoration-thickness:2px}
+@media (min-width:1200px){.howbelow{display:none}}
+@media (min-width:1200px){.buffernow .nowliq{display:none}}
 @media (min-width:1200px){
-  .stressgrid.hasband{row-gap:16px;margin-top:12px}
-  /* H100 (draft 33): the text spans two rows, the second of which takes the rest of its height, so "How it
-     works" follows the program line (and the links, if any) directly; a row with nothing to show takes no space. */
-  .intro.band{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);grid-template-rows:auto 1fr;column-gap:48px;align-items:start;padding:14px 24px}
-  .intro .intromotto{display:none}
-  .intro .introtext{grid-column:1;grid-row:1 / span 2;padding-top:4px}
-  .intro .introside{grid-column:2;grid-row:1}
-  .intro .howitworks{grid-column:2;grid-row:2}
-  .intro .howitworks[open]{grid-column:1/-1;grid-row:3}
-  .intro .howitworks[open]>summary{margin-left:calc((100% - 48px) * .6 + 48px)}
-  .intro .howbody{columns:2;column-gap:48px;max-width:none;margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
-  /* Rows in the band are 32 px from 1200 px (targets stay at least 24 px). */
-  .introside .programline,.introlinks li{min-height:32px}
-  .intro .howitworks>summary{min-height:32px;line-height:32px}
-  .hasband .stresshead{margin:0}
-  /* H90: the finding uses its column and wraps in balanced lines; the sentence below it stays short. */
+  /* H90: the finding uses its column and wraps in balanced lines. */
   .stresshead .finding{max-width:none;text-wrap:balance}
-  .stresshead .places{max-width:37em;margin-top:8px}
-  .stresshead .findactions{margin-top:16px}
   /* H93: "Buffer now" stands beside the chart, so the chart does not say again what the buffer is. */
   .stresspanel .bufferline{display:none}
 }
-@media (max-width:1199px){
-  .intro.band{display:flex;flex-direction:column;row-gap:4px}
-  .intro .introtext{margin-bottom:4px}
-}
 @media (max-width:699px){
-  .intro.band{padding:12px 16px;row-gap:2px}
-  .introside,.introlinks{column-gap:16px}
+  .stressgrid.sampleopen{margin-top:32px}
+  .findingline{font-size:18px;margin-top:12px}
+  .sampleopen .stresshead .findactions{margin-top:24px}
+  /* On phones the link is a 44 px touch target (every target on phones is at least 44 px), its text
+     centred: 4 px above the box and 4 px + the column's 16 px gap below it keep the text about 16 px below
+     the buttons and 32 px above the chart, as in the prototype. */
+  .howlink{min-height:44px;display:inline-flex;align-items:center}
+  .howbelow{margin-top:4px}
+  .sampleopen .stresshead{margin-bottom:4px}
 }
-.hasintro .motto-foot{display:none}
+
+/* H108 (SPEC 8 "First visit", line 151): the window "How it works", in the page's dialog style. The
+   schematic in the page's own light colours, flat: boxes, lines with small arrowheads; below 700 px stacked
+   vertically, the line from the rule row down to the program left out, and the window scrolls inside. */
+dialog.howdialog{width:min(820px,100vw - 24px);overflow:auto;overscroll-behavior:contain}
+.howdialog h2{font-size:22px;line-height:1.2;margin:0 0 16px}
+.howdialog .bodycopy{margin:0 0 10px}
+.howdialog .hw-lead{margin:0 0 16px}
+.howdialog .dialogrow{justify-content:flex-end;margin-top:16px}
+.hw-num{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;background:var(--on-dark);border:2px solid var(--dark-0);color:var(--dark-0);font-size:14px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.hw-num.with{background:var(--with)}
+.hw-schema{margin:0 0 20px;padding:20px;border:1px solid var(--line);border-radius:10px;background:var(--workspace)}
+.hw-grid{display:grid;grid-template-columns:150px minmax(120px,170px) minmax(0,1fr);align-items:center;row-gap:18px}
+.hw-box{border:1px solid var(--btn-line);border-radius:10px;background:var(--surface);padding:10px 14px;font-size:16px;font-weight:600;line-height:1.3}
+.hw-pair{display:flex;gap:10px}
+.hw-pair .hw-box{flex:1 1 0;display:flex;align-items:center}
+.hw-prog{border-color:var(--input-line);padding:12px 16px 14px}
+.hw-prog>b{display:block;font-size:16px;font-weight:600;margin-bottom:8px}
+.hw-parts{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.hw-parts li{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:400}
+.hw-caption{margin:14px 0 0;font-size:14px;color:var(--text-2)}
+.hw-conn{display:flex;flex-direction:column;align-items:stretch;padding:0 10px;min-width:0}
+.hw-conn span{font-size:14px;color:var(--text-2);line-height:1.3;text-align:center;margin-bottom:4px}
+.hw-conn .h{display:flex;align-items:center}
+.hw-conn .hw-line{flex:1;height:1.5px;background:var(--text-2);margin-right:-2px}
+.hw-conn svg{display:block;width:8px;height:10px;flex:none;overflow:visible}
+.hw-conn svg path,.hw-down svg path{stroke:var(--text-2);stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.hw-conn .v{display:none}
+.hw-down{grid-column:3;justify-self:center;height:30px;margin:-8px 0}
+.hw-down svg{display:block;width:10px;height:30px;overflow:visible}
+.hw-gap{display:none}
+.howdialog .hw-chain{margin:20px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:14px;color:var(--text-2)}
+.howdialog .hw-links{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;column-gap:20px;font-size:14px}
+.howdialog .hw-chain a,.howdialog .hw-links a{color:var(--text);text-decoration:underline;text-underline-offset:3px;border-radius:4px;min-height:24px;display:inline-flex;align-items:center}
+.howdialog .hw-chain a:hover,.howdialog .hw-links a:hover{color:var(--link-hover);text-decoration-thickness:2px}
+@media (max-width:699px){
+  dialog.howdialog{padding:20px 16px}
+  .hw-schema{padding:14px}
+  .hw-grid{grid-template-columns:minmax(0,1fr);row-gap:0}
+  .hw-gap{display:block;height:16px}
+  .hw-down{display:none}
+  .hw-conn{flex-direction:row;align-items:center;gap:10px;padding:2px 0 2px 24px;min-height:40px}
+  .hw-conn span{order:2;margin:0;text-align:left}
+  .hw-conn .h{display:none}
+  .hw-conn .v{display:block;width:10px;height:36px;flex:none}
+}
 
 /* REPORT-H15 task 2 (H78), SPEC 8 "Said once": below 700 px the breadcrumb is not shown while the sample
    account is on screen (stress test and comparison; the header names the sample on every page). */
@@ -636,10 +656,7 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
   .stopscard .celllabel{display:block;flex:none;font-size:16px;color:var(--text-2);text-align:left}
 }
 
-/* REPORT-H15 task 4 (H80): what "Open your account" does, beside it (below it where the row is narrow). */
-.openaccount{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
-.readonly{margin:0;max-width:32ch}
-/* H99 (SPEC 8 "Said once", draft 33): on the rule and activity pages the sample shows "Open your account"
+/* H99 (SPEC 8 "Said once", draft 33): on the rule and activity pages the sample shows "Load your account"
    where the breadcrumb is not shown, below 700 px. */
 .narrowopen{display:none}
 @media (max-width:699px){.sample .narrowopen{display:block}}
