@@ -460,6 +460,8 @@ a{color:inherit}
 .event small{display:block;color:var(--text-2);margin-top:2px;overflow-wrap:anywhere}
 /* REPORT-H12 task 7 (H67): the title of a log entry is body text, in the example and live. */
 .event b{font-size:16px}
+.event .tag{margin-left:0}
+.receipt .tag{display:block;margin:0 0 4px}
 .tag{display:inline-block;font-size:14px;color:var(--text-2);margin-left:6px}
 .snapshot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:14px}
 .snapshot small{display:block}
