@@ -160,6 +160,16 @@ const out = {};
 try {
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     const where = `${w}x${h}`;
+    // H114: the empty slot takes no space.
+    {
+      const { ctx, page } = await setup(browser, w, h);
+      const slot = await page.evaluate(() => { const e = document.querySelector("#connectwait"); return e ? { hidden: e.hidden, height: e.getBoundingClientRect().height, display: getComputedStyle(e).display } : null; });
+      out[`${where} empty slot`] = slot;
+      if (!slot) fail(where, "no slot below Connect wallet");
+      else if (slot.height !== 0 || slot.display !== "none") fail(where, `the empty slot is ${slot.height} px high (display ${slot.display})`);
+      else pass(where, "the empty slot takes no space");
+      await ctx.close();
+    }
     // H106 (Auftrag H20, on review): a shown line is brought into view when it is painted; a redraw of the page
     // repaints it. The page must not jump back to the line when the reader has scrolled away and the page redraws.
     {
@@ -200,6 +210,27 @@ try {
         else pass(where, `line within the window (${g.line.top}-${g.line.bottom}, limit ${limit})`);
       }
       if (g.color === g.errorColor) fail(where, `the line uses the error colour ${g.color}`);
+      // H114 (Auftrag H21): when "Try again" wraps below the sentence it starts flush with the line, no indent;
+      // when it stays on the sentence's last line it keeps a gap to the text.
+      const ta = await page.evaluate((sel) => {
+        const line = document.querySelector(sel);
+        const b = line?.querySelector(".tryagain");
+        if (!line || !b) return null;
+        const lr = line.getBoundingClientRect(), br = b.getBoundingClientRect();
+        const range = document.createRange();
+        range.setStart(line.firstChild, 0);
+        range.setEnd(line.firstChild, line.firstChild.textContent.length);
+        const rects = [...range.getClientRects()];
+        const last = rects[rects.length - 1];
+        return { lineLeft: Math.round(lr.left), btnLeft: Math.round(br.left), btnTop: Math.round(br.top), textLastRight: Math.round(last.right), textLastTop: Math.round(last.top), textLastBottom: Math.round(last.bottom) };
+      }, LINE);
+      out[`${where} try again`] = ta;
+      if (!ta) fail(where, "no Try again in the line");
+      else if (ta.btnTop >= ta.textLastBottom - 2) {
+        if (Math.abs(ta.btnLeft - ta.lineLeft) > 1) fail(where, `Try again wraps but starts ${ta.btnLeft - ta.lineLeft} px in from the line`);
+        else pass(where, "Try again wraps flush with the line");
+      } else if (ta.btnLeft - ta.textLastRight < 4) fail(where, `Try again stands ${ta.btnLeft - ta.textLastRight} px after the text`);
+      else pass(where, `Try again beside the text, ${ta.btnLeft - ta.textLastRight} px after it`);
       if (g.hscroll > 0) fail(where, `horizontal scroll ${g.hscroll} px`);
       // H107: keyboard focus on Try again, then a redraw (the snapshot becomes stale after 120 s).
       await page.focus("#connect");
