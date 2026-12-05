@@ -582,12 +582,14 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
 .samplenote{margin:0 0 8px}
 @media (min-width:1200px){
   .stressgrid.hasband{row-gap:16px;margin-top:12px}
-  .intro.band{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);column-gap:48px;align-items:start;padding:14px 24px}
+  /* H100 (draft 33): the text spans two rows, the second of which takes the rest of its height, so "How it
+     works" follows the program line (and the links, if any) directly; a row with nothing to show takes no space. */
+  .intro.band{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);grid-template-rows:auto 1fr;column-gap:48px;align-items:start;padding:14px 24px}
   .intro .intromotto{display:none}
-  .intro .introtext{grid-column:1;grid-row:1;padding-top:4px}
+  .intro .introtext{grid-column:1;grid-row:1 / span 2;padding-top:4px}
   .intro .introside{grid-column:2;grid-row:1}
   .intro .howitworks{grid-column:2;grid-row:2}
-  .intro .howitworks[open]{grid-column:1/-1}
+  .intro .howitworks[open]{grid-column:1/-1;grid-row:3}
   .intro .howitworks[open]>summary{margin-left:calc((100% - 48px) * .6 + 48px)}
   .intro .howbody{columns:2;column-gap:48px;max-width:none;margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
   /* Rows in the band are 32 px from 1200 px (targets stay at least 24 px). */

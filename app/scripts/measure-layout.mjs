@@ -440,6 +440,12 @@ async function introChecks(page, vp, demo) {
     if (!vis(note) || note.nextElementSibling !== h1) out.push("the sample line does not stand directly above the finding");
     else if (parseFloat(getComputedStyle(note).fontSize) !== 14) out.push(`the sample line is ${getComputedStyle(note).fontSize}, not 14px`);
     if (intro.contains(note)) out.push("the sample line stands inside the band");
+    // H100 (draft 33): from 1200 px "How it works" follows the program line (and links) without an empty row.
+    const sideBox = intro.querySelector(".introside")?.getBoundingClientRect();
+    if (w >= 1200 && sum && sideBox && !det.open) {
+      const gap = sum.getBoundingClientRect().top - sideBox.bottom;
+      if (gap > 4) out.push(`"How it works" stands ${gap.toFixed(0)} px below the program line (an empty row in the band)`);
+    }
     for (const e of intro.querySelectorAll("p, summary, a")) {
       if (!vis(e)) continue;
       const px = parseFloat(getComputedStyle(e).fontSize);
