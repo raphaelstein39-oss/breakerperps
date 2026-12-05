@@ -12,7 +12,7 @@
 //   - stubbed answers: Phoenix API trader/state (an account with no position) and markets ([]); RPC
 //     getAccountInfo (one armed rule at the account's rule address, null for any other address),
 //     getSignaturesForAddress ([]); every other RPC method answers an error; every other outside request
-//     is aborted and fails the run.
+//     is aborted; the known Phoenix snapshot request is listed, any other fails the run (H113, outside.mjs).
 //   - the page's clock is Playwright's fake clock, so the eight seconds pass without waiting.
 //
 // Usage: node app/scripts/wallet-check.mjs <dist dir> <screens dir>
@@ -22,6 +22,7 @@ import { extname, join, dirname } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { LISTED_OUTSIDE, outsideVerdict } from "./outside.mjs";
 const [dist, screens] = process.argv.slice(2);
 if (!dist || !screens) {
   console.error("usage: node wallet-check.mjs <dist dir> <screens dir>");
@@ -80,6 +81,8 @@ function ruleBytes(expiresAt) {
 }
 
 const failures = [];
+// H113: requests that left for anywhere but the known snapshot URL, over the whole run.
+const strays = new Set();
 const passes = [];
 const fail = (where, what) => failures.push(`${where}: ${what}`);
 const pass = (where, what) => passes.push(`${where}: ${what}`);
@@ -110,9 +113,9 @@ async function setup(browser, w, h, wallets = ["Testwallet"]) {
       else error = { code: -32601, message: `stubbed: ${msg.method} not served` };
       return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ jsonrpc: "2.0", id: msg.id, ...(error ? { error } : { result }) }) });
     }
-    // Aborted: nothing leaves the machine. Listed in the output, not a failure (the app reads more than the
-    // state needs, e.g. Phoenix's exchange snapshot).
+    // Aborted: nothing leaves the machine. H113: only the known snapshot request is listed; any other fails.
     outside.push(u);
+    if (outsideVerdict(u) === "fail") strays.add(u);
     return route.abort();
   });
   const page = await ctx.newPage();
@@ -322,6 +325,8 @@ try {
   await browser.close();
   server.close();
 }
+for (const u of strays) fail("outside", `a request left the page for ${u} (only ${LISTED_OUTSIDE.join(", ")} is listed)`);
+if (!strays.size) pass("outside", `no request outside but the listed ${LISTED_OUTSIDE.join(", ")}`);
 console.log(JSON.stringify(out, null, 1));
 for (const p of passes) console.log(`ok   ${p}`);
 for (const f of failures) console.log(`FAIL ${f}`);
