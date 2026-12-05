@@ -1,0 +1,278 @@
+// H110 (Auftrag H21, Nachtrag 27): the activity page of the demo wallet with its two real executions of
+// 5 December 2026, checked value by value against the program's logs. Read only: Solana's public RPC and the
+// Phoenix API; nothing is sent, no key, no env file.
+//
+// 1. Expectations, computed here from raw answers, not with the app's functions: getSignaturesForAddress on the
+//    rule address, getTransaction for each signature (program logs "breaker: armed ... nonce=", the trip's
+//    "breaker: trip before ec= mm= base_lots=" and "breaker: tripped after ec= mm= base_lots=", blockTime, err), the delegate address of
+//    each arming (seeds "delegate", trader account, nonce u64 LE) found among the trip's accounts, and the SOL
+//    market's baseLotsDecimals from the Phoenix API.
+// 2. The page: a measurement build served locally; its RPC requests (http://127.0.0.1:9) forwarded to the
+//    public RPC (reading methods only), its Phoenix API requests to the Phoenix API (one at a time, 1.1 s apart);
+//    any other request fails the run. Pictures at 1800x880 and 390x844, first screen and whole page.
+// Every raw answer, unshortened, goes to <out>/expect.jsonl and <out>/page-<w>x<h>.jsonl. A status other than
+// 200 means "not run", not a deviation.
+//
+// Usage: node activity-check.mjs <dist> <out dir> <screens dir>   (EXPECT_WRONG=1: one expected value made
+// wrong on purpose, to show the check can fail)
+import { createServer } from "node:http";
+import { readFile, mkdir, appendFile, writeFile } from "node:fs/promises";
+import { extname, join } from "node:path";
+import { homedir } from "node:os";
+import { pathToFileURL } from "node:url";
+
+const [dist, outDir, screens] = process.argv.slice(2);
+if (!dist || !outDir || !screens) {
+  console.error("usage: node activity-check.mjs <dist> <out dir> <screens dir>");
+  process.exit(2);
+}
+await mkdir(outDir, { recursive: true });
+await mkdir(screens, { recursive: true });
+const pw = await import(process.env.PLAYWRIGHT_CORE ?? join(homedir(), "breaker-tools/node_modules/playwright-core/index.mjs"));
+const kit = await import(pathToFileURL(process.env.SOLANA_KIT ?? join(homedir(), "breaker/app/node_modules/@solana/kit/dist/index.node.mjs")).href);
+
+const RPC = "https://api.mainnet-beta.solana.com";
+const API = "https://perp-api.phoenix.trade";
+const WALLET = "Cy2kRRYbLWnBN6bwgTbwk5xJ7tim8561xD8fAreMYETU";
+const PHOENIX = "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih";
+const BREAKER = "FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro";
+// The two executions named in the order (Nachtrag 27).
+const TRIPS = [
+  { sig: "4rhx2UXKBXVcbnUykJBzG9TauC9pph9mhMTQ5m9a9htmHARwnipVWZMn7Ph5eP3KZe4vraKxeWSiMcs3fNH1xUVK", title: "Sold 0.04 of 0.26 SOL", buffers: "2.20× → 2.53×" },
+  { sig: "4UKfRp7MgAeWyzyB8hFW5M1WAC1Su1qbPHj611pAa24iX6fDf9Ck4rhr4ydRm82he4FUrsE7M3dNHJuxPjMqKoyJ", title: "Sold 0.11 of 0.22 SOL", buffers: "2.13× → 3.64×" },
+];
+const failures = [];
+const passes = [];
+const deviations = [];
+const notRun = [];
+const fail = (w, x) => failures.push(`${w}: ${x}`);
+const pass = (w, x) => passes.push(`${w}: ${x}`);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- 1. expectations from raw answers ------------------------------------------------------------------
+const EXPECT = join(outDir, "expect.jsonl");
+await writeFile(EXPECT, "");
+let rpcId = 0;
+async function rpc(method, params) {
+  const body = JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params });
+  const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body });
+  const text = await r.text();
+  await appendFile(EXPECT, JSON.stringify({ at: new Date().toISOString(), rpc: method, request: JSON.parse(body), status: r.status, answer: text }) + "\n");
+  if (r.status !== 200) throw new Error(`not run: RPC ${method} answered ${r.status}`);
+  const j = JSON.parse(text);
+  if (j.error) throw new Error(`not run: RPC ${method} error ${JSON.stringify(j.error)}`);
+  await sleep(300);
+  return j.result;
+}
+async function api(path) {
+  const r = await fetch(API + path);
+  const text = await r.text();
+  await appendFile(EXPECT, JSON.stringify({ at: new Date().toISOString(), phoenix: API + path, status: r.status, answer: text }) + "\n");
+  if (r.status !== 200) throw new Error(`not run: Phoenix API ${path} answered ${r.status}`);
+  await sleep(1100);
+  return JSON.parse(text);
+}
+const enc = kit.getAddressEncoder();
+const [TRADER] = await kit.getProgramDerivedAddress({ programAddress: PHOENIX, seeds: ["trader", enc.encode(WALLET), new Uint8Array([0, 0])] });
+const [RULE] = await kit.getProgramDerivedAddress({ programAddress: BREAKER, seeds: ["rule", enc.encode(TRADER)] });
+const le8 = (n) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n), true); return b; };
+const delegateOf = async (nonce) => (await kit.getProgramDerivedAddress({ programAddress: BREAKER, seeds: ["delegate", enc.encode(TRADER), le8(nonce)] }))[0];
+
+const kv = (line) => Object.fromEntries([...line.matchAll(/(\w+)=(-?\w+)/g)].map((m) => [m[1], m[2]]));
+// Round ec/mm to two decimals, half up, in integers.
+const ratio2 = (ec, mm) => { const q = (BigInt(ec) * 1000n) / BigInt(mm); const r = (q + 5n) / 10n; return `${r / 100n}.${String(r % 100n).padStart(2, "0")}×`; };
+const utcMin = (t) => new Date(t * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+
+let expected;
+try {
+  const markets = await api("/v1/view/exchange/markets");
+  const sol = markets.find((m) => m.symbol === "SOL");
+  const dec = sol.baseLotsDecimals;
+  const units = (lots) => (Number(lots) / 10 ** dec).toFixed(dec).replace(/\.?0+$/, "");
+  const sigs = await rpc("getSignaturesForAddress", [RULE, { limit: 25 }]);
+  const txs = [];
+  for (const s of sigs) {
+    const tx = await rpc("getTransaction", [s.signature, { encoding: "json", maxSupportedTransactionVersion: 0, commitment: "confirmed" }]);
+    const logs = tx?.meta?.logMessages ?? [];
+    const keys = [...(tx?.transaction?.message?.accountKeys ?? []), ...(tx?.meta?.loadedAddresses?.writable ?? []), ...(tx?.meta?.loadedAddresses?.readonly ?? [])];
+    txs.push({ sig: s.signature, slot: s.slot, blockTime: tx?.blockTime ?? s.blockTime, err: tx?.meta?.err ?? s.err, logs, keys });
+  }
+  const arms = [];
+  for (const t of txs) {
+    const a = t.logs.find((l) => l.includes("breaker: armed"));
+    if (a && t.err === null) arms.push({ sig: t.sig, blockTime: t.blockTime, ...kv(a), delegate: await delegateOf(kv(a).nonce) });
+  }
+  const trips = [];
+  for (const T of TRIPS) {
+    const t = txs.find((x) => x.sig === T.sig);
+    if (!t) throw new Error(`not run: ${T.sig} is not among the rule's last ${sigs.length} transactions`);
+    const beforeLine = t.logs.find((l) => /ec=\d+ mm=\d+ base_lots=-?\d+ mark_ticks=/.test(l));
+    const afterLine = t.logs.find((l) => /breaker: tripped (after )?ec=\d+ mm=\d+ base_lots=/.test(l));
+    if (!beforeLine || !afterLine) throw new Error(`not run: ${T.sig.slice(0, 8)}… has no before/after log line`);
+    const b = kv(beforeLine), a = kv(afterLine.replace(/.*tripped (after )?/, ""));
+    const bound = arms.filter((x) => t.keys.includes(x.delegate));
+    trips.push({
+      sig: t.sig, err: t.err, blockTime: t.blockTime, slot: t.slot,
+      before: { ec: b.ec, mm: b.mm, lots: b.base_lots }, after: { ec: a.ec, mm: a.mm, lots: a.base_lots },
+      title: `Sold ${units(BigInt(b.base_lots) - BigInt(a.base_lots))} of ${units(b.base_lots)} SOL`,
+      buffers: `${ratio2(b.ec, b.mm)} → ${ratio2(a.ec, a.mm)}`,
+      detail: `${units(b.base_lots)} SOL long → ${units(a.base_lots)} SOL long. Buffer ${ratio2(b.ec, b.mm)} → ${ratio2(a.ec, a.mm)}, recorded at execution.`,
+      time: utcMin(t.blockTime),
+      href: `https://explorer.solana.com/tx/${t.sig}`,
+      text: `${t.sig.slice(0, 4)}…${t.sig.slice(-4)}`,
+      arming: bound.map((x) => ({ sig: x.sig, nonce: x.nonce, blockTime: x.blockTime })),
+      orderTitle: T.title, orderBuffers: T.buffers,
+    });
+  }
+  const latestArm = arms.sort((x, y) => y.blockTime - x.blockTime)[0];
+  expected = { trader: TRADER, rule: RULE, decimals: dec, trips, latestArmNonce: latestArm?.nonce, order: txs.filter((t) => t.err === null).sort((x, y) => y.slot - x.slot).map((t) => t.sig) };
+  if (process.env.EXPECT_WRONG === "1") {
+    expected.trips[0].buffers = "2.21× → 2.53×";
+    expected.trips[0].detail = expected.trips[0].detail.replace("2.20×", "2.21×");
+  }
+} catch (e) {
+  notRun.push(`expectations: ${e.message}`);
+}
+await writeFile(join(outDir, "expected.json"), JSON.stringify(expected ?? null, null, 1));
+
+// Sanity of the expectations against the order's own numbers (Nachtrag 27).
+if (expected)
+  for (const t of expected.trips) {
+    const w = `order ${t.text}`;
+    if (t.err !== null) fail(w, `the transaction failed: ${JSON.stringify(t.err)}`);
+    if (t.title !== t.orderTitle) fail(w, `from the logs the title is "${t.title}", the order says "${t.orderTitle}"`);
+    else pass(w, `logs give "${t.title}" as the order says`);
+    if (t.buffers !== t.orderBuffers) fail(w, `from the logs the buffers are ${t.buffers}, the order says ${t.orderBuffers}`);
+    else pass(w, `logs give ${t.buffers} as the order says`);
+    if (t.arming.length !== 1) fail(w, `the trip names ${t.arming.length} armings' delegates`);
+    else pass(w, `bound by its delegate to the arming ${t.arming[0].sig.slice(0, 8)}… (nonce ${t.arming[0].nonce}, ${utcMin(t.arming[0].blockTime)})`);
+  }
+
+// ---- 2. the page ----------------------------------------------------------------------------------------
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2" };
+const server = createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  for (const p of [path === "/" ? "/index.html" : path, "/index.html"]) {
+    try { const body = await readFile(join(dist, p)); res.writeHead(200, { "content-type": types[extname(p)] ?? "application/octet-stream" }); return res.end(body); } catch {}
+  }
+  res.writeHead(404).end();
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}/`;
+const READS = new Set(["getAccountInfo", "getMultipleAccounts", "getSignaturesForAddress", "getTransaction", "getLatestBlockhash", "simulateTransaction", "getBalance", "getSlot"]);
+const out = {};
+const browser = await pw.chromium.launch();
+let chainP = Promise.resolve();
+try {
+  if (expected)
+    for (const [w, h] of [[1800, 880], [390, 844]]) {
+      const where = `${w}x${h}`;
+      const LOG = join(outDir, `page-${where}.jsonl`);
+      await writeFile(LOG, "");
+      const statuses = [];
+      const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+      await ctx.route("**/*", async (route) => {
+        const req = route.request(); const u = req.url();
+        if (u.startsWith(base) || u.startsWith("data:") || u.startsWith("blob:")) return route.continue();
+        const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type", "access-control-allow-methods": "POST, GET" };
+        if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+        if (u.startsWith("http://127.0.0.1:9")) {
+          const body = req.postData() || "";
+          const methods = [].concat(JSON.parse(body)).map((m) => m.method);
+          if (methods.some((m) => !READS.has(m))) { fail(where, `refused ${methods.join(",")}`); await appendFile(LOG, JSON.stringify({ refused: methods }) + "\n"); return route.abort(); }
+          const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body });
+          const text = await r.text();
+          statuses.push(r.status);
+          await appendFile(LOG, JSON.stringify({ at: new Date().toISOString(), rpc: methods, request: JSON.parse(body), status: r.status, answer: text }) + "\n");
+          return route.fulfill({ status: r.status, contentType: "application/json", headers: cors, body: text });
+        }
+        if (u.startsWith(API + "/")) {
+          const mine = chainP.then(async () => { const r = await fetch(u); const text = await r.text(); await sleep(1100); return { status: r.status, text }; });
+          chainP = mine.catch(() => {});
+          const { status, text } = await mine;
+          statuses.push(status);
+          await appendFile(LOG, JSON.stringify({ at: new Date().toISOString(), phoenix: u, status, answer: text }) + "\n");
+          return route.fulfill({ status, contentType: "application/json", headers: cors, body: text });
+        }
+        fail(where, `a request left for ${u}`);
+        return route.abort();
+      });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(String(e)));
+      await page.goto(`${base}?account=${WALLET}#activity`);
+      // Wait for the log (the page reads the rule's transactions after the account).
+      await page.waitForFunction(() => document.querySelectorAll("#main .event").length >= 2, null, { timeout: 90000 }).catch(() => {});
+      await page.waitForTimeout(1500);
+      await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: join(screens, `H21-activity-demo-${where}-top.png`) });
+      await page.screenshot({ path: join(screens, `H21-activity-demo-${where}-full.png`), fullPage: true });
+      const got = await page.evaluate(() => {
+        const t = (e) => e?.innerText.trim().replace(/\s+/g, " ") ?? null;
+        const pairs = Object.fromEntries([...document.querySelectorAll("#main .pair, #main .statusline, #main .row")].map((r) => [t(r.firstElementChild), t(r.lastElementChild)]));
+        const events = [...document.querySelectorAll("#main .event")].map((e) => ({
+          title: t(e.querySelector("b")), tag: t(e.querySelector(".tag")), detail: t(e.querySelector("small:not(.tag):not(.mono)")),
+          href: e.querySelector("a.txlink")?.getAttribute("href") ?? null, text: t(e.querySelector("a.txlink")), time: t(e.querySelector(".txtime")),
+        }));
+        const receipts = [...document.querySelectorAll("#main .receipt")].map((r) => ({ title: t(r.querySelector("h2")), vals: [...r.querySelectorAll(".receiptvals b")].map(t), href: r.querySelector("a.txlink")?.getAttribute("href") ?? null, time: t(r.querySelector(".txtime")), text: t(r) }));
+        return { main: document.querySelector("#main").innerText, events, receipts };
+      });
+      out[where] = { events: got.events, receipts: got.receipts.map(({ text, ...r }) => r) };
+      await writeFile(join(outDir, `page-text-${where}.txt`), got.main);
+      if (statuses.some((s) => s !== 200)) { notRun.push(`${where}: an answer was not 200 (${[...new Set(statuses)].join(",")}); the page's values are not checked`); await ctx.close(); continue; }
+      const main = got.main;
+      // Rule and permission state.
+      for (const [label, value] of [["Rule", "Executed once"], ["Trading permission", "Used up"]]) {
+        if (!new RegExp(`${label}\\s*\\n\\s*${value}`).test(main)) fail(where, `"${label}" is not "${value}"`);
+        else pass(where, `${label}: ${value}`);
+      }
+      // Each execution: detail with both buffers, time, link, arming.
+      const tripRows = got.events.filter((e) => e.title === "Position reduced");
+      for (const t of expected.trips) {
+        const row = tripRows.find((e) => e.href === t.href);
+        const w2 = `${where} ${t.text}`;
+        if (!row) { fail(w2, "no log row links this execution"); continue; }
+        if (row.detail !== t.detail) fail(w2, `detail ${JSON.stringify(row.detail)}, expected ${JSON.stringify(t.detail)}`);
+        else pass(w2, `detail ${JSON.stringify(row.detail)}`);
+        if (row.text !== t.text) fail(w2, `link text ${row.text}, expected ${t.text}`);
+        if (row.time !== t.time) fail(w2, `time ${row.time}, expected ${t.time} (blockTime ${t.blockTime})`);
+        else pass(w2, `time ${row.time}, link ${row.href}`);
+        const nonce = t.arming[0]?.nonce;
+        const isCurrent = nonce === expected.latestArmNonce;
+        const wantTag = isCurrent ? null : `Earlier arming (nonce ${nonce})`;
+        if (row.tag !== wantTag) fail(w2, `arming tag ${JSON.stringify(row.tag)}, expected ${JSON.stringify(wantTag)} (its delegate belongs to nonce ${nonce})`);
+        else pass(w2, `bound to the arming of nonce ${nonce}${isCurrent ? " (the current rule)" : ""}`);
+        // The title the order and SPEC 8.3 name ("Sold 200 of 400 SOL").
+        const titled = got.receipts.find((r) => r.href === t.href);
+        if (!titled) deviations.push(`${w2}: no receipt for this execution; the order expects the title "${t.title}" (it is only a log row: "Position reduced")`);
+        else {
+          if (titled.title !== t.title) deviations.push(`${w2}: receipt title "${titled.title}", the order and SPEC 8.3 ("Sold 200 of 400 SOL") expect "${t.title}"`);
+          else pass(w2, `receipt title "${titled.title}"`);
+          const [b, a] = t.buffers.split(" → ");
+          if (titled.vals[0] !== b || titled.vals[1] !== a) fail(w2, `receipt buffers ${titled.vals.join(" → ")}, expected ${t.buffers}`);
+          else pass(w2, `receipt buffers ${titled.vals.join(" → ")}`);
+          if (titled.time !== t.time || titled.href !== t.href) fail(w2, `receipt link/time ${titled.href} ${titled.time}`);
+          else pass(w2, `receipt link and time ${titled.time}`);
+        }
+      }
+      // Newest first: the page's linked rows in the order of the chain (by slot, newest first).
+      const pageOrder = got.events.map((e) => e.href?.split("/").pop()).filter(Boolean);
+      const chainOrder = expected.order.filter((s) => pageOrder.includes(s));
+      if (JSON.stringify(pageOrder) !== JSON.stringify(chainOrder)) fail(where, `the log is not newest first: ${pageOrder.map((s) => s.slice(0, 4)).join(",")} vs ${chainOrder.map((s) => s.slice(0, 4)).join(",")}`);
+      else pass(where, `newest first (${pageOrder.length} rows, by slot)`);
+      if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
+      await ctx.close();
+    }
+} finally {
+  await browser.close();
+  server.close();
+}
+console.log(JSON.stringify(out, null, 1));
+for (const p of passes) console.log(`ok   ${p}`);
+for (const d of deviations) console.log(`DEVIATION ${d}`);
+for (const n of notRun) console.log(`NOT RUN ${n}`);
+for (const f of failures) console.log(`FAIL ${f}`);
+const bad = failures.length + deviations.length;
+console.log(bad ? `FAIL ${failures.length} checks, ${deviations.length} deviations` : notRun.length ? `PASS with ${notRun.length} not run` : "PASS activity checks");
+process.exit(bad ? 1 : notRun.length ? 3 : 0);
