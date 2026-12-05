@@ -422,7 +422,9 @@ a{color:inherit}
 .about p{margin:2px 0 0;font-size:16px}
 .reason{font-size:14px;color:var(--text-2)}
 /* H97: the cost of arming, its own line below the reason and the button. */
-.signrow .armcost{flex:1 0 100%;margin:0;max-width:75ch}
+/* A line of its own (flex-basis 100%, no max-width, which would let it share the first line on a wide bar);
+   the text stays within 75ch through the right padding. */
+.signrow .armcost{flex:0 0 100%;margin:0;padding-right:max(0px,calc(100% - 75ch))}
 .error{color:var(--critical);font-size:14px;overflow-wrap:anywhere}
 .addr{font-family:var(--mono);font-size:14px;overflow-wrap:anywhere}
 .localnote{background:var(--calm-bg);border-radius:8px;padding:10px 14px;font-size:14px;margin-top:10px}
@@ -579,7 +581,7 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
 /* H89: the sample line, secondary text directly above the finding. */
 .samplenote{margin:0 0 8px}
 @media (min-width:1200px){
-  .stressgrid.hasband{row-gap:16px;margin-top:16px}
+  .stressgrid.hasband{row-gap:16px;margin-top:12px}
   .intro.band{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);column-gap:48px;align-items:start;padding:14px 24px}
   .intro .intromotto{display:none}
   .intro .introtext{grid-column:1;grid-row:1;padding-top:4px}
