@@ -43,6 +43,26 @@ export async function rpcCall<T>(url: string, method: string, params: unknown[],
   );
 }
 
+/**
+ * H98: simulates exactly these bytes (sigVerify false, so the empty signature slot is fine;
+ * replaceRecentBlockhash false, so the transaction's own blockhash is used). Nothing is sent.
+ */
+export async function simulateTransaction(
+  url: string,
+  tx: Uint8Array,
+  t: Transport = defaultTransport,
+): Promise<{ err: unknown; logs: string[]; unitsConsumed: number | null }> {
+  let bin = "";
+  for (const b of tx) bin += String.fromCharCode(b);
+  const r = await rpcCall<{ value: { err: unknown; logs: string[] | null; unitsConsumed?: number } }>(
+    url,
+    "simulateTransaction",
+    [btoa(bin), { encoding: "base64", sigVerify: false, replaceRecentBlockhash: false, commitment: "confirmed" }],
+    t,
+  );
+  return { err: r.value.err ?? null, logs: r.value.logs ?? [], unitsConsumed: r.value.unitsConsumed ?? null };
+}
+
 function base64ToBytes(b64: string): Uint8Array {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
