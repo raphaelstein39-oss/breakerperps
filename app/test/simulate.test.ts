@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { simulateTransaction, type Transport } from "../src/rpc";
-import { NO_SIMULATION, simulateThenSign, simulationRefusal, type Simulation } from "../src/simulate";
+import { BLOCKHASH_UNKNOWN, NO_SIMULATION, simulateThenSign, simulationRefusal, simulationWarning, type Simulation } from "../src/simulate";
 
 // H98 (SPEC 8 "Controls answer", draft 32; owner, 5 December, after review/REPORT-PHANTOM.md): before the
 // app asks a wallet to sign, it simulates exactly the transaction it hands over. A failure keeps the wallet
@@ -17,8 +17,9 @@ test("H98: a program error is said in the sentence of screen 3, with the account
   expect(simulationRefusal(ARM_7020, "arm")).toBe(
     "The transaction would fail: A rule that is armed and not yet expired is never replaced. Your wallet was not asked to sign; no rule was armed and the account is unchanged.",
   );
-  expect(simulationRefusal(sim({ InstructionError: [0, { Custom: 7011 }] }, ["Program log: breaker: error 7011: only the arming wallet"]), "disarm")).toBe(
-    "The transaction would fail: Only the wallet that armed the rule can disarm it. Your wallet was not asked to sign; the rule stays armed and the permission stays granted.",
+  // Draft 33: disarm and revoke are never held back; the page says what the simulation returned.
+  expect(simulationWarning(sim({ InstructionError: [0, { Custom: 7011 }] }, ["Program log: breaker: error 7011: only the arming wallet"]), "disarm")).toBe(
+    "The simulation says this transaction would fail: Only the wallet that armed the rule can disarm it. Your wallet is asked anyway.",
   );
 });
 
@@ -31,8 +32,8 @@ test("H98: no SOL: arming names the fee and the rule account's rent; disarm and 
     expect(simulationRefusal(s, "arm")).toBe(
       "The transaction would fail: this wallet does not have enough SOL. Arming needs SOL for the transaction fee and the rule account's rent. Your wallet was not asked to sign; no rule was armed and the account is unchanged.",
     );
-    expect(simulationRefusal(s, "revoke")).toBe(
-      "The transaction would fail: this wallet does not have enough SOL for the transaction fee. Your wallet was not asked to sign; the permission stays granted.",
+    expect(simulationWarning(s, "revoke")).toBe(
+      "The simulation says this transaction would fail: this wallet does not have enough SOL for the transaction fee. Your wallet is asked anyway.",
     );
   }
 });
@@ -78,6 +79,28 @@ test("H98: a simulation that cannot be run is said, and the wallet is still aske
   expect(await simulateThenSign(new Uint8Array([1]), "disarm", f.deps)).toBe("SIG");
   expect(f.log).toEqual(["simulate 1", `waiting ${NO_SIMULATION}`, "sign 1"]);
   expect(NO_SIMULATION).toBe("The transaction could not be simulated first: the RPC did not answer.");
+});
+
+// Draft 33 (Nachtrag 23, change a): a blockhash the RPC node does not know yet counts as a simulation that
+// cannot be run: a note, and the wallet is asked, for every action.
+test("H98: BlockhashNotFound does not hold back arming; it is said, and the wallet is asked", async () => {
+  const f = fakes(async () => sim("BlockhashNotFound"));
+  expect(await simulateThenSign(new Uint8Array([4]), "arm", f.deps)).toBe("SIG");
+  expect(f.log).toEqual(["simulate 4", `waiting ${BLOCKHASH_UNKNOWN}`, "sign 4"]);
+  expect(BLOCKHASH_UNKNOWN).toBe("The transaction could not be simulated first: the RPC node does not know its blockhash yet.");
+});
+
+// Draft 33 (Nachtrag 23, change b): disarming and revoking are the way out and are never held back.
+test("H98: a failing simulation of disarm or revoke is said, and the wallet is asked anyway", async () => {
+  for (const action of ["disarm", "revoke"] as const) {
+    const f = fakes(async () => sim({ InstructionError: [0, { Custom: 7011 }] }, ["Program log: breaker: error 7011: only the arming wallet"]));
+    expect(await simulateThenSign(new Uint8Array([5]), action, f.deps)).toBe("SIG");
+    expect(f.log).toEqual([
+      "simulate 5",
+      "waiting The simulation says this transaction would fail: Only the wallet that armed the rule can disarm it. Your wallet is asked anyway.",
+      "sign 5",
+    ]);
+  }
 });
 
 test("H98: simulateTransaction sends the bytes as given, sigVerify false, replaceRecentBlockhash false", async () => {
