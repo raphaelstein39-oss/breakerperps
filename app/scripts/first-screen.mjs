@@ -14,8 +14,8 @@
 //     opens from it, closes with Close, Escape and a click outside, and gives the focus back to the
 //     control that opened it (also after main was redrawn while it was open); at 390 px it fits the window
 //     and scrolls inside, without sideways scrolling.
-// Screenshots: <screens>/H21-start-<w>x<h>.png, H21-howitworks-<w>-top.png, H21-howitworks-<w>-end.png,
-// H21-start-ruleeffect-1920.png. A table goes to stdout and <screens>/H21-first-screen.json.
+// Screenshots: <screens>/H22-start-<w>x<h>.png, H22-howitworks-<w>-top.png, H22-howitworks-<w>-end.png,
+// H22-start-ruleeffect-1920.png. A table goes to stdout and <screens>/H22-first-screen.json.
 //
 // Usage: node app/scripts/first-screen.mjs <dist dir> <screens dir>
 
@@ -150,7 +150,7 @@ async function howWindow(page, win, where) {
     const ring = await page.evaluate(() => getComputedStyle(document.querySelector("#howtitle")).outlineStyle);
     rows.push({ window: where, links: "title focus ring", ring });
     if (ring !== "none") failures.push(`${where}: the focused title shows a ring (${ring})`);
-    await page.screenshot({ path: join(screens, `H21-howitworks-${win.w}-top.png`) });
+    await page.screenshot({ path: join(screens, `H22-howitworks-${win.w}-top.png`) });
   }
   // H112: Close is reached with Tab from there.
   let tabs = 0;
@@ -166,7 +166,7 @@ async function howWindow(page, win, where) {
   if (win.w === 1800 || win.w === 390) {
     await page.evaluate((s) => { const e = document.querySelector(s); e.scrollTop = e.scrollHeight; }, d);
     await page.waitForTimeout(80);
-    await page.screenshot({ path: join(screens, `H21-howitworks-${win.w}-end.png`) });
+    await page.screenshot({ path: join(screens, `H22-howitworks-${win.w}-end.png`) });
   }
   // H112: opened again after it was scrolled to its end, it shows its start again.
   await page.evaluate((s) => { const e = document.querySelector(s); e.scrollTop = e.scrollHeight; }, d);
@@ -291,7 +291,7 @@ for (const win of WINDOWS) {
   if (!wide && !m.nowtext?.endsWith("At 1.00× the account can be liquidated.")) failures.push(`${where}: below 1200 px Buffer now lost its second sentence: ${JSON.stringify(m.nowtext)}`);
   if (expectH !== null && Math.abs(m.chartHeight - expectH) > 1) failures.push(`${where}: chart ${m.chartHeight}px high, expected ${expectH}px`);
   if (m.scrollWidth > win.w) failures.push(`${where}: scrolls sideways (${m.scrollWidth}px)`);
-  await page.screenshot({ path: join(screens, `H21-start-${win.w}x${win.h}.png`) });
+  await page.screenshot({ path: join(screens, `H22-start-${win.w}x${win.h}.png`) });
   if (win.w === 1920) {
     await page.locator("#ruleeffect").check();
     await page.waitForTimeout(150);
@@ -299,7 +299,7 @@ for (const win of WINDOWS) {
     if (Math.abs(eff.chartHeight - m.chartHeight) > 1) failures.push(`${where}: the chart changes height with the rule's effect (${m.chartHeight} to ${eff.chartHeight})`);
     if (!(eff.axisLabels <= win.h)) failures.push(`${where}: with the rule's effect the axis labels end at ${eff.axisLabels}px`);
     rows.push({ window: where, links: "rule effect on", ...eff, expectChartHeight: expectH, need: "axis", lastNeeded: eff.axisLabels, limit: win.h, ok: eff.axisLabels <= win.h });
-    await page.screenshot({ path: join(screens, "H21-start-ruleeffect-1920.png") });
+    await page.screenshot({ path: join(screens, "H22-start-ruleeffect-1920.png") });
     await page.locator("#ruleeffect").uncheck();
   }
   await howWindow(page, win, where);
@@ -334,7 +334,7 @@ const cols = ["window", "links", "header", "finding", "findingLines", "line", "b
 const cell = (v) => (v && typeof v === "object" ? `${v.top}-${v.bottom}` : v ?? "");
 console.log(cols.join("\t"));
 for (const r of rows) console.log(cols.map((c) => cell(r[c])).join("\t"));
-await writeFile(join(screens, "H21-first-screen.json"), JSON.stringify(rows, null, 2));
+await writeFile(join(screens, "H22-first-screen.json"), JSON.stringify(rows, null, 2));
 await browser.close();
 server.close();
 if (failures.length) {

@@ -180,7 +180,7 @@ try {
       for (let k = 0; k < 6 && !(await page.evaluate(() => document.activeElement?.matches("#dialog .tryagain"))); k++) await page.keyboard.press("Tab");
       if (!(await page.evaluate(() => document.activeElement?.matches("#dialog .tryagain") ?? false))) fail(where, "Try again not reached with Tab");
       else pass(where, "Try again reached with Tab");
-      await page.screenshot({ path: join(outDir, `H21-waitline-armdialog-${w}x${h}.png`) });
+      await page.screenshot({ path: join(outDir, `H22-waitline-armdialog-${w}x${h}.png`) });
       const signs = await page.evaluate(() => window.__tw.signCalls.length);
       if (signs) fail(where, `${signs} sign requests`);
       if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
@@ -294,7 +294,7 @@ try {
         if (state.signCalls === 0) notRun.push(`${where}: the wallet was not asked; the page says ${JSON.stringify(state.error)} (see the simulateTransaction answer in arm-check.jsonl)`);
         else if (state.signCalls !== 1 || state.signedBy.length !== 1 || state.signedBy[0].wallet !== "Testwallet") fail(where, `sign requests ${JSON.stringify(state.signedBy)} (wanted one, to Testwallet)`);
         else pass(where, `one sign request, to Testwallet (${short(state.signedBy[0].address)}); Otherwallet none; the test wallet refused it: ${JSON.stringify(state.error)}`);
-        await page.screenshot({ path: join(outDir, "H21-armcheck-signer-1440x900.png") });
+        await page.screenshot({ path: join(outDir, "H22-armcheck-signer-1440x900.png") });
       }
     }
     if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
