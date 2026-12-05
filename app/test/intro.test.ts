@@ -5,14 +5,15 @@ import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
 import { stressPageHtml, type StressPageInput } from "../src/stress-page";
 import { demoLegs, scenarioSlider } from "../src/stress-view";
 
-// REPORT-H15 task 1 (H77), SPEC 8 "First visit" (draft 29): while the sample account is on screen the
-// stress test opens with an introduction above the finding. Body text, no heading of its own, not for a
+// REPORT-H15 task 1 (H77), SPEC 8 "First visit" (drafts 29 and 31, H89): while the sample account is on
+// screen the stress test opens with an introduction, a band above both columns, then the sample line
+// directly above the finding. Body text, no heading of its own, not for a
 // loaded account. The program line comes from deployments/mainnet.json (no request to the chain); the
 // links from app/src/links.ts, each shown only when set, https only, the signature checked for its form.
 const paired = DEMO_SCENARIOS[0]!;
 const MOTTO = "Stops watch one price. Breaker watches the whole account.";
 const WHAT =
-  "Breaker is an account-level stop for cross-margin accounts on Phoenix. You sign one rule: if the whole account falls below the buffer you set, an on-chain program reduces one position once, by at most the quantity you signed. It cannot withdraw or open positions.";
+  "Breaker is an account-level stop for cross-margin accounts on Phoenix. You sign one rule: if the whole account falls below the buffer you set, an on-chain program reduces one position once. It cannot withdraw or open positions.";
 const HOW = [
   "You sign one rule and allow an address that only the Breaker program can sign for to place one order for your wallet on Phoenix.",
   "Anyone can send the transaction that triggers the rule; Breaker's keeper does. The program reads the account's buffer on chain and goes on only if it is below your trigger.",
@@ -34,23 +35,37 @@ const input = (over: Partial<StressPageInput> = {}): StressPageInput => ({
   phase: "proposed", threshold: DEMO_RULE.threshold, opts: DEMO_RULE_OPTIONS, nowSource: "",
   intro: { deployment: null, links: NO_LINKS }, ...over,
 });
-const introOf = (html: string) => html.match(/<div class="intro"[^>]*>([\s\S]*?)<\/div><h1 id="finding"/)?.[1] ?? null;
+const introOf = (html: string) => html.match(/<div class="intro band">([\s\S]*?)<\/div><div class="stressmain">/)?.[1] ?? null;
 const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(Number(c))).replace(/\s+/g, " ").trim();
 
 test("H77: the introduction stands above the finding, in the order of SPEC, with its sentences as written", () => {
   const intro = introOf(stressPageHtml(input()));
   expect(intro).not.toBeNull();
   const t = text(intro!);
-  const order = [MOTTO, WHAT, NOT_DEPLOYED, "How it works", ...HOW, SAMPLE].map((s) => t.indexOf(s));
+  const order = [MOTTO, WHAT, NOT_DEPLOYED, "How it works", ...HOW].map((s) => t.indexOf(s));
   expect(order.every((i) => i >= 0)).toBe(true);
   expect(order).toEqual([...order].sort((a, b) => a - b));
   expect(intro).toContain('<p class="intromotto">' + MOTTO + "</p>");
   // "How it works" is closed at first, and the introduction has no heading of its own.
-  expect(intro).toMatch(/<details class="howitworks"><summary>How it works<\/summary>/);
+  expect(intro).toMatch(/<details class="howitworks"><summary>How it works<\/summary><div class="howbody">/);
   expect(intro).not.toMatch(/<details[^>]* open/);
   expect(intro).not.toMatch(/<h[1-6]/);
   // The finding stays the page's h1.
   expect(stressPageHtml(input()).match(/<h1/g)?.length).toBe(1);
+});
+
+test("H89: the band stands first in the grid, above both columns; the sample line directly above the finding; no breadcrumb", () => {
+  const html = stressPageHtml(input({ trail: "Phoenix / Sample" }));
+  expect(html).toMatch(/^<div class="stressgrid hasband"><div class="intro band">/);
+  expect(text(introOf(html)!)).not.toContain(SAMPLE);
+  expect(html).toContain(`<div class="heading stresshead"><div><p class="samplenote note">${SAMPLE}</p><h1 id="finding"`);
+  expect(html).not.toContain('class="trail"');
+  // Program line and links in one group (the right column from 1200 px), the text before it.
+  expect(introOf(html)).toMatch(/<p class="introtext">[^<]*<\/p><div class="introside"><p class="programline">/);
+  // A loaded account keeps its breadcrumb and has no band.
+  const acct = stressPageHtml(input({ kind: "account", trail: "Phoenix / Account" }));
+  expect(acct).toContain('<div class="trail">Phoenix / Account</div><h1 id="finding"');
+  expect(acct).not.toContain("hasband");
 });
 
 test("H77: without a recorded deployment the program line says the page is a preview", () => {

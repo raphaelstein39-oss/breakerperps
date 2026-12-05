@@ -30,13 +30,16 @@ export interface ChartSpec {
   aria: string;
   /** The stress test's larger chart. */
   tall?: boolean;
+  /** An upper limit for the height (the stress test from 1200 px, H90). */
+  maxH?: number;
 }
 
 export function drawChart(el: HTMLElement | null, c: ChartSpec): void {
   if (!el) return;
   // The stress chart (tall) may be narrower than the comparison's 260 px minimum: at 320 px it is 244 px wide.
   const W = Math.max(c.tall ? 200 : 260, Math.round(el.clientWidth || 600));
-  const H = c.tall ? (W < 520 ? 300 : Math.round(Math.min(420, Math.max(320, W * 0.36)))) : W < 520 ? 220 : 250;
+  const drawn = c.tall ? (W < 520 ? 300 : Math.round(Math.min(420, Math.max(320, W * 0.36)))) : W < 520 ? 220 : 250;
+  const H = c.maxH ? Math.min(drawn, c.maxH) : drawn;
   // REPORT-H6 H26: the axis labels stand far enough below the axis that a marker on it (radius 11) clears them.
   const L = 40, R = W - 8, T = c.tall ? 44 : 30, B = H - (c.xLabel ? 48 : 34);
   const x = (v: number) => L + ((R - L) * v) / c.max;

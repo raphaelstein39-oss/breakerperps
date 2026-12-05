@@ -1,5 +1,7 @@
-// The introduction on the stress test for the sample account (SPEC 8 "First visit", draft 29;
-// REPORT-H15 task 1, H77). Body text above the finding, no heading of its own. The program line is
+// The introduction on the stress test for the sample account (SPEC 8 "First visit", drafts 29 and 31;
+// REPORT-H15 task 1, H77; H89). One flat band above both columns, no heading of its own: from 1200 px
+// the text on the left and the program line, the links and "How it works" on the right (CSS); below
+// that one column in this order. The sample line stands outside the band, directly above the finding. The program line is
 // read from deployments/mainnet.json at build time (deployment-record.ts), never from the chain.
 // A function of its input only, so both states of the program line and the links can be tested.
 
@@ -54,6 +56,12 @@ const HOW = [
   "You can disarm the rule and revoke the permission at any time.",
 ];
 
+/** The sample line: secondary text below the band, directly above the finding (H89). */
+export const SAMPLE_LINE = "The account below is a sample, simulated: 350 NVDA long and 400 SOL long, each with a stop-loss.";
+
+export const INTRO_TEXT =
+  "Breaker is an account-level stop for cross-margin accounts on Phoenix. You sign one rule: if the whole account falls below the buffer you set, an on-chain program reduces one position once. It cannot withdraw or open positions.";
+
 const link = (href: string, text: string) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
 
 export function introHtml(i: IntroInput): string {
@@ -62,13 +70,13 @@ export function introHtml(i: IntroInput): string {
     : "The program is not deployed on mainnet yet. This page is a preview.";
   const links = introLinks(i.links);
   return (
-    `<div class="intro">` +
+    `<div class="intro band">` +
     `<p class="intromotto">${MOTTO}</p>` +
-    `<p>${esc("Breaker is an account-level stop for cross-margin accounts on Phoenix. You sign one rule: if the whole account falls below the buffer you set, an on-chain program reduces one position once, by at most the quantity you signed. It cannot withdraw or open positions.")}</p>` +
-    `<p class="programline">${program}</p>` +
+    `<p class="introtext">${esc(INTRO_TEXT)}</p>` +
+    `<div class="introside"><p class="programline">${program}</p>` +
     (links.length ? `<ul class="introlinks">${links.map((l) => `<li>${link(l.href, l.text)}</li>`).join("")}</ul>` : "") +
-    `<details class="howitworks"><summary>How it works</summary>${HOW.map((s) => `<p>${esc(s)}</p>`).join("")}</details>` +
-    `<p>${esc("The account below is a sample, simulated: 350 NVDA long and 400 SOL long, each with a stop-loss.")}</p>` +
+    `</div>` +
+    `<details class="howitworks"><summary>How it works</summary><div class="howbody">${HOW.map((s) => `<p>${esc(s)}</p>`).join("")}</div></details>` +
     `</div>`
   );
 }

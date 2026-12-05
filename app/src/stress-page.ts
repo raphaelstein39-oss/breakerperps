@@ -11,7 +11,7 @@ import { crossing, evaluate, tripPoint, withRule, type RuleOptions, type RuleSke
 import type { Leg } from "./account";
 import { drawChart, sample, type ChartSpec } from "./chart";
 import { stressFinding, type Finding, type StressEvent } from "./findings";
-import { introHtml, type IntroInput } from "./intro";
+import { introHtml, SAMPLE_LINE, type IntroInput } from "./intro";
 import { esc, fmtUnits, keep, money, ratio, ruleAction, usd } from "./html";
 import { moveLabel, moveSubject, movesLine, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
 
@@ -33,6 +33,8 @@ export interface StressPageInput {
   legs: Leg[];
   scenarios: Scenario[];
   scenario: Scenario;
+  /** The window, for the chart's height from 1200 px (H90); left out in tests that draw no chart. */
+  viewport?: { width: number; height: number };
   /** The slider's end for this scenario. */
   max: number;
   shock: number;
@@ -48,6 +50,9 @@ export interface StressPageInput {
   /** The vertical marker's label; the comparison names its step (REPORT-H6 H33). */
   vlineLabel?: string;
 }
+
+/** H90: the stress chart's height limit from 1200 px, from the window's height only. */
+export const chartMaxHeight = (windowHeight: number) => Math.max(320, Math.round(windowHeight) - 560);
 
 export const finding = (i: StressPageInput): Finding =>
   stressFinding({ account: i.account, scenario: i.scenario, legs: i.legs, max: i.max, rule: i.rule, ruleOn: i.ruleOn, opts: i.opts });
@@ -100,8 +105,12 @@ export function stressPageHtml(i: StressPageInput): string {
   const demo = i.kind === "demo";
   const start = evaluate(i.account, i.scenario, 0).buffer;
   const max = i.max;
+  // H89 (SPEC 8 "First visit" and "Said once", draft 31): for the sample account the band stands above
+  // both columns, the sample line directly above the finding, and no breadcrumb at any width.
+  const band = demo && i.intro ? introHtml(i.intro) : "";
+  const head = band ? `<p class="samplenote note">${esc(SAMPLE_LINE)}</p>` : `<div class="trail">${i.trail}</div>`;
   const left =
-    `<div class="stressmain"><div class="heading stresshead"><div><div class="trail">${i.trail}</div>${demo && i.intro ? introHtml(i.intro) : ""}<h1 id="finding" class="finding">${keep(f.sentence)}</h1>${f.places ? `<p class="places" id="places">${keep(f.places)}</p>` : ""}` +
+    `<div class="stressmain"><div class="heading stresshead"><div>${head}<h1 id="finding" class="finding">${keep(f.sentence)}</h1>${f.places ? `<p class="places" id="places">${keep(f.places)}</p>` : ""}` +
     // REPORT-H11 task 1 (H54), SPEC 8.1 (draft 25): for the sample account the comparison is the page's
     // main action, directly below the finding and before "Open your account", at every width.
     (demo ? `<div class="findactions"><button class="darkbtn" id="comparebtn" data-nav="compare">Compare with and without Breaker</button>${i.action}</div></div>` : `</div>${i.action}`) +
@@ -119,7 +128,7 @@ export function stressPageHtml(i: StressPageInput): string {
     `<div class="inscenario"><span class="inlabel">Buffer in this scenario (simulated)</span><b class="valuefit" id="b1"></b></div><p class="chip" id="chip"></p><p class="verdict" id="verdict"></p><p class="ruleout" id="ruleout" role="status"></p></section>`;
   const stops = `<section class="card stopscard fold${folds.stops ? " open" : ""}" aria-labelledby="stoptitle"><div class="cardhead"><h2 id="stoptitle">Positions and stops</h2><p class="stand" id="stopcount"></p></div>${foldButton("foldstops", "stfold", "stline", stopsLine(stopRows(i.legs, i.scenario, i.shock)), folds.stops)}<div class="foldbody" id="stfold"><div class="tablewrap" role="table" aria-label="Positions and stops"><div class="row thead" role="row"><div role="columnheader">Position</div><div class="mark" role="columnheader">Mark</div><div role="columnheader">In scenario</div><div role="columnheader">Stop</div></div><div id="rows" role="rowgroup"></div></div></div></section>`;
   const actions = `<div class="sideactions"><button class="${demo ? "lightbtn" : "darkbtn"}" data-nav="rule">${ruleAction(i.kind === "account" && !!i.canArm)}</button></div><details class="metrics"><summary>Margin breakdown</summary><dl id="margins"></dl></details>`;
-  return `${i.snapshot}<div class="stressgrid">${left}<aside class="stressside" aria-label="Buffer, scenario and positions">${now}${scenario}${stops}${actions}</aside></div>${i.footer}`;
+  return `${i.snapshot}<div class="stressgrid${band ? " hasband" : ""}">${band}${left}<aside class="stressside" aria-label="Buffer, scenario and positions">${now}${scenario}${stops}${actions}</aside></div>${i.footer}`;
 }
 
 export function stopRowHtml(r: StopRow): string {
@@ -220,5 +229,7 @@ export function stressChart(i: StressPageInput, fd: Finding, start: number, nowB
     xLabel: "",
     aria: `Simulated account buffer, ${sc.label.toLowerCase()}; at ${moveSubject(sc)} ${moveLabel(f * i.shock)} the buffer is ${ratio(nowBuffer)}. ${fd.sentence}`,
     tall: true,
+    // H90 (SPEC 8 "First screen", draft 31): from 1200 px the height follows the window only, never below 320 px.
+    maxH: i.viewport && i.viewport.width >= 1200 ? chartMaxHeight(i.viewport.height) : undefined,
   };
 }

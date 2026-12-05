@@ -552,19 +552,59 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
   .reading b{font-size:clamp(22px,calc((100cqi - 56px) / (var(--chars,10) * .6)),38px)}
 }
 
-/* REPORT-H15 task 1 (H77), SPEC 8 "First visit": the introduction above the finding for the sample
-   account. Body text; the header line in it only below 1200 px, where the header does not carry it. */
-.intro{max-width:70ch;margin:4px 0 22px;font-size:16px;line-height:1.5;color:var(--text)}
-.intro p{margin:0 0 10px;font-size:16px}
+/* REPORT-H15 task 1 (H77) and H89, SPEC 8 "First visit" (draft 31): for the sample account the
+   introduction is one flat band above both columns, on the surface of the cards (as "Buffer now").
+   From 1200 px two columns, about 3:2 with a 48 px gap: the text on the left; the program line, the
+   links and "How it works" on the right; opened, the sentences stand below both columns across the
+   band. Below 1200 px one column: the header line, the text, program line and links, "How it works".
+   "How it works" carries the same disclosure marker as "About these limits" (list-item summary). */
+.intro.band{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 24px;font-size:16px;line-height:1.5;color:var(--text)}
+.stressgrid>.intro.band{grid-column:1/-1}
+.intro p{margin:0;font-size:16px}
 .intro .intromotto{font-weight:600}
 .intro a{text-decoration:underline;text-underline-offset:3px}
-.introlinks{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-wrap:wrap;gap:4px 20px}
+.introside{display:flex;flex-wrap:wrap;align-items:center;column-gap:24px;min-width:0}
+.introside .programline{min-height:44px;display:flex;align-items:center;flex-wrap:wrap;column-gap:.3em}
+.introside .programline a,.introlinks a{min-height:24px;display:inline-flex;align-items:center;border-radius:4px}
+.introlinks{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;column-gap:24px}
+.intro .introtext{max-width:80ch}
 .introlinks li{font-size:16px;min-height:44px;display:flex;align-items:center}
-.programline a{display:inline-block;min-height:24px}
-.howitworks{margin:0 0 8px}
-.howitworks summary{font-size:16px;font-weight:600;color:var(--text)}
-.howitworks p{margin:6px 0 10px}
-@media (min-width:1200px){.intro .intromotto{display:none}}
+.howitworks{margin:0}
+.intro .howitworks>summary{display:list-item;min-height:44px;line-height:44px;width:fit-content;border-radius:4px;font-size:16px;font-weight:600;color:var(--text)}
+.howbody{max-width:38em}
+.howbody p{margin:0 0 8px;break-inside:avoid}
+.howbody p:last-child{margin-bottom:0}
+/* H89: the sample line, secondary text directly above the finding. */
+.samplenote{margin:0 0 8px}
+@media (min-width:1200px){
+  .stressgrid.hasband{row-gap:16px;margin-top:16px}
+  .intro.band{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);column-gap:48px;align-items:start;padding:14px 24px}
+  .intro .intromotto{display:none}
+  .intro .introtext{grid-column:1;grid-row:1;padding-top:4px}
+  .intro .introside{grid-column:2;grid-row:1}
+  .intro .howitworks{grid-column:2;grid-row:2}
+  .intro .howitworks[open]{grid-column:1/-1}
+  .intro .howitworks[open]>summary{margin-left:calc((100% - 48px) * .6 + 48px)}
+  .intro .howbody{columns:2;column-gap:48px;max-width:none;margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
+  /* Rows in the band are 32 px from 1200 px (targets stay at least 24 px). */
+  .introside .programline,.introlinks li{min-height:32px}
+  .intro .howitworks>summary{min-height:32px;line-height:32px}
+  .hasband .stresshead{margin:0}
+  /* H90: the finding uses its column and wraps in balanced lines; the sentence below it stays short. */
+  .stresshead .finding{max-width:none;text-wrap:balance}
+  .stresshead .places{max-width:37em;margin-top:8px}
+  .stresshead .findactions{margin-top:16px}
+  /* H93: "Buffer now" stands beside the chart, so the chart does not say again what the buffer is. */
+  .stresspanel .bufferline{display:none}
+}
+@media (max-width:1199px){
+  .intro.band{display:flex;flex-direction:column;row-gap:4px}
+  .intro .introtext{margin-bottom:4px}
+}
+@media (max-width:699px){
+  .intro.band{padding:12px 16px;row-gap:2px}
+  .introside,.introlinks{column-gap:16px}
+}
 .hasintro .motto-foot{display:none}
 
 /* REPORT-H15 task 2 (H78), SPEC 8 "Said once": below 700 px the breadcrumb is not shown while the sample

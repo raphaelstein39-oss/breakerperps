@@ -336,6 +336,7 @@ function stressInput(): StressPageInput {
     threshold: t,
     opts: ruleOpts(),
     folds: { scenario: folds.scenario, stops: folds.stops },
+    viewport: { width: window.innerWidth, height: window.innerHeight },
     intro: { deployment: deploymentRecord, links: { video: DEMO_VIDEO_URL, source: SOURCE_CODE_URL, execution: MAINNET_EXECUTION_SIGNATURE } },
     // REPORT-H15 task 2 (H78): the header says "Sample account, simulated" on every page.
     nowSource: view.kind === "demo" ? "" : view.marginRead === false ? "Hawkeye margin not read." : "From a Hawkeye simulation at load.",

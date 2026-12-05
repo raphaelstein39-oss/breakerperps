@@ -200,7 +200,7 @@ async function stressLayout(page, w) {
     // REPORT-H11 task 1 (H54), SPEC 8.1 (draft 25): for the sample account the button that opens the
     // comparison stands directly below the finding, before "Open your account", at every width, and is
     // the page's main action; the right column no longer holds it. A real account has neither.
-    const sample = /Sample/.test(document.querySelector("#accountlink")?.textContent ?? "");
+    const sample = document.body.classList.contains("sample");
     const cmp = document.querySelector("#comparebtn");
     if (document.querySelector(".sideactions [data-nav=compare]")) out.push("the comparison button is still in the right column");
     if (!sample && cmp) out.push("a real account shows the comparison button");
@@ -426,6 +426,20 @@ async function introChecks(page, vp, demo) {
     if (intro.querySelector("h1,h2,h3,h4,h5,h6")) out.push("the introduction has a heading of its own");
     const det = intro.querySelector("details.howitworks");
     if (!det || det.open) out.push('"How it works" is missing or open at first');
+    // H89 (SPEC 8 "First visit", draft 31): a band across both columns on the cards' surface; "How it works"
+    // with the disclosure marker of "About these limits"; the sample line (14 px) directly above the finding.
+    const grid = document.querySelector(".stressgrid").getBoundingClientRect();
+    const band = intro.getBoundingClientRect();
+    if (Math.abs(band.width - grid.width) > 1) out.push(`the band is ${band.width.toFixed(0)} px wide, the content ${grid.width.toFixed(0)} px`);
+    const side = document.querySelector(".stressside").getBoundingClientRect();
+    if (band.bottom > side.top + 1) out.push("the band does not stand above the right column");
+    if (getComputedStyle(intro).backgroundColor !== getComputedStyle(document.querySelector(".buffernow")).backgroundColor) out.push("the band is not on the surface of the cards");
+    const sum = det?.querySelector("summary");
+    if (sum && getComputedStyle(sum).display !== "list-item") out.push('"How it works" has no disclosure marker (summary is not a list item)');
+    const note = document.querySelector(".samplenote");
+    if (!vis(note) || note.nextElementSibling !== h1) out.push("the sample line does not stand directly above the finding");
+    else if (parseFloat(getComputedStyle(note).fontSize) !== 14) out.push(`the sample line is ${getComputedStyle(note).fontSize}, not 14px`);
+    if (intro.contains(note)) out.push("the sample line stands inside the band");
     for (const e of intro.querySelectorAll("p, summary, a")) {
       if (!vis(e)) continue;
       const px = parseFloat(getComputedStyle(e).fontSize);
@@ -459,12 +473,14 @@ async function saidOnce(page, w) {
   return page.evaluate((w) => {
     const out = [];
     const vis = (e) => !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none";
-    const sample = /Sample/.test(document.querySelector("#accountlink")?.textContent ?? "");
+    const sample = document.body.classList.contains("sample");
     if (!sample) return out;
     const now = document.querySelector(".buffernow");
     if (now && /Sample account, simulated/.test(now.textContent)) out.push('the buffer now still says "Sample account, simulated."');
-    // Scope: the stress test and the comparison; the rule and activity pages stay as they are (H15).
-    const trail = document.querySelector(".stresshead .trail, .cmphead .trail");
+    // Draft 31 (H88, H89): the stress test shows no breadcrumb for the sample at any width; the comparison,
+    // the rule page and the activity page hide it below 700 px and show it from 700 px.
+    if (document.querySelector(".stresshead") && document.querySelector(".stresshead .trail")) out.push("the stress test shows a breadcrumb with the sample account");
+    const trail = document.querySelector(".cmphead .trail, .heading:not(.stresshead) .trail");
     if (trail && w < 700 && vis(trail)) out.push("below 700 px the breadcrumb is shown with the sample account");
     if (trail && w >= 700 && !vis(trail)) out.push("from 700 px the breadcrumb is gone");
     const liq = document.querySelector(".liqcost");
@@ -498,7 +514,7 @@ async function positionLabels(page, w) {
       if ([...card.querySelectorAll(".celllabel")].some(vis)) out.push("from 700 px the values carry labels beside the column heads");
     }
     const sel = document.querySelector("#mode");
-    const sample = /Sample/.test(document.querySelector("#accountlink")?.textContent ?? "");
+    const sample = document.body.classList.contains("sample");
     const note = document.querySelector(".dirnote");
     // H82: below 700 px the direction is folded with its line; checked where the direction shows.
     if (sample && vis(sel) && sel?.value === "paired" && (!vis(note) || note.textContent.trim() !== "In this sample NVDA falls 5/7 as far as SOL.")) out.push('no line "In this sample NVDA falls 5/7 as far as SOL." at the direction');
@@ -1234,7 +1250,12 @@ for (const vp of VIEWPORTS) {
         await page.keyboard.press("Escape");
       }
       // REPORT-H15 task 2 (H78): below 700 px the breadcrumb with the account link is hidden for the sample.
-      if (vp.width >= 700 && !(await page.locator("#accountlink").isVisible())) fail(where, "the account name link is gone");
+      // H89 (SPEC 8 "Said once", draft 31): on the stress test the sample has no breadcrumb at any width;
+      // "Open your account" (checked above) opens the dialog there. Other pages: as before.
+      const sampleShown = await page.evaluate(() => document.body.classList.contains("sample"));
+      if (sampleShown && pg.name === "stress") {
+        if (await page.locator("#accountlink").isVisible()) fail(where, "the sample shows a breadcrumb on the stress test");
+      } else if (vp.width >= 700 && !(await page.locator("#accountlink").isVisible())) fail(where, "the account name link is gone");
     }
     for (const f of await plainChecks(page)) fail(where, f);
     for (const f of await mottoChecks(page, vp.width)) fail(where, f);
