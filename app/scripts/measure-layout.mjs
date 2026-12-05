@@ -895,7 +895,9 @@ async function controlStates(page, where) {
     const shot = async () => (await page.screenshot({ clip, animations: "disabled" })).toString("base64");
     const settle = () => page.waitForTimeout(260);
     await page.mouse.move(1, 1);
-    await page.evaluate(() => document.activeElement?.blur?.());
+    // Auftrag H20: the pressed probe of an earlier control (down, leave, up) can drag a text selection across
+    // the page; its highlight then covers the next control in every shot and hides its states. Clear it.
+    await page.evaluate(() => { document.activeElement?.blur?.(); getSelection()?.removeAllRanges(); });
     await settle();
     const rest = await shot();
     await page.mouse.move(box.x + box.w / 2, box.y + box.h / 2);
