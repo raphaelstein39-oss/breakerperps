@@ -14,8 +14,8 @@
 //     opens from it, closes with Close, Escape and a click outside, and gives the focus back to the
 //     control that opened it (also after main was redrawn while it was open); at 390 px it fits the window
 //     and scrolls inside, without sideways scrolling.
-// Screenshots: <screens>/H20-start-<w>x<h>.png, H20-howitworks-<w>-top.png, H20-howitworks-<w>-end.png,
-// H20-start-ruleeffect-1920.png. A table goes to stdout and <screens>/H20-first-screen.json.
+// Screenshots: <screens>/H21-start-<w>x<h>.png, H21-howitworks-<w>-top.png, H21-howitworks-<w>-end.png,
+// H21-start-ruleeffect-1920.png. A table goes to stdout and <screens>/H21-first-screen.json.
 //
 // Usage: node app/scripts/first-screen.mjs <dist dir> <screens dir>
 
@@ -108,6 +108,8 @@ async function measure(page) {
 }
 
 const near = (a, b, tol = 2) => a !== null && b !== null && Math.abs(a - b) <= tol;
+// H116 (Auftrag H21): the owner set the execution link in app/src/links.ts.
+const WINDOW_LINKS = [["A real execution on mainnet", "https://explorer.solana.com/tx/4rhx2UXKBXVcbnUykJBzG9TauC9pph9mhMTQ5m9a9htmHARwnipVWZMn7Ph5eP3KZe4vraKxeWSiMcs3fNH1xUVK"]];
 const focusIs = (page, sel) => page.evaluate((s) => document.activeElement?.matches(s) ?? false, sel);
 
 async function howWindow(page, win, where) {
@@ -126,7 +128,12 @@ async function howWindow(page, win, where) {
     const r = d.getBoundingClientRect();
     return {
       title: d.querySelector("h2")?.textContent,
-      focusClose: document.activeElement?.id === "howclose",
+      // H112: the focus at the top (the title or the window itself), the window showing its start.
+      focusTop: document.activeElement?.id === "howtitle" || document.activeElement === d,
+      scrollTop: Math.round(d.scrollTop),
+      titleInView: (() => { const t = d.querySelector("h2").getBoundingClientRect(); return t.top >= Math.max(0, r.top) && t.bottom <= Math.min(innerHeight, r.bottom); })(),
+      // H116: the links at the window's foot.
+      windowLinks: [...d.querySelectorAll(".hw-links a")].map((a) => [a.textContent, a.getAttribute("href")]),
       top: Math.round(r.top), bottom: Math.round(r.bottom), height: Math.round(r.height),
       scrolls: d.scrollHeight > d.clientHeight + 1,
       sideways: d.scrollWidth - d.clientWidth,
@@ -135,16 +142,45 @@ async function howWindow(page, win, where) {
   });
   rows.push({ window: where, links: "How it works window", ...state });
   if (state.title !== "How it works") failures.push(`${where}: the window is titled ${JSON.stringify(state.title)}`);
-  if (!state.focusClose) failures.push(`${where}: the focus is not on Close when the window opens`);
+  if (!state.focusTop) failures.push(`${where}: when the window opens the focus is not at its top (title or window)`);
+  if (state.scrollTop !== 0 || !state.titleInView) failures.push(`${where}: the window does not show its start when it opens (scrollTop ${state.scrollTop}, title in view ${state.titleInView})`);
+  if (JSON.stringify(state.windowLinks) !== JSON.stringify(WINDOW_LINKS)) failures.push(`${where}: the window's links are ${JSON.stringify(state.windowLinks)}`);
+  // H112: Close is reached with Tab from there.
+  let tabs = 0;
+  while (tabs < 12 && !(await focusIs(page, "#howclose"))) { await page.keyboard.press("Tab"); tabs++; }
+  const closeSeen = await page.evaluate(() => { const c = document.querySelector("#howclose").getBoundingClientRect(); const r = document.querySelector("#howdialog").getBoundingClientRect(); return c.top >= r.top && c.bottom <= r.bottom; });
+  rows.push({ window: where, links: "Tab to Close", tabs, closeSeen });
+  if (!(await focusIs(page, "#howclose"))) failures.push(`${where}: Close is not reached with Tab from the top of the window`);
+  else if (!closeSeen) failures.push(`${where}: Close has the focus but is not in view`);
   if (state.top < 0 || state.bottom > win.h) failures.push(`${where}: the window (${state.top}-${state.bottom}) does not fit the screen`);
   if (state.sideways > 0) failures.push(`${where}: the window scrolls sideways (${state.sideways}px)`);
   if (win.w < 700 && state.downShown) failures.push(`${where}: below 700 px the line from the rule row to the program is shown`);
   if (win.w < 700 && !state.scrolls) failures.push(`${where}: below 700 px the window is expected to scroll inside`);
   if (win.w === 1800 || win.w === 390) {
-    await page.screenshot({ path: join(screens, `H20-howitworks-${win.w}-top.png`) });
+    await page.screenshot({ path: join(screens, `H21-howitworks-${win.w}-top.png`) });
     await page.evaluate((s) => { const e = document.querySelector(s); e.scrollTop = e.scrollHeight; }, d);
     await page.waitForTimeout(80);
-    await page.screenshot({ path: join(screens, `H20-howitworks-${win.w}-end.png`) });
+    await page.screenshot({ path: join(screens, `H21-howitworks-${win.w}-end.png`) });
+  }
+  // H112: opened again after it was scrolled to its end, it shows its start again.
+  await page.evaluate((s) => { const e = document.querySelector(s); e.scrollTop = e.scrollHeight; }, d);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(80);
+  await open();
+  const again = await page.evaluate(() => ({ scrollTop: Math.round(document.querySelector("#howdialog").scrollTop), focusTop: document.activeElement?.id === "howtitle" || document.activeElement === document.querySelector("#howdialog") }));
+  if (again.scrollTop !== 0 || !again.focusTop) failures.push(`${where}: opened again after scrolling, the window shows scrollTop ${again.scrollTop}, focus at the top ${again.focusTop}`);
+  // H111: pressing inside (selecting text) and releasing outside does not close it.
+  {
+    const lead = await page.evaluate(() => { const b = document.querySelector("#howdialog .hw-lead").getBoundingClientRect(); return { x: b.left + 20, y: b.top + 8 }; });
+    await page.mouse.move(lead.x, lead.y);
+    await page.mouse.down();
+    await page.mouse.move(4, Math.round(win.h / 2), { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+    const stillOpen = await page.evaluate((s) => document.querySelector(s).open, d);
+    rows.push({ window: where, links: "press inside, release outside", stillOpen });
+    if (!stillOpen) failures.push(`${where}: pressing inside the window and releasing outside closes it`);
+    await page.evaluate(() => getSelection()?.removeAllRanges());
   }
   // Escape
   await page.keyboard.press("Escape");
@@ -163,6 +199,20 @@ async function howWindow(page, win, where) {
   await page.waitForTimeout(80);
   if (await page.evaluate((s) => document.querySelector(s).open, d)) failures.push(`${where}: a click outside does not close the window`);
   else if (!(await focusIs(page, opener))) failures.push(`${where}: after a click outside the focus is not back on "How it works"`);
+  // H111: pressing outside and releasing inside does not close it either.
+  await open();
+  {
+    const lead = await page.evaluate(() => { const b = document.querySelector("#howdialog .hw-lead").getBoundingClientRect(); return { x: b.left + 20, y: b.top + 8 }; });
+    await page.mouse.move(4, Math.round(win.h / 2));
+    await page.mouse.down();
+    await page.mouse.move(lead.x, lead.y, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+    if (!(await page.evaluate((s) => document.querySelector(s).open, d))) failures.push(`${where}: pressing outside the window and releasing inside closes it`);
+    await page.evaluate(() => getSelection()?.removeAllRanges());
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(80);
+  }
   // A click inside does not close it.
   await open();
   await page.click("#howdialog .hw-lead");
@@ -235,7 +285,7 @@ for (const win of WINDOWS) {
   if (!wide && !m.nowtext?.endsWith("At 1.00× the account can be liquidated.")) failures.push(`${where}: below 1200 px Buffer now lost its second sentence: ${JSON.stringify(m.nowtext)}`);
   if (expectH !== null && Math.abs(m.chartHeight - expectH) > 1) failures.push(`${where}: chart ${m.chartHeight}px high, expected ${expectH}px`);
   if (m.scrollWidth > win.w) failures.push(`${where}: scrolls sideways (${m.scrollWidth}px)`);
-  await page.screenshot({ path: join(screens, `H20-start-${win.w}x${win.h}.png`) });
+  await page.screenshot({ path: join(screens, `H21-start-${win.w}x${win.h}.png`) });
   if (win.w === 1920) {
     await page.locator("#ruleeffect").check();
     await page.waitForTimeout(150);
@@ -243,7 +293,7 @@ for (const win of WINDOWS) {
     if (Math.abs(eff.chartHeight - m.chartHeight) > 1) failures.push(`${where}: the chart changes height with the rule's effect (${m.chartHeight} to ${eff.chartHeight})`);
     if (!(eff.axisLabels <= win.h)) failures.push(`${where}: with the rule's effect the axis labels end at ${eff.axisLabels}px`);
     rows.push({ window: where, links: "rule effect on", ...eff, expectChartHeight: expectH, need: "axis", lastNeeded: eff.axisLabels, limit: win.h, ok: eff.axisLabels <= win.h });
-    await page.screenshot({ path: join(screens, "H20-start-ruleeffect-1920.png") });
+    await page.screenshot({ path: join(screens, "H21-start-ruleeffect-1920.png") });
     await page.locator("#ruleeffect").uncheck();
   }
   await howWindow(page, win, where);
@@ -251,11 +301,34 @@ for (const win of WINDOWS) {
   await ctx.close();
 }
 
+// H111 on a phone: a tap outside the window closes it, a tap inside does not.
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await page.goto(base + "/");
+  await page.waitForSelector("#chart svg");
+  const isOpen = () => page.evaluate(() => document.querySelector("#howdialog").open);
+  const tapOn = async (sel) => { const b = await page.locator(sel).boundingBox(); await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(120); };
+  await tapOn("#main .howlink");
+  if (!(await isOpen())) failures.push("390x844 touch: a tap on How it works does not open the window");
+  else {
+    await tapOn("#howdialog .hw-lead");
+    const afterInside = await isOpen();
+    await page.touchscreen.tap(4, 422);
+    await page.waitForTimeout(120);
+    const afterOutside = await isOpen();
+    rows.push({ window: "390x844 touch", links: "tap inside, then outside", afterInside, afterOutside });
+    if (!afterInside) failures.push("390x844 touch: a tap inside the window closes it");
+    if (afterOutside) failures.push("390x844 touch: a tap outside the window does not close it");
+  }
+  await ctx.close();
+}
+
 const cols = ["window", "links", "header", "finding", "findingLines", "line", "buttons", "howbelow", "chartTop", "chartHeight", "expectChartHeight", "axisLabels", "nav", "need", "lastNeeded", "limit", "ok", "gaps", "want"];
 const cell = (v) => (v && typeof v === "object" ? `${v.top}-${v.bottom}` : v ?? "");
 console.log(cols.join("\t"));
 for (const r of rows) console.log(cols.map((c) => cell(r[c])).join("\t"));
-await writeFile(join(screens, "H20-first-screen.json"), JSON.stringify(rows, null, 2));
+await writeFile(join(screens, "H21-first-screen.json"), JSON.stringify(rows, null, 2));
 await browser.close();
 server.close();
 if (failures.length) {

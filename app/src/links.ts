@@ -5,4 +5,5 @@
 
 export const DEMO_VIDEO_URL = "";
 export const SOURCE_CODE_URL = "";
-export const MAINNET_EXECUTION_SIGNATURE = "";
+// H116 (Auftrag H21): the first execution on mainnet, 5 December 2026, 10:31:35 UTC; released by the owner.
+export const MAINNET_EXECUTION_SIGNATURE = "4rhx2UXKBXVcbnUykJBzG9TauC9pph9mhMTQ5m9a9htmHARwnipVWZMn7Ph5eP3KZe4vraKxeWSiMcs3fNH1xUVK";

@@ -887,14 +887,24 @@ function initHowItWorks(): void {
     howOpener = t.closest("header") ? "head" : "main";
     d.showModal();
     d.scrollTop = 0;
-    $("howclose")?.focus({ preventScroll: true });
+    // H112: the focus at the top, on the title, and the window shows its start; Close is reached with Tab.
+    $("howtitle")?.focus({ preventScroll: true });
   });
   $("howclose")!.addEventListener("click", () => d.close());
-  d.addEventListener("click", (e) => {
-    // A click on the backdrop lands on the dialog itself, outside its box.
-    if (e.target !== d) return;
+  // H111: a click outside closes only when the press began outside too; selecting text inside and releasing
+  // outside does not close. A press on the backdrop lands on the dialog itself, outside its box.
+  const outside = (e: MouseEvent) => {
     const r = d.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
+    return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+  };
+  let pressOutside = false;
+  d.addEventListener("pointerdown", (e) => {
+    pressOutside = outside(e);
+  });
+  d.addEventListener("click", (e) => {
+    const began = pressOutside;
+    pressOutside = false;
+    if (began && outside(e)) d.close();
   });
   d.addEventListener("close", () => {
     const back = howOpener === "head" ? document.querySelector<HTMLElement>("header .howhead") : document.querySelector<HTMLElement>("#main [data-howitworks]");

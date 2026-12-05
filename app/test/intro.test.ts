@@ -36,7 +36,7 @@ const dlg = (over: Partial<Parameters<typeof howDialogHtml>[0]> = {}) => howDial
 
 test("H108: the window's title, lead, schematic, caption and three paragraphs, in the order of SPEC", () => {
   const html = dlg();
-  expect(html).toStartWith('<h2 id="howtitle">How it works</h2>');
+  expect(html).toStartWith('<h2 id="howtitle" tabindex="-1">How it works</h2>');
   const t = text(html);
   const order = ["How it works", LEAD, ...SCHEMA, ...AFTER, NOT_DEPLOYED, "Close"].map((s) => t.indexOf(s));
   expect(order.every((i) => i >= 0)).toBe(true);
@@ -83,11 +83,24 @@ test("H77, H108: set links appear in order, after the program line; only https a
   expect([...one.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(["Source code"]);
 });
 
-test("H77: app/src/links.ts holds three constants, all empty until the owner sets them", () => {
+// H116 (Auftrag H21, Nachtrag 27): the owner set the execution to the first execution on mainnet (5 December,
+// 10:31:35 UTC); the video and the source code stay empty. Before H21 this test asked for all three empty.
+const FIRST_EXECUTION = "4rhx2UXKBXVcbnUykJBzG9TauC9pph9mhMTQ5m9a9htmHARwnipVWZMn7Ph5eP3KZe4vraKxeWSiMcs3fNH1xUVK";
+test("H77/H116: app/src/links.ts holds three constants; only the execution is set, to the first one on mainnet", () => {
   const src = readFileSync(new URL("../src/links.ts", import.meta.url), "utf8");
   const values = [...src.matchAll(/^export const (\w+) = "([^"]*)";$/gm)].map((m) => [m[1], m[2]]);
-  expect(values.map((v) => v[0])).toEqual(["DEMO_VIDEO_URL", "SOURCE_CODE_URL", "MAINNET_EXECUTION_SIGNATURE"]);
-  expect(values.every((v) => v[1] === "")).toBe(true);
+  expect(values).toEqual([["DEMO_VIDEO_URL", ""], ["SOURCE_CODE_URL", ""], ["MAINNET_EXECUTION_SIGNATURE", FIRST_EXECUTION]]);
+});
+
+test("H116: the window links that execution to its page on the explorer", () => {
+  const html = howDialogHtml({ deployment: null, links: { video: "", source: "", execution: FIRST_EXECUTION } });
+  expect(html).toContain(`href="https://explorer.solana.com/tx/${FIRST_EXECUTION}"`);
+  expect(html).toContain(">A real execution on mainnet</a>");
+});
+
+test("H112: the window's title can take the focus, so the window opens at its top", () => {
+  const html = howDialogHtml({ deployment: null, links: { video: "", source: "", execution: "" } });
+  expect(html).toContain('<h2 id="howtitle" tabindex="-1">How it works</h2>');
 });
 
 test("H108: index.html holds one window for it, outside main, apart from the page's other dialog", () => {

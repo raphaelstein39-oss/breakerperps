@@ -84,7 +84,7 @@ export function howDialogHtml(i: IntroInput): string {
     : "The program is not deployed on mainnet yet. This page is a preview.";
   const links = introLinks(i.links);
   return (
-    `<h2 id="howtitle">How it works</h2>` +
+    `<h2 id="howtitle" tabindex="-1">How it works</h2>` +
     `<p class="bodycopy hw-lead">${esc(LEAD)}</p>` +
     SCHEMA +
     AFTER.map((s) => `<p class="bodycopy">${esc(s)}</p>`).join("") +

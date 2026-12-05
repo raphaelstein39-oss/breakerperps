@@ -599,7 +599,9 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
 /* H108 (SPEC 8 "First visit", line 151): the window "How it works", in the page's dialog style. The
    schematic in the page's own light colours, flat: boxes, lines with small arrowheads; below 700 px stacked
    vertically, the line from the rule row down to the program left out, and the window scrolls inside. */
-dialog.howdialog{width:min(820px,100vw - 24px);overflow:auto;overscroll-behavior:contain}
+dialog/* H112: the title takes the focus when the window opens; it is not a control and shows no ring. */
+#howtitle:focus{outline:none}
+.howdialog{width:min(820px,100vw - 24px);overflow:auto;overscroll-behavior:contain}
 .howdialog h2{font-size:22px;line-height:1.2;margin:0 0 16px}
 .howdialog .bodycopy{margin:0 0 10px}
 .howdialog .hw-lead{margin:0 0 16px}
