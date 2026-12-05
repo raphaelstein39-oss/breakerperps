@@ -16,7 +16,7 @@ import { lotsFromUnits, unitsFromLots } from "../../packages/core/src/units";
 import { legsFromTraderState, traderIdentity, type Leg, type MarketInfo } from "./account";
 import { clampShock, DEMO_OPENING_SHOCK, DEMO_SLIDER_MAX, demoLegs, moveLabel, scenarioSlider, type StopRow } from "./stress-view";
 import { drawChart, type ChartSpec } from "./chart";
-import { refreshStressPage, stressPageHtml, type StressPageInput, OPEN_ACCOUNT } from "./stress-page";
+import { refreshStressPage, stressPageHtml, type StressPageInput, OPEN_ACCOUNT, headingHtml } from "./stress-page";
 import { compareChart, comparePageHtml, type CompareStepId } from "./compare-view";
 import { fetchMarkets, fetchTraderState } from "./api";
 import {
@@ -274,7 +274,7 @@ function accountLabel(): string {
 }
 
 function heading(name: string, action = "", lede = ""): string {
-  return `<div class="heading"><div><div class="trail">Phoenix <span>/</span> <button class="accountlink" id="accountlink">${accountLabel()}</button></div><h1>${name}</h1>${lede ? `<p class="lede">${esc(lede)}</p>` : ""}</div>${action}</div>`;
+  return headingHtml(name, accountLabel(), view.kind === "demo", action, lede);
 }
 
 function footer(): string {

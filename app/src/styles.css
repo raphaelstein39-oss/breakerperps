@@ -632,6 +632,11 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
 .readonly{margin:0;max-width:32ch}
 
 /* REPORT-H15 task 6 (H82), SPEC 8.1 (draft 29): below 700 px the scenario controls, the positions and
+/* H99 (SPEC 8 "Said once", draft 33): on the rule and activity pages the sample shows "Open your account"
+   where the breadcrumb is not shown, below 700 px. */
+.narrowopen{display:none}
+@media (max-width:699px){.sample .narrowopen{display:block}}
+.narrowopen{margin-top:12px}
    the comparison's stops list fold behind one line that shows their state. From 700 px nothing changes. */
 .foldbtn{display:none}
 @media (max-width:699px){

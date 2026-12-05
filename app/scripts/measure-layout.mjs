@@ -1605,10 +1605,11 @@ for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", wi
     // stress test and the comparison. The stress test opens the dialog with "Open your account"; the
     // comparison has no control for it below 700 px, so that case is not run there (REPORT-H15).
     const opener = (await page.locator("#accountlink").isVisible()) ? "#accountlink" : (await page.locator("#openyouraccount").isVisible()) ? "#openyouraccount" : null;
-    // H88 (SPEC 8 "Said once", draft 31): below 700 px the rule and activity pages hide the breadcrumb for
-    // the sample too, so they have no control for it either (open question in REPORT-H17).
+    // H99 (SPEC 8 "Said once", draft 33): below 700 px the rule and activity pages carry "Open your account"
+    // where the breadcrumb is not shown, so the check applies to the stress test, the rule page and the
+    // activity page again; the comparison has no control below 700 px (REPORT-H15), as before.
     if (!opener) {
-      if (vp.width < 700 && ["#compare", "#rule", "#activity"].includes(hash)) continue;
+      if (vp.width < 700 && hash === "#compare") continue;
       fail(where, "no control opens the account dialog");
       continue;
     }

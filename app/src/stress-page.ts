@@ -99,6 +99,16 @@ export function foldButton(id: string, controls: string, lineId: string, line: s
 export const OPEN_ACCOUNT =
   '<div class="openaccount"><button class="lightbtn" id="openyouraccount">Open your account</button><p class="readonly note">Read-only: you enter a wallet address. No wallet is connected.</p></div>';
 
+/**
+ * The page head of the rule and activity pages (main.ts). H99 (SPEC 8 "Said once", line 158, draft 33): for
+ * the sample, where the breadcrumb is not shown (below 700 px, CSS), the head carries "Open your account" with
+ * the stress test's hint, so every page of the sample has a way to an own account at every width.
+ */
+export function headingHtml(name: string, accountLabel: string, demo: boolean, action = "", lede = ""): string {
+  const act = action || (demo ? `<div class="narrowopen">${OPEN_ACCOUNT}</div>` : "");
+  return `<div class="heading"><div><div class="trail">Phoenix <span>/</span> <button class="accountlink" id="accountlink">${accountLabel}</button></div><h1>${name}</h1>${lede ? `<p class="lede">${esc(lede)}</p>` : ""}</div>${act}</div>`;
+}
+
 export function stressPageHtml(i: StressPageInput): string {
   const folds = i.folds ?? { scenario: false, stops: false };
   const f = finding(i);
