@@ -1605,6 +1605,8 @@ for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", wi
     // stress test and the comparison. The stress test opens the dialog with "Open your account"; the
     // comparison has no control for it below 700 px, so that case is not run there (REPORT-H15).
     const opener = (await page.locator("#accountlink").isVisible()) ? "#accountlink" : (await page.locator("#openyouraccount").isVisible()) ? "#openyouraccount" : null;
+    // H88 (SPEC 8 "Said once", draft 31): below 700 px the rule and activity pages hide the breadcrumb for
+    // the sample too, so they have no control for it either (open question in REPORT-H17).
     if (!opener) {
       if (vp.width < 700 && ["#compare", "#rule", "#activity"].includes(hash)) continue;
       fail(where, "no control opens the account dialog");
@@ -1626,8 +1628,6 @@ for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", wi
     if (at.hash !== want) fail(where, `the address says ${at.hash || "#stress"}, the page is ${title}`);
     if (!at.busy || !at.text.includes("Loading account")) fail(where, "no loading state while the account loads");
     for (const v of ["Sample", "sample", "NVDA", "3.11", "5,900", "Armed", "Granted", "Executed"]) if (at.text.includes(v)) fail(where, `the loading page shows "${v}"`);
-    // H88 (SPEC 8 "Said once", draft 31): below 700 px the rule and activity pages hide the breadcrumb for
-    // the sample too, so they have no control for it either (open question in REPORT-H17).
     if (at.env !== "Loading account") fail(where, `the account indicator reads "${at.env}"`);
     for (const f of await plainChecks(page)) fail(where, f);
     if (hash === "#activity") await page.screenshot({ path: join(screens, `${vp.name}-activity-loading.png`), fullPage: true });

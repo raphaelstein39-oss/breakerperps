@@ -1,6 +1,6 @@
 # Mainnet facts
 
-Read-only from Solana mainnet over Helius RPC (`getMultipleAccounts`, commitment finalized) by `programs/breaker/examples/mainnet_facts.rs`, decoded with the rise-public account decoders at `930d600`. Global configuration `2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ` at slot 477160644; perp asset map `2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC` and arena headers at slot 477160644. Read on 2026-12-03 23:47 UTC (Unix 1796341621). No transaction was sent.
+Read-only from Solana mainnet over Solana's public RPC at `https://api.mainnet-beta.solana.com` (`getMultipleAccounts`, commitment finalized) by `programs/breaker/examples/mainnet_facts.rs`, decoded with the rise-public account decoders at `930d600`. Global configuration `2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ` at slot 477573984; perp asset map `2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC` and arena headers at slot 477573985. Read on 2026-12-05 00:24 UTC (Unix 1796430268). No transaction was sent.
 
 ## Arena accounts
 
@@ -141,7 +141,7 @@ Read-only from Solana mainnet over Helius RPC (`getMultipleAccounts`, commitment
 
 ## Liquidation fee
 
-Global configuration at slot 477160644, perp asset map at slot 477160644 (the same reads as above). Fields as rise-public `930d600` names them: `rust/accounts/src/global_config.rs` line 249 and the accessor after it, `rust/accounts/src/perp_asset_map/metadata.rs` lines 75, 76 and 125. A market's `liquidation_fee_bps` applies only if its `has_liquidation_fee_override` flag is set; otherwise the global default applies.
+Global configuration at slot 477573984, perp asset map at slot 477573985 (the same reads as above). Fields as rise-public `930d600` names them: `rust/accounts/src/global_config.rs` line 249 and the accessor after it, `rust/accounts/src/perp_asset_map/metadata.rs` lines 75, 76 and 125. A market's `liquidation_fee_bps` applies only if its `has_liquidation_fee_override` flag is set; otherwise the global default applies.
 
 - `global_liquidation_fee_bps`: 0
 - `liquidation_fee_exchange_portion_bps`: 0 (the share of each liquidation fee routed to the exchange fee pool)
@@ -152,3 +152,14 @@ Global configuration at slot 477160644, perp asset map at slot 477160644 (the sa
 | BTC | 1 | false | 0 | 0 |
 | ETH | 2 | false | 0 | 0 |
 | NVDA | 39 | false | 0 | 0 |
+
+## Transfer fee tiers
+
+Perp asset map at slot 477573985. Field `transfer_fee_tiers` as rise-public `930d600` names it: `rust/accounts/src/perp_asset_map/metadata.rs` lines 57-61 and 69, four tiers of (`position_size_limit` in base lots, `fee_rate` in basis points). The rate is the haircut on a transfer of a position to Phoenix's backstop. What the rate is applied to is not stated in rise-public; see `review/REPORT-LIQUIDATION.md`.
+
+| Symbol | asset_id | Tier 1 | Tier 2 | Tier 3 | Tier 4 | Lowest rate (bps) | Highest rate (bps) |
+|---|---|---|---|---|---|---|---|
+| SOL | 0 | 100000: 100 | 500000: 200 | 1000000: 300 | 10000000: 400 | 100 | 400 |
+| BTC | 1 | 100000: 100 | 500000: 200 | 1000000: 300 | 10000000: 400 | 100 | 400 |
+| ETH | 2 | 100000: 100 | 500000: 200 | 1000000: 300 | 10000000: 400 | 100 | 400 |
+| NVDA | 39 | 100000: 100 | 500000: 200 | 1000000: 300 | 10000000: 400 | 100 | 400 |

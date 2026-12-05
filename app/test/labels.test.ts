@@ -35,7 +35,7 @@ test("task 1: stress test: the sample always previews; an account previews until
 });
 
 test("task 1: the comparison is the sample's: it previews", () => {
-  expect(ruleLabels(comparePageHtml({ step: "outcome", nvdaTest: false, fee: null }))).toEqual(["Preview a rule"]);
+  expect(ruleLabels(comparePageHtml({ step: "outcome", nvdaTest: false, fee: { fee: null, haircut: null, readOn: null } }))).toEqual(["Preview a rule"]);
 });
 
 test("task 1: no page writes the label by hand", () => {

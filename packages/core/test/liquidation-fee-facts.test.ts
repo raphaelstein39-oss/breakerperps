@@ -5,7 +5,8 @@ import { LIQUIDATION_FEE } from "../src/liquidation-fee";
 
 // REPORT-H6 H35, REPORT-H7 task 5 (H45), SPEC 9 (draft 21): Phoenix's
 // liquidation fee as read from mainnet by programs/breaker/examples/mainnet_facts.rs
-// (run by the owner, slot 477160644, 2026-12-03 23:47 UTC). The constant in core
+// (run by the owner on 3 December; H96: run again on 5 December over Solana's public RPC, adding the
+// transfer fee tiers). The constant in core
 // must be the effective rate the facts file records for every market read, with
 // the slots, the date and the time of that read. No value here is typed from memory.
 
@@ -37,4 +38,19 @@ test("the constant in core is the recorded effective rate for every market read,
   const rows = [...section.matchAll(/^\| ([A-Z]+) \| \d+ \| (?:true|false) \| \d+ \| (\d+) \|$/gm)].map((m) => [m[1]!, Number(m[2])] as const);
   expect(rows.map(([sym]) => sym)).toEqual(["SOL", "BTC", "ETH", "NVDA"]);
   expect(Object.entries(fee.bps)).toEqual(rows.map(([sym, eff]) => [sym, eff]));
+});
+
+// H96 (SPEC 8.1 and 9, draft 32): the transfer fee tiers per market, from the same read.
+const tiersSection = facts.split("## Transfer fee tiers")[1] ?? "";
+test("H96: docs/MAINNET-FACTS.md records four transfer fee tiers per market, and core holds the same rates", () => {
+  expect(tiersSection).not.toBe("");
+  const rows = [...tiersSection.matchAll(/^\| ([A-Z]+) \| \d+ \| (\d+): (\d+) \| (\d+): (\d+) \| (\d+): (\d+) \| (\d+): (\d+) \| (\d+) \| (\d+) \|$/gm)];
+  expect(rows.map((m) => m[1])).toEqual(["SOL", "BTC", "ETH", "NVDA"]);
+  for (const m of rows) {
+    const rates = [m[3], m[5], m[7], m[9]].map(Number);
+    expect([m[1], rates]).toEqual([m[1], LIQUIDATION_FEE!.haircutTiersBps[m[1]!]!]);
+    expect([Number(m[10]), Number(m[11])]).toEqual([Math.min(...rates), Math.max(...rates)]);
+  }
+  expect(Object.keys(LIQUIDATION_FEE!.haircutTiersBps)).toEqual(["SOL", "BTC", "ETH", "NVDA"]);
+  expect(tiersSection).toContain(`Perp asset map at slot ${LIQUIDATION_FEE!.mapSlot}.`);
 });

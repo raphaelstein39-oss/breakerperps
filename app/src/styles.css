@@ -564,12 +564,12 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
 .stressgrid>.intro.band{grid-column:1/-1}
 .intro p{margin:0;font-size:16px}
 .intro .intromotto{font-weight:600}
+.intro .introtext{max-width:80ch}
 .intro a{text-decoration:underline;text-underline-offset:3px}
 .introside{display:flex;flex-wrap:wrap;align-items:center;column-gap:24px;min-width:0}
 .introside .programline{min-height:44px;display:flex;align-items:center;flex-wrap:wrap;column-gap:.3em}
 .introside .programline a,.introlinks a{min-height:24px;display:inline-flex;align-items:center;border-radius:4px}
 .introlinks{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;column-gap:24px}
-.intro .introtext{max-width:80ch}
 .introlinks li{font-size:16px;min-height:44px;display:flex;align-items:center}
 .howitworks{margin:0}
 .intro .howitworks>summary{display:list-item;min-height:44px;line-height:44px;width:fit-content;border-radius:4px;font-size:16px;font-weight:600;color:var(--text)}

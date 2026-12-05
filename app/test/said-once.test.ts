@@ -37,6 +37,6 @@ test("H78: Liquidation on Phoenix keeps heading, rate and date, and the sentence
   const block = html.split('<section aria-labelledby="liqtitle" class="card liqcost">')[1]!.split("</section>")[0]!;
   expect(block).toContain('<h2 id="liqtitle">Liquidation on Phoenix</h2>');
   expect(block).not.toContain("Below 1.00×");
-  expect(block).toMatch(/read from chain on \d+ December 2026, UTC/);
+  expect(block).toMatch(/Read from chain on \d+ December 2026\./);
   expect(block).toContain("No dollar amount is given for a liquidation");
 });

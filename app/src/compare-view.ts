@@ -7,7 +7,7 @@
 // rendered by main.ts and checked by tests.
 
 import { comparison, DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS, DEMO_STOPS, saleCost } from "../../packages/core/src/demo";
-import { LIQUIDATION_FEE, liquidationFeeRate, type LiquidationFeeRate } from "../../packages/core/src/liquidation-fee";
+import { LIQUIDATION_FEE, liquidationCharges, type LiquidationCharges } from "../../packages/core/src/liquidation-fee";
 import { evaluate, tripPoint, withRule } from "../../packages/core/src/stress";
 import type { ChartSpec } from "./chart";
 import { stressFinding } from "./findings";
@@ -139,20 +139,40 @@ function saleCostHtml(step: CompareStepId): string {
   );
 }
 
-/** The sample account's rate: read for SOL and NVDA on 3 December 2026 (docs/MAINNET-FACTS.md). */
-export const sampleFee = (): LiquidationFeeRate | null => liquidationFeeRate(LIQUIDATION_FEE, DEMO_ACCOUNT.positions.map((p) => p.symbol));
+/** The sample account's charges: read for SOL and NVDA (docs/MAINNET-FACTS.md, date in the constant). */
+export const sampleFee = (): LiquidationCharges => liquidationCharges(LIQUIDATION_FEE, DEMO_ACCOUNT.positions.map((p) => p.symbol));
+
+/** H96 (SPEC 8.1, draft 32): where the haircut was observed. A fixed observation, not a read; its date stays. */
+export const HAIRCUT_OBSERVED =
+  "Phoenix's public source does not say what the haircut applies to; in three transfers on 4 December 2026 it was 1% of the loss realised by the transfer.";
 
 /**
- * SPEC 8.1 and 9 (draft 21), REPORT-H7 task 5: the rate with the date it was read; at 0 the block
- * says so and does not speak of a fee being charged; no rate unless it was read for every market
- * in the account; never a dollar amount.
+ * SPEC 8.1 and 9 (draft 32), H96 (was REPORT-H7 task 5): the fee on a liquidation by market order and
+ * the haircut on a transfer to the backstop as its lowest and highest tier, with the date they were
+ * read; at 0 the fee is named as 0 and nothing speaks of it being charged; a value not read for every
+ * market of the account (or different between them) is not named; never a dollar amount.
  */
-function liquidationCostHtml(fee: LiquidationFeeRate | null): string {
-  const markets = fee ? fee.markets.join(" and ") : "";
-  const rate = !fee
-    ? "No liquidation fee rate is named here: it was not read from chain for every market in this account."
-    : `Phoenix's liquidation fee rate for ${markets} is ${fee.percent}${fee.bps > 0 ? " of the liquidated value" : ""} (read from chain on ${fee.readOn}, UTC).`;
-  return `<section aria-labelledby="liqtitle" class="card liqcost"><h2 id="liqtitle">Liquidation on Phoenix</h2><p>${esc(rate)} No dollar amount is given for a liquidation: how much Phoenix closes, and at what price, is not modelled.</p></section>`;
+export function liquidationCostText(c: LiquidationCharges): string {
+  const s: string[] = [];
+  s.push(
+    c.fee
+      ? `By market order: fee ${c.fee.percent}${c.fee.bps > 0 ? " of the liquidated value" : ""}.`
+      : "No fee for a liquidation by market order is named here: it was not read from chain for every market in this account.",
+  );
+  s.push(
+    !c.haircut
+      ? "No haircut on a transfer to the backstop is named here: it was not read from chain for every market in this account."
+      : c.haircut.lowBps === c.haircut.highBps
+        ? `By transfer to the backstop: haircut ${c.haircut.low} in every size tier.`
+        : `By transfer to the backstop: haircut ${c.haircut.low} in the lowest size tier, up to ${c.haircut.high} in the highest.`,
+  );
+  if (c.readOn) s.push(`Read from chain on ${c.readOn}.`);
+  if (c.haircut) s.push(HAIRCUT_OBSERVED);
+  s.push("No dollar amount is given for a liquidation: how much Phoenix closes, and at what price, is not modelled.");
+  return s.join(" ");
+}
+function liquidationCostHtml(c: LiquidationCharges): string {
+  return `<section aria-labelledby="liqtitle" class="card liqcost"><h2 id="liqtitle">Liquidation on Phoenix</h2><p>${keep(liquidationCostText(c))}</p></section>`;
 }
 
 /** The stops below the chart, in path order, with their state at the step in words. */
@@ -183,8 +203,8 @@ function stopsSentence(r: { names: string[]; of: number }, where: string): strin
 export interface ComparePageInput {
   step: CompareStepId;
   nvdaTest: boolean;
-  /** Phoenix's liquidation fee rate for the account's markets, null if none is named; the sample's if left out. */
-  fee?: LiquidationFeeRate | null;
+  /** What Phoenix charges in a liquidation for the account's markets (H96); the sample's if left out. */
+  fee?: LiquidationCharges;
   /** Whether the visitor opened the stops list below 700 px (REPORT-H15 task 6, H82). */
   stopsOpen?: boolean;
   /** The trail above the headline (main.ts passes the account link). */
@@ -238,7 +258,7 @@ export function comparePageHtml(i: ComparePageInput): string {
     `<div class="cmpactions"><button class="lightbtn" id="nvdatest" aria-pressed="${i.nvdaTest}">${i.nvdaTest ? "Back to the comparison path" : "Test NVDA at its stop"}</button>` +
     `<details class="foot-details"><summary>Simulation assumptions</summary><p class="note">${esc(ASSUMPTIONS)}</p></details></div></div>`;
   const right =
-    `<aside class="cmpside" aria-label="Collateral value and costs">${test ? "" : collateralHtml(i.step) + saleCostHtml(i.step)}${liquidationCostHtml(i.fee === undefined ? sampleFee() : i.fee)}` +
+    `<aside class="cmpside" aria-label="Collateral value and costs">${test ? "" : collateralHtml(i.step) + saleCostHtml(i.step)}${liquidationCostHtml(i.fee ?? sampleFee())}` +
     `<div class="sideactions"><button class="darkbtn" data-nav="rule">${ruleAction(false)}</button><button class="lightbtn" data-nav="stress">Back to stress test</button></div></aside>`;
   return `${head}${stepRow}<div class="cmpgrid">${left}${right}</div>`;
 }

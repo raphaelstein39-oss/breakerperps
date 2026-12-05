@@ -2,8 +2,9 @@
 // task 5). The rate is the market's override if one is set, otherwise the global
 // default (rise-public 930d600: rust/accounts/src/global_config.rs line 249,
 // rust/accounts/src/perp_asset_map/metadata.rs lines 75, 76 and 125). The values
-// come only from programs/breaker/examples/mainnet_facts.rs, run by the owner and
-// recorded in docs/MAINNET-FACTS.md with slot and date;
+// come only from programs/breaker/examples/mainnet_facts.rs (read-only; run by the
+// owner until 3 December, on 5 December by the agent over Solana's public RPC, H96)
+// and recorded in docs/MAINNET-FACTS.md with slot and date;
 // test/liquidation-fee-facts.test.ts checks that this constant is what that file
 // records. The values can change on chain, so the app names a rate only with the
 // date it was read and only for markets that were read.
@@ -19,15 +20,21 @@ export interface LiquidationFee {
   mapSlot: number;
   /** Effective rate in basis points of the liquidated value, per market read. */
   bps: Record<string, number>;
+  /**
+   * H96 (SPEC 8.1 and 9, draft 32): the haircut on a transfer to Phoenix's backstop, the four
+   * `transfer_fee_tiers` rates in basis points from the smallest size tier up, per market read.
+   */
+  haircutTiersBps: Record<string, number[]>;
 }
 
-/** docs/MAINNET-FACTS.md, "Liquidation fee": global default 0 bps, no market override. */
+/** docs/MAINNET-FACTS.md, "Liquidation fee" (global default 0 bps, no market override) and "Transfer fee tiers". */
 export const LIQUIDATION_FEE: LiquidationFee | null = {
-  readOn: "2026-12-03",
-  readAt: "23:47 UTC",
-  configSlot: 477160644,
-  mapSlot: 477160644,
+  readOn: "2026-12-05",
+  readAt: "00:24 UTC",
+  configSlot: 477573984,
+  mapSlot: 477573985,
   bps: { SOL: 0, BTC: 0, ETH: 0, NVDA: 0 },
+  haircutTiersBps: { SOL: [100, 200, 300, 400], BTC: [100, 200, 300, 400], ETH: [100, 200, 300, 400], NVDA: [100, 200, 300, 400] },
 };
 
 export interface LiquidationFeeRate {
@@ -55,4 +62,40 @@ export function liquidationFeeRate(f: LiquidationFee | null, markets: string[]):
   if (rates.some((r) => r !== bps)) return null;
   const [y, m, d] = f.readOn.split("-").map(Number) as [number, number, number];
   return { bps, percent: `${Number((bps / 100).toFixed(2))}%`, readOn: `${d} ${MONTHS[m - 1]} ${y}`, markets: [...markets] };
+}
+
+export interface LiquidationCharges {
+  /** The market-order fee, if read and the same for every market of the account. */
+  fee: { bps: number; percent: string } | null;
+  /** The haircut's lowest and highest tier, if read and the same schedule for every market of the account. */
+  haircut: { lowBps: number; highBps: number; low: string; high: string } | null;
+  /** "5 December 2026" (UTC), the date of the read; null if nothing is named. */
+  readOn: string | null;
+}
+
+const pct = (bps: number) => `${Number((bps / 100).toFixed(2))}%`;
+
+/**
+ * H96 (SPEC 8.1 and 9, draft 32): what Phoenix charges in a liquidation, for the account's markets.
+ * A value that was not read for every market, or differs between them, is not named.
+ */
+export function liquidationCharges(f: LiquidationFee | null, markets: string[]): LiquidationCharges {
+  const rate = liquidationFeeRate(f, markets);
+  const fee = rate ? { bps: rate.bps, percent: rate.percent } : null;
+  let haircut: LiquidationCharges["haircut"] = null;
+  if (f && markets.length > 0) {
+    const schedules = markets.map((m) => f.haircutTiersBps[m]);
+    const first = schedules[0];
+    if (first && first.length > 0 && schedules.every((t) => t !== undefined && t.length === first.length && t.every((x, k) => x === first[k]))) {
+      const lowBps = Math.min(...first);
+      const highBps = Math.max(...first);
+      haircut = { lowBps, highBps, low: pct(lowBps), high: pct(highBps) };
+    }
+  }
+  let readOn: string | null = null;
+  if (f && (fee || haircut)) {
+    const [y, m, d] = f.readOn.split("-").map(Number) as [number, number, number];
+    readOn = `${d} ${MONTHS[m - 1]} ${y}`;
+  }
+  return { fee, haircut, readOn };
 }

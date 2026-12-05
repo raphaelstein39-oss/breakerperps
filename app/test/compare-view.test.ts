@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
-import type { LiquidationFeeRate } from "../../packages/core/src/liquidation-fee";
+import { LIQUIDATION_FEE, type LiquidationCharges } from "../../packages/core/src/liquidation-fee";
+
+// H96: nothing read for the account's markets.
+const NOT_READ: LiquidationCharges = { fee: null, haircut: null, readOn: null };
 import { comparison, saleCost } from "../../packages/core/src/demo";
 import { compareChart, compareHeadline, comparePageHtml as compareMarkup, compareSteps, nvdaAtStop, type CompareStepId } from "../src/compare-view";
 
@@ -16,7 +19,7 @@ const comparePageHtml = (i: Parameters<typeof compareMarkup>[0]) => unkeep(compa
 // packages/core's model; a difference is the difference of the values shown.
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(Number(c))).replace(/\s+/g, " ").trim();
-const page = (step: CompareStepId, fee: LiquidationFeeRate | null = null) => comparePageHtml({ step, nvdaTest: false, fee });
+const page = (step: CompareStepId, fee: LiquidationCharges = NOT_READ) => comparePageHtml({ step, nvdaTest: false, fee });
 const block = (html: string, cls: string) => text((html.split(`class="${cls}"`)[1] ?? "").replace(/^[^>]*>/, "").split("</section>")[0]!);
 const STEPS: CompareStepId[] = ["start", "sale", "outcome"];
 
@@ -86,30 +89,38 @@ test("H33: what the sale cost, from the model", () => {
   expect(Math.round(c.backAtStart.without) - Math.round(c.backAtStart.with)).toBe(437);
 });
 
-// REPORT-H7 task 5 (H45), SPEC 8.1 and 9 (draft 21): the rate with the date it was read; at 0 the block
-// says so and does not speak of a fee being charged; no rate unless read for every market; never a dollar amount.
+// H96 (SPEC 8.1 and 9, draft 32; was REPORT-H7 task 5, H45): the market-order fee and the haircut's lowest
+// and highest tier, with the date of the read; at 0 the fee is named as 0 and not as charged; a value not
+// read for every market is not named; the observation sentence; never a dollar amount.
 const ENDING = "No dollar amount is given for a liquidation: how much Phoenix closes, and at what price, is not modelled.";
-test("H45: what a liquidation costs, rate 0 read for every market", () => {
-  const t = block(page("outcome", { bps: 0, percent: "0%", readOn: "3 December 2026", markets: ["SOL", "NVDA"] }), "card liqcost");
-  expect(t).toBe(`Liquidation on Phoenix Phoenix's liquidation fee rate for SOL and NVDA is 0% (read from chain on 3 December 2026, UTC). ${ENDING}`);
-  expect(t).not.toMatch(/charge|fee on|\$/);
+const OBSERVED = "Phoenix's public source does not say what the haircut applies to; in three transfers on 4 December 2026 it was 1% of the loss realised by the transfer.";
+const HAIRCUT = { lowBps: 100, highBps: 400, low: "1%", high: "4%" };
+test("H96: fee 0 and the haircut's tiers, read for every market (the SPEC's sample)", () => {
+  const t = block(page("outcome", { fee: { bps: 0, percent: "0%" }, haircut: HAIRCUT, readOn: "4 December 2026" }), "card liqcost");
+  expect(t).toBe(`Liquidation on Phoenix By market order: fee 0%. By transfer to the backstop: haircut 1% in the lowest size tier, up to 4% in the highest. Read from chain on 4 December 2026. ${OBSERVED} ${ENDING}`);
+  expect(t).not.toMatch(/charge|fee on|\$|prevent/);
 });
 
-test("H45: what a liquidation costs, a rate above 0", () => {
-  const t = block(page("outcome", { bps: 250, percent: "2.5%", readOn: "3 December 2026", markets: ["SOL", "NVDA"] }), "card liqcost");
-  expect(t).toBe(`Liquidation on Phoenix Phoenix's liquidation fee rate for SOL and NVDA is 2.5% of the liquidated value (read from chain on 3 December 2026, UTC). ${ENDING}`);
+test("H96: a market-order fee above 0", () => {
+  const t = block(page("outcome", { fee: { bps: 250, percent: "2.5%" }, haircut: HAIRCUT, readOn: "4 December 2026" }), "card liqcost");
+  expect(t).toStartWith("Liquidation on Phoenix By market order: fee 2.5% of the liquidated value. By transfer to the backstop:");
   expect(t).not.toMatch(/charge|\$/);
 });
 
-test("H45: what a liquidation costs, a market not read: no rate", () => {
+test("H96: a value not read for every market is not named", () => {
   const t = block(page("outcome"), "card liqcost");
-  expect(t).toBe(`Liquidation on Phoenix No liquidation fee rate is named here: it was not read from chain for every market in this account. ${ENDING}`);
-  expect(t).not.toMatch(/charge|\d%|\$/);
+  expect(t).toBe(`Liquidation on Phoenix No fee for a liquidation by market order is named here: it was not read from chain for every market in this account. No haircut on a transfer to the backstop is named here: it was not read from chain for every market in this account. ${ENDING}`);
+  expect(t).not.toMatch(/charge|\d%|\$|Read from chain/);
+  const feeOnly = block(page("outcome", { fee: { bps: 0, percent: "0%" }, haircut: null, readOn: "4 December 2026" }), "card liqcost");
+  expect(feeOnly).toBe(`Liquidation on Phoenix By market order: fee 0%. No haircut on a transfer to the backstop is named here: it was not read from chain for every market in this account. Read from chain on 4 December 2026. ${ENDING}`);
 });
 
-test("H45: the sample's comparison names the rate read on 3 December 2026", () => {
-  expect(block(comparePageHtml({ step: "outcome", nvdaTest: false }), "card liqcost")).toContain("Phoenix's liquidation fee rate for SOL and NVDA is 0% (read from chain on 3 December 2026, UTC).");
+test("H96: the sample's comparison names both values with the date of the read in core", () => {
+  const t = block(comparePageHtml({ step: "outcome", nvdaTest: false }), "card liqcost");
+  expect(t).toMatch(/^Liquidation on Phoenix By market order: fee 0%\. By transfer to the backstop: haircut 1% in the lowest size tier, up to 4% in the highest\. Read from chain on \d{1,2} December 2026\. /);
+  expect(t).toContain(`Read from chain on ${Number(LIQUIDATION_FEE!.readOn.slice(8))} December 2026.`);
 });
+
 
 test("H45: no page says that Phoenix charges a fee", () => {
   const src = new URL("../src/", import.meta.url);
@@ -170,7 +181,7 @@ test("the NVDA stop test is its own state: its own context, heading and readings
   // NVDA alone also takes the buffer below 2.20×: the rule sells 200 SOL at NVDA −3.5%.
   expect([t.without.value, t.without.text]).toEqual(["1.78×", "Below the trigger, nothing sold"]);
   expect([t.with.value, t.with.text]).toEqual(["2.09×", "After selling 200 of 400 SOL at NVDA −3.5%"]);
-  const html = comparePageHtml({ step: "outcome", nvdaTest: true, fee: null });
+  const html = comparePageHtml({ step: "outcome", nvdaTest: true, fee: NOT_READ });
   expect(html).not.toContain('id="cchart"');
   for (const stale of ["0.91×", "1.39×", "$1,642", "$2,128"]) expect(text(html)).not.toContain(stale);
   for (const want of ["NVDA −5.0% / SOL 0.0%", "NVDA reaches its stop level; SOL does not", "1.78×", "2.09×", "Stop level reached"]) expect(text(html)).toContain(want);
@@ -223,11 +234,11 @@ test("H57: the start step's cost block is worded for a sale still to come", () =
 // Reverses H57's "the NVDA test keeps the cost block as it was"; the comparison's steps keep it.
 test("H76: the NVDA test has no block on what the sale cost, whichever step it was opened from", () => {
   for (const step of STEPS) {
-    const html = comparePageHtml({ step, nvdaTest: true, fee: null });
+    const html = comparePageHtml({ step, nvdaTest: true, fee: NOT_READ });
     expect(html).not.toContain("salecost");
     expect(text(html)).not.toMatch(/What the sale (will )?cost/);
     expect(html).toContain('class="card liqcost"');
-    expect(comparePageHtml({ step, nvdaTest: false, fee: null })).toContain('class="card salecost"');
+    expect(comparePageHtml({ step, nvdaTest: false, fee: NOT_READ })).toContain('class="card salecost"');
   }
 });
 
