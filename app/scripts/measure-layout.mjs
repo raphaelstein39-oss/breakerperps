@@ -867,6 +867,10 @@ const CONTROL_KINDS = [
   ["summary", "main summary"],
   // REPORT-H15 task 6 (H82).
   ["fold line", "main .foldbtn"],
+  // H108 (SPEC 8 "First visit", line 150, draft 34): "How it works" in the header from 1200 px and as a
+  // link below the stress test's buttons below that; visible hover, press and a 2 px focus ring.
+  ["header help", "header .howhead"],
+  ["help link", "main .howlink"],
 ];
 const controlInventory = new Map();
 
@@ -1090,9 +1094,9 @@ async function eventRows(page) {
 const actionLabels = new Map();
 async function collectActions(page, where) {
   const found = await page.evaluate(() =>
-    [...document.querySelectorAll("main button[data-nav], #dialog button[data-nav], main #openaccount, main #openyouraccount")]
+    [...document.querySelectorAll("main button[data-nav], #dialog button[data-nav], main #openaccount, main #openyouraccount, [data-howitworks]")]
       .filter((b) => b.getBoundingClientRect().width > 0)
-      .map((b) => [b.dataset.nav ? `go to ${b.dataset.nav}` : "open an account", b.textContent.trim()]),
+      .map((b) => [b.dataset.nav ? `go to ${b.dataset.nav}` : b.matches("[data-howitworks]") ? "open How it works" : "open an account", b.textContent.trim()]),
   );
   for (const [action, label] of found) {
     if (!actionLabels.has(action)) actionLabels.set(action, new Map());

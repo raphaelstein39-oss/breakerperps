@@ -236,3 +236,18 @@ test("H104/H107: the line binds Try again through its own element and can give t
   expect(g.el.hidden).toBe(true);
   expect(g.el.innerHTML).toBe("");
 });
+
+// H106 (Auftrag H20, arm dialog at 390x844, read-only browser run): the line in the arm dialog stood below the
+// dialog's visible part (y 815-901, the dialog ends at 832). A line that is shown brings itself into view
+// within its scrolling box ("nearest": no move when it is visible already); a cleared line does not move.
+test("H106: a line that is shown brings itself into view; a cleared one does not", () => {
+  const f = fakeLine();
+  const calls: unknown[] = [];
+  const el = Object.assign(f.el, { scrollIntoView: (o: unknown) => calls.push(o) });
+  paintWaitLine(el, { kind: "slow", wallet: "Phantom" }, () => {});
+  expect(calls).toEqual([{ block: "nearest" }]);
+  paintWaitLine(el, { kind: "failed", wallet: "Phantom", text: "Phantom did not connect. Nothing was signed." }, () => {});
+  expect(calls.length).toBe(2);
+  paintWaitLine(el, null, () => {});
+  expect(calls.length).toBe(2);
+});

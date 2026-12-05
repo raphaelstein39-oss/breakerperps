@@ -97,6 +97,7 @@ a{color:inherit}
 .howhead{display:none}
 @media (min-width:1200px){.head .howhead{display:inline-flex;align-items:center;margin-left:auto;min-height:32px;padding:0 2px;font:inherit;font-size:14px;color:var(--on-dark-2);background:none;border:0;border-radius:4px;cursor:pointer;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px;white-space:nowrap}}
 .head .howhead:hover{color:var(--on-dark);text-decoration-color:currentColor}
+.head .howhead:active{color:var(--with);text-decoration-color:currentColor}
 .head .howhead:focus-visible{outline:2px solid var(--with);outline-offset:2px}
 @media (min-width:1200px){.head .howhead+.env{margin-left:-12px}}
 .env{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font-size:14px;color:var(--on-dark-2)}
@@ -574,6 +575,7 @@ dialog::backdrop{background:var(--dark-0);opacity:.55}
 .howbelow{margin:16px 0 0}
 .howlink{font:inherit;font-size:14px;font-weight:400;color:var(--text-2);background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer;border-radius:4px;min-height:24px;white-space:nowrap}
 .howlink:hover{color:var(--link-hover);text-decoration-thickness:2px}
+.howlink:active{color:var(--diff-text);background:var(--hover-bg)}
 @media (min-width:1200px){.howbelow{display:none}}
 @media (min-width:1200px){.buffernow .nowliq{display:none}}
 @media (min-width:1200px){

@@ -55,6 +55,7 @@ interface LineEl {
   className: string;
   hidden: boolean;
   querySelector(sel: string): { addEventListener(type: string, fn: () => void): void; focus(): void } | null;
+  scrollIntoView?(o: { block: "nearest" }): void;
 }
 
 /** Writes the line into its slot and binds "Try again" through that slot; `focus` gives the focus back (H107). */
@@ -64,6 +65,9 @@ export function paintWaitLine(el: LineEl | null, s: LineState, onRetry: () => vo
   el.hidden = !v;
   el.className = v ? v.cls : "waitline";
   el.innerHTML = v ? v.html : "";
+  // H106: visible without scrolling, also where the line stands at the foot of a tall dialog (the arm dialog
+  // at 390x844); "nearest" leaves it where it is when it is in view already.
+  if (v) el.scrollIntoView?.({ block: "nearest" });
   const b = el.querySelector(".tryagain");
   if (!b) return;
   b.addEventListener("click", onRetry);
