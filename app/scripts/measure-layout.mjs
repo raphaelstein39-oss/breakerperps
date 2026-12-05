@@ -1613,7 +1613,9 @@ for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", wi
     const opener = (await page.locator("#accountlink").isVisible()) ? "#accountlink" : (await page.locator("#openyouraccount").isVisible()) ? "#openyouraccount" : null;
     // H99 (SPEC 8 "Said once", draft 33): below 700 px the rule and activity pages carry "Open your account"
     // where the breadcrumb is not shown, so the check applies to the stress test, the rule page and the
-    // activity page again; the comparison has no control below 700 px (REPORT-H15), as before.
+    // activity page again. The comparison gets no control below 700 px (owner, Nachtrag 24; SPEC names three
+    // pages): it is opened from the stress test and leads back there by "Back to stress test" and the bottom
+    // navigation, where the button stands.
     if (!opener) {
       if (vp.width < 700 && hash === "#compare") continue;
       fail(where, "no control opens the account dialog");

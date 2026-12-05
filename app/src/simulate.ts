@@ -22,7 +22,7 @@ const STATE: Record<SignedAction, string> = {
   revoke: "Your wallet was not asked to sign; the permission stays granted.",
 };
 
-export const NO_SIMULATION = "The transaction could not be simulated first: the RPC did not answer.";
+export const NO_SIMULATION = "The transaction could not be simulated first: the RPC did not answer or returned an error.";
 export const BLOCKHASH_UNKNOWN = "The transaction could not be simulated first: the RPC node does not know its blockhash yet.";
 
 /**

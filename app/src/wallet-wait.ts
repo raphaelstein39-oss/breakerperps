@@ -18,7 +18,7 @@ const realTimers: Timers = {
 };
 
 export const slowLineHtml = (walletName: string) =>
-  `${esc(walletName)} has not answered for 8 seconds. Unlock it or answer in its window, or try again. <button class="lightbtn" id="tryagain">Try again</button>`;
+  `${esc(walletName)} has not answered yet. Unlock it or answer in its window, or try again. <button class="lightbtn" id="tryagain">Try again</button>`;
 
 /**
  * The line on the page while a connect waits: kept here, not only in the DOM, so that a re-render of the page

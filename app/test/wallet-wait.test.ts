@@ -91,6 +91,7 @@ test("H101: the line survives a re-render of the page and goes when cleared", ()
 
 test("H101: the line names the wallet and offers Try again", () => {
   expect(slowLineHtml("Phantom")).toBe(
-    'Phantom has not answered for 8 seconds. Unlock it or answer in its window, or try again. <button class="lightbtn" id="tryagain">Try again</button>',
+    // Nachtrag 24: no number of seconds, which stops being true while the page keeps waiting.
+    'Phantom has not answered yet. Unlock it or answer in its window, or try again. <button class="lightbtn" id="tryagain">Try again</button>',
   );
 });

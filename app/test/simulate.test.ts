@@ -78,7 +78,8 @@ test("H98: a simulation that cannot be run is said, and the wallet is still aske
   });
   expect(await simulateThenSign(new Uint8Array([1]), "disarm", f.deps)).toBe("SIG");
   expect(f.log).toEqual(["simulate 1", `waiting ${NO_SIMULATION}`, "sign 1"]);
-  expect(NO_SIMULATION).toBe("The transaction could not be simulated first: the RPC did not answer.");
+  // Nachtrag 24: a JSON-RPC error counts as not runnable too, and the sentence says so.
+  expect(NO_SIMULATION).toBe("The transaction could not be simulated first: the RPC did not answer or returned an error.");
 });
 
 // Draft 33 (Nachtrag 23, change a): a blockhash the RPC node does not know yet counts as a simulation that
