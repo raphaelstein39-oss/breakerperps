@@ -13,6 +13,12 @@
 // Every raw answer, unshortened, goes to <out>/expect.jsonl and <out>/page-<w>x<h>.jsonl. A status other than
 // 200 means "not run", not a deviation.
 //
+// H22 (Nachtrag 28, SPEC 8.3 draft 35): the titles from the logs are checks, no longer deviations: every
+// execution's log row carries its title (H118), one receipt stands for the newest execution with the same title
+// (H117); dollar values below $100 show cents (H119); the snapshot says "Phoenix risk tier: <word>" as the
+// page's own trader/state answer gives it, underscores as spaces (H120); the Rule line says "Executed once"
+// and beside it "The rule is used up. To stay protected, arm a new rule." (H121).
+//
 // Usage: node activity-check.mjs <dist> <out dir> <screens dir>   (EXPECT_WRONG=1: one expected value made
 // wrong on purpose, to show the check can fail)
 import { createServer } from "node:http";
@@ -43,7 +49,6 @@ const TRIPS = [
 ];
 const failures = [];
 const passes = [];
-const deviations = [];
 const notRun = [];
 const fail = (w, x) => failures.push(`${w}: ${x}`);
 const pass = (w, x) => passes.push(`${w}: ${x}`);
@@ -209,8 +214,8 @@ try {
       await page.waitForTimeout(1500);
       await page.evaluate(() => document.fonts.ready);
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({ path: join(screens, `H21-activity-demo-${where}-top.png`) });
-      await page.screenshot({ path: join(screens, `H21-activity-demo-${where}-full.png`), fullPage: true });
+      await page.screenshot({ path: join(screens, `H22-activity-demo-${where}-top.png`) });
+      await page.screenshot({ path: join(screens, `H22-activity-demo-${where}-full.png`), fullPage: true });
       const got = await page.evaluate(() => {
         const t = (e) => e?.innerText.trim().replace(/\s+/g, " ") ?? null;
         const pairs = Object.fromEntries([...document.querySelectorAll("#main .pair, #main .statusline, #main .row")].map((r) => [t(r.firstElementChild), t(r.lastElementChild)]));
@@ -219,9 +224,11 @@ try {
           href: e.querySelector("a.txlink")?.getAttribute("href") ?? null, text: t(e.querySelector("a.txlink")), time: t(e.querySelector(".txtime")),
         }));
         const receipts = [...document.querySelectorAll("#main .receipt")].map((r) => ({ title: t(r.querySelector("h2")), vals: [...r.querySelectorAll(".receiptvals b")].map(t), pairs: Object.fromEntries([...r.querySelectorAll(".pair")].map((p) => [t(p.querySelector("span")), t(p.querySelector("b"))])), href: r.querySelector("a.txlink")?.getAttribute("href") ?? null, time: t(r.querySelector(".txtime")), text: t(r) }));
-        return { main: document.querySelector("#main").innerText, events, receipts };
+        const statuslines = [...document.querySelectorAll("#main .statusline")].map((l) => ({ label: t(l.querySelector("span")), value: t(l.querySelector("b")), hint: t(l.querySelector(".hint")) }));
+        const snapshot = t(document.querySelector("#main .snapshot .note"));
+        return { main: document.querySelector("#main").innerText, events, receipts, statuslines, snapshot };
       });
-      out[where] = { events: got.events, receipts: got.receipts.map(({ text, ...r }) => r) };
+      out[where] = { events: got.events, receipts: got.receipts.map(({ text, ...r }) => r), statuslines: got.statuslines, snapshot: got.snapshot };
       await writeFile(join(outDir, `page-text-${where}.txt`), got.main);
       if (statuses.some((s) => s !== 200)) { notRun.push(`${where}: an answer was not 200 (${[...new Set(statuses)].join(",")}); the page's values are not checked`); await ctx.close(); continue; }
       const main = got.main;
@@ -231,11 +238,18 @@ try {
         else pass(where, `${label}: ${value}`);
       }
       // Each execution: detail with both buffers, time, link, arming.
-      const tripRows = got.events.filter((e) => e.title === "Position reduced");
+      // H117/H118 (SPEC 8.3 draft 35): one receipt, for the newest execution; every execution's log row
+      // carries the title from its log ("Sold 0.04 of 0.26 SOL"). The rows are found by their link.
+      const newest = [...expected.trips].sort((x, y) => y.slot - x.slot)[0];
+      if (got.receipts.length !== 1) fail(where, `${got.receipts.length} receipts, expected one, for the newest execution`);
+      else if (got.receipts[0].href !== newest.href) fail(where, `the receipt links ${got.receipts[0].href}, expected the newest execution ${newest.href}`);
+      else pass(where, `one receipt, for the newest execution ${newest.text}`);
       for (const t of expected.trips) {
-        const row = tripRows.find((e) => e.href === t.href);
+        const row = got.events.find((e) => e.href === t.href);
         const w2 = `${where} ${t.text}`;
         if (!row) { fail(w2, "no log row links this execution"); continue; }
+        if (row.title !== t.title) fail(w2, `log row title ${JSON.stringify(row.title)}, expected ${JSON.stringify(t.title)} (from its log)`);
+        else pass(w2, `log row title "${row.title}"`);
         if (row.detail !== t.detail) fail(w2, `detail ${JSON.stringify(row.detail)}, expected ${JSON.stringify(t.detail)}`);
         else pass(w2, `detail ${JSON.stringify(row.detail)}`);
         if (row.text !== t.text) fail(w2, `link text ${row.text}, expected ${t.text}`);
@@ -246,11 +260,11 @@ try {
         const wantTag = isCurrent ? null : `Earlier arming (nonce ${nonce})`;
         if (row.tag !== wantTag) fail(w2, `arming tag ${JSON.stringify(row.tag)}, expected ${JSON.stringify(wantTag)} (its delegate belongs to nonce ${nonce})`);
         else pass(w2, `bound to the arming of nonce ${nonce}${isCurrent ? " (the current rule)" : ""}`);
-        // The title the order and SPEC 8.3 name ("Sold 200 of 400 SOL").
+        // The receipt, for the newest execution only (SPEC 8.3 draft 35), with the same title.
         const titled = got.receipts.find((r) => r.href === t.href);
-        if (!titled) deviations.push(`${w2}: no receipt for this execution; the order expects the title "${t.title}" (it is only a log row: "Position reduced")`);
+        if (!titled) { if (t === newest) fail(w2, `no receipt for the newest execution; expected the title "${t.title}"`); }
         else {
-          if (titled.title !== t.title) deviations.push(`${w2}: receipt title "${titled.title}", the order and SPEC 8.3 ("Sold 200 of 400 SOL") expect "${t.title}"`);
+          if (titled.title !== t.title) fail(w2, `receipt title "${titled.title}", expected "${t.title}" (from its log)`);
           else pass(w2, `receipt title "${titled.title}"`);
           const [b, a] = t.buffers.split(" → ");
           if (titled.vals[0] !== b || titled.vals[1] !== a) fail(w2, `receipt buffers ${titled.vals.join(" → ")}, expected ${t.buffers}`);
@@ -273,6 +287,28 @@ try {
           }
         }
       }
+      // H119: every dollar value on the page below $100 shows cents (exactly two decimals).
+      const dollars = [...main.matchAll(/(−|-)?\$([\d,]+(?:\.\d+)?)/g)].map((x) => ({ s: x[0], v: Number(x[2].replace(/,/g, "")), dp: (x[2].split(".")[1] ?? "").length }));
+      const wrong = dollars.filter((d) => Math.round(d.v * 100) < 10000 && d.dp !== 2);
+      if (wrong.length) fail(where, `dollar values below $100 without cents: ${wrong.map((d) => d.s).join(", ")}`);
+      else pass(where, `${dollars.length} dollar values, those below $100 with cents: ${dollars.filter((d) => d.dp === 2).map((d) => d.s).join(", ") || "none"}`);
+      // H120: Phoenix's risk tier as words with its source, against the raw trader/state answer the page itself read.
+      const stateAnswers = (await readFile(LOG, "utf8")).split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.phoenix?.includes("/v1/trader/state/"));
+      // The trader account of subaccount 0 (the page's account): snapshot.subaccounts[0].margin.riskTier.
+      const apiTier = stateAnswers.length ? JSON.parse(stateAnswers.at(-1).answer)?.snapshot?.subaccounts?.[0]?.margin?.riskTier ?? null : null;
+      if (!apiTier) notRun.push(`${where}: no riskTier in the page's trader/state answer; H120 not checked`);
+      else {
+        const want = `Phoenix risk tier: ${apiTier.replace(/_/g, " ")}.`;
+        if (!got.snapshot?.includes(want)) fail(where, `snapshot ${JSON.stringify(got.snapshot)}, expected it to contain ${JSON.stringify(want)} (API riskTier "${apiTier}")`);
+        else pass(where, `"${want}" (API riskTier "${apiTier}")`);
+        if (/Risk tier|_/.test(got.snapshot ?? "")) fail(where, `the snapshot still shows the raw form: ${JSON.stringify(got.snapshot)}`);
+      }
+      // H121: beside "Executed once", in the same status line, the sentence on the used-up rule.
+      const USED_UP = "The rule is used up. To stay protected, arm a new rule.";
+      const ruleLineGot = got.statuslines.find((l) => l.label === "Rule");
+      if (ruleLineGot?.value !== "Executed once" || ruleLineGot?.hint !== USED_UP) fail(where, `the Rule line is ${JSON.stringify(ruleLineGot)}, expected "Executed once" with "${USED_UP}"`);
+      else pass(where, `Rule: Executed once, beside it "${USED_UP}"`);
+      if (main.split(USED_UP).length - 1 !== 1) fail(where, `"${USED_UP}" appears ${main.split(USED_UP).length - 1} times, expected once`);
       // Newest first: the page's linked rows in the order of the chain (by slot, newest first).
       const pageOrder = got.events.map((e) => e.href?.split("/").pop()).filter(Boolean);
       const chainOrder = expected.order.filter((s) => pageOrder.includes(s));
@@ -287,9 +323,8 @@ try {
 }
 console.log(JSON.stringify(out, null, 1));
 for (const p of passes) console.log(`ok   ${p}`);
-for (const d of deviations) console.log(`DEVIATION ${d}`);
 for (const n of notRun) console.log(`NOT RUN ${n}`);
 for (const f of failures) console.log(`FAIL ${f}`);
-const bad = failures.length + deviations.length;
-console.log(bad ? `FAIL ${failures.length} checks, ${deviations.length} deviations` : notRun.length ? `PASS with ${notRun.length} not run` : "PASS activity checks");
+const bad = failures.length;
+console.log(bad ? `FAIL ${failures.length} checks` : notRun.length ? `PASS with ${notRun.length} not run` : "PASS activity checks");
 process.exit(bad ? 1 : notRun.length ? 3 : 0);
