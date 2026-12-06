@@ -12,7 +12,13 @@
 // part 3 the forwarding of getLatestBlockhash is held while the test answers an older connect late.
 // Nothing is signed or sent; no key; no env file.
 //
-// Usage: node arm-check.mjs <dist> <out dir> [scenarios, comma-separated: line,late,reopen,signer]
+// H131 (Auftrag H24, SPEC 8 "Controls answer", draft 38), scenario "nowallet": the arm dialog without any wallet in the
+// browser. At 390x844 with a touch screen (pointer: coarse): the phone sentence and a link "Open in Phantom" to
+// https://phantom.app/ul/browse/<url>?ref=<origin>, at least 44 px high, nothing wider than the window, the page
+// stays where it is. At 390x844 touch with the test wallet: no link to Phantom. At 1440x900 with a mouse and no
+// wallet: the sentence as before, no link.
+//
+// Usage: node arm-check.mjs <dist> <out dir> [scenarios, comma-separated: line,late,reopen,signer,nowallet]
 import { createServer } from "node:http";
 import { readFile, mkdir, appendFile, writeFile } from "node:fs/promises";
 import { extname, join, dirname } from "node:path";
@@ -24,7 +30,7 @@ if (!dist || !outDir) {
   console.error("usage: node arm-check.mjs <dist> <out dir> [scenarios]");
   process.exit(2);
 }
-const want = new Set((only ?? "line,late,reopen,signer").split(","));
+const want = new Set((only ?? "line,late,reopen,signer,nowallet").split(","));
 await mkdir(outDir, { recursive: true });
 const LOG = join(outDir, "arm-check.jsonl");
 await writeFile(LOG, "");
@@ -64,9 +70,10 @@ const out = {};
 let phoenixChain = Promise.resolve();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function setup(browser, where, w, h, { wallets = ["Testwallet"], clock = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h } });
-  await ctx.addInitScript(`window.__twNames=${JSON.stringify(wallets)};window.__twSkipInitial=false;` + FAKE + SIGNED_BY);
+// wallets null: no test wallet in the browser (H131); touch: a phone's context, main pointer coarse.
+async function setup(browser, where, w, h, { wallets = ["Testwallet"], clock = false, touch = false } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...(touch ? { hasTouch: true, isMobile: true } : {}) });
+  if (wallets) await ctx.addInitScript(`window.__twNames=${JSON.stringify(wallets)};window.__twSkipInitial=false;` + FAKE + SIGNED_BY);
   const rpcLog = [];
   const gate = { hold: false, release: null, waiting: null };
   await ctx.route("**/*", async (route) => {
@@ -299,6 +306,93 @@ try {
     }
     if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
     await ctx.close();
+  }
+  // H131: the arm dialog without a wallet in the browser.
+  if (want.has("nowallet")) {
+    const SENT = "No Solana wallet was found in this browser. On a phone, open Breaker in your wallet app's browser.";
+    const OLD = "No Solana wallet that supports the Wallet Standard was found in this browser.";
+    const read = (page) =>
+      page.evaluate(() => {
+        const d = document.querySelector("#dialog");
+        const a = d?.querySelector("a.openphantom");
+        const r = a?.getBoundingClientRect();
+        return {
+          open: d?.open ?? false,
+          text: d?.innerText ?? "",
+          coarse: matchMedia("(pointer: coarse)").matches,
+          link: a ? { text: a.textContent, href: a.getAttribute("href"), target: a.getAttribute("target"), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right) } : null,
+          phantomLinks: document.querySelectorAll('a[href*="phantom.app"]').length,
+          signButtons: [...document.querySelectorAll("#dialog [data-sign]")].map((b) => b.textContent.trim()),
+          wide: Math.max(document.documentElement.scrollWidth, d ? d.scrollWidth + d.getBoundingClientRect().left : 0),
+          vw: innerWidth,
+        };
+      });
+    {
+      const where = "nowallet 390x844 touch";
+      const { ctx, page, errors, form } = await setup(browser, where, 390, 844, { wallets: null, touch: true });
+      if (form.disabled !== false) notRun.push(`${where}: the form did not become armable (${form.reason})`);
+      else {
+        const url = page.url();
+        await page.click("#arm");
+        await page.waitForSelector("#dialog[open]", { timeout: 10000 });
+        await page.waitForTimeout(200);
+        const g = await read(page);
+        await page.waitForTimeout(1000);
+        const after = page.url();
+        const want = `https://phantom.app/ul/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(new URL(url).origin)}`;
+        out[where] = { url, g, after, want };
+        if (!g.coarse) fail(where, "the context's main pointer is not coarse");
+        if (!g.text.includes(SENT)) fail(where, `the dialog does not say "${SENT}"`);
+        else pass(where, `the dialog says "${SENT}"`);
+        if (g.text.includes(OLD)) fail(where, "the dialog still says the sentence for a computer");
+        if (!g.link || g.link.text !== "Open in Phantom") fail(where, `no link "Open in Phantom" (${JSON.stringify(g.link)})`);
+        else {
+          if (g.link.href !== want) fail(where, `the link goes to ${g.link.href}, expected ${want}`);
+          else pass(where, `the link goes to ${g.link.href}`);
+          if (g.link.target) fail(where, `the link opens a window (${g.link.target})`);
+          if (g.link.h < 44) fail(where, `the link is ${g.link.h} px high`);
+          else pass(where, `the link is ${g.link.h} px high`);
+          if (g.link.left < 0 || g.link.right > g.vw) fail(where, `the link stands outside the window (${g.link.left}-${g.link.right})`);
+        }
+        if (g.wide > g.vw + 1) fail(where, `something is ${g.wide} px wide in a ${g.vw} px window`);
+        else pass(where, `nothing wider than the window (${g.wide} of ${g.vw} px)`);
+        if (after !== url) fail(where, `the page went to ${after} by itself`);
+        else pass(where, "the page stays where it is until the link is tapped");
+        await page.screenshot({ path: join(outDir, "H24-armdialog-nowallet-390x844.png") });
+      }
+      if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
+      await ctx.close();
+    }
+    {
+      const where = "wallet 390x844 touch";
+      const { ctx, page, errors, form } = await setup(browser, where, 390, 844, { touch: true });
+      if (form.disabled !== false) notRun.push(`${where}: the form did not become armable (${form.reason})`);
+      else {
+        await openDialog(page);
+        const g = await read(page);
+        out[where] = g;
+        if (g.phantomLinks || g.text.includes("Open in Phantom")) fail(where, "a link to Phantom is shown although a wallet was found");
+        else pass(where, `no link to Phantom; the dialog offers ${JSON.stringify(g.signButtons)}`);
+      }
+      if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
+      await ctx.close();
+    }
+    {
+      const where = "nowallet 1440x900 mouse";
+      const { ctx, page, errors, form } = await setup(browser, where, 1440, 900, { wallets: null });
+      if (form.disabled !== false) notRun.push(`${where}: the form did not become armable (${form.reason})`);
+      else {
+        await page.click("#arm");
+        await page.waitForSelector("#dialog[open]", { timeout: 10000 });
+        const g = await read(page);
+        out[where] = g;
+        if (g.coarse) fail(where, "the context's main pointer is coarse");
+        if (!g.text.includes(OLD) || g.phantomLinks) fail(where, `the dialog does not keep the sentence without a link (${g.phantomLinks} links)`);
+        else pass(where, "the sentence as before, no link");
+      }
+      if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
+      await ctx.close();
+    }
   }
 } finally {
   await browser.close();
