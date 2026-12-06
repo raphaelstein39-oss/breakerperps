@@ -58,7 +58,7 @@ import { blockerWhileLoading, loadingPageHtml, pageWhenOpening, showsLoading } f
 import { layoutEvents } from "./events-layout";
 import { accountDraft, afterSaleHtml, minFollowingMax, choicesHtml, deploymentRowHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, permissionLinesHtml, refreshedDraft, ruleScaleHtml, whileRisksRead, blockerWhileRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 import { DEMO_VIDEO_URL, MAINNET_EXECUTION_SIGNATURE, SOURCE_CODE_URL } from "./links";
-import { pageTitle, SAMPLE_INDICATOR } from "./shell-text";
+import { MAINNET_INDICATOR, pageTitle, SAMPLE_INDICATOR, walletIndicator } from "./shell-text";
 
 // ---------------------------------------------------------------------------
 // State
@@ -917,11 +917,14 @@ function navigate(p: Page): void {
   window.scrollTo(0, 0);
 }
 
-/** The account indicator, as markup (H132, SPEC 8b draft 40: on the sample "Sample, simulated" below 400 px). */
+/**
+ * The account indicator, as markup (H132, SPEC 8b draft 40: on the sample "Sample, simulated" below 400 px; H136,
+ * draft 42: "read-only" and the shortened address do not break).
+ */
 function envLabel(): string {
   if (showsLoading(loadingFor, view)) return "Loading account";
-  if (wallet) return `Wallet ${esc(short(wallet.account.address))}`;
-  return view.kind === "demo" ? SAMPLE_INDICATOR : "Mainnet, read-only";
+  if (wallet) return walletIndicator(esc(short(wallet.account.address)));
+  return view.kind === "demo" ? SAMPLE_INDICATOR : MAINNET_INDICATOR;
 }
 
 /**

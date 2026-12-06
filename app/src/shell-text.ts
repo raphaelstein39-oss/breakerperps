@@ -18,3 +18,12 @@ export const PAGE_NAMES: Record<PageName, string> = {
 export const pageTitle = (page: PageName): string => `Breaker — ${PAGE_NAMES[page]}`;
 
 export const SAMPLE_INDICATOR = 'Sample<span class="envlong"> account</span>, simulated';
+
+/**
+ * H136 (Auftrag H28, SPEC 8b draft 42): the indicator breaks only at a space, never inside "read-only" or inside the
+ * shortened wallet address; each is one piece that styles.css keeps on its line (.env .nobr).
+ */
+export const MAINNET_INDICATOR = 'Mainnet, <span class="nobr">read-only</span>';
+
+/** The indicator once a wallet is connected; shortAddress comes escaped, as "Cy2k…YETU". */
+export const walletIndicator = (shortAddress: string): string => `Wallet <span class="nobr">${shortAddress}</span>`;

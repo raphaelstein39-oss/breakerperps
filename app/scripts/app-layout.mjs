@@ -18,6 +18,14 @@
 //     four pages like the other widths: at 320 every label takes two lines, both wholly inside the indicator and
 //     the top bar, clear of the brand and "How it works"; at 360, 375, 390, 400, 414 and 1440 one line, as in H26.
 //     The window also narrows to 320 and widens again (414 -> 360 -> 320 -> 414).
+//   - H135, H136 (Auftrag H28, SPEC 8b draft 42): below 360 px the brand shows only its mark (the word clipped from
+//     sight, the button's accessible name unchanged, "Breaker, account"); from 360 px the word shows. The indicator
+//     breaks only at a space: "Sample, simulated", "Sample account, simulated" (from 400), "Loading account",
+//     "Mainnet, read-only", "Wallet Cy2k…YETU", "Wallet GMWm…QWMD" and "Wallet WWWW…WWWW" (the last five put in by the
+//     check with the markup of src/shell-text.ts) at 320, 344, 360, 375, 390, 400, 414 and 1440: nothing cut, wholly
+//     inside the bar, no line ending inside the address or after "read-"; below 360 px one line each, from 360 px
+//     one line, the two wide addresses at most two. Pictures of the top bar at 320 and 360 px with the sample and
+//     with "Wallet WWWW…WWWW" (80 px high).
 //   - H133 (same): document.title "Breaker — Account", "Breaker — With and without a rule", "Breaker — Your rule",
 //     "Breaker — Activity", when a page is opened by its address and after every way between them: the tabs,
 //     the brand, the ways to the comparison and its way back (link from 900 px, back arrow below).
@@ -29,7 +37,7 @@ import { readFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { extname, join } from "node:path";
 import { homedir } from "node:os";
-import { indicatorFaults, indicatorLines, indicatorSummary, readIndicator, sampleText } from "./indicator.mjs";
+import { brandFaults, brandSummary, indicatorFaults, indicatorLines, indicatorSummary, readBrand, readIndicator, sampleText } from "./indicator.mjs";
 
 const [dist, screens] = process.argv.slice(2);
 if (!dist || !screens) {
@@ -158,29 +166,54 @@ try {
     if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
     await ctx.close();
   }
-  // H132, H134: the account indicator, never cut; two lines at 320 px, one from 360 px.
+  // H132, H134, H135, H136: the account indicator and the brand of the header.
   {
-    const SIZES = [[320, 568], [360, 780], [375, 812], [390, 844], [400, 860], [414, 896], [1440, 900]];
-    const OTHERS = ["Loading account", "Mainnet, read-only", "Wallet Cy2k…METU"];
+    const SIZES = [[320, 568], [344, 882], [360, 780], [375, 812], [390, 844], [400, 860], [414, 896], [1440, 900]];
+    // The labels put in by the check, as the app's own markup (src/shell-text.ts, H136). A missing export is a
+    // fault, then the label goes in as plain text, as the app before H136 drew it.
+    const shellText = await import("../src/shell-text.ts").catch((e) => ({ loadError: String(e) }));
+    if (shellText.loadError) fail("H136 markup", `src/shell-text.ts does not load: ${shellText.loadError}`);
+    if (typeof shellText.MAINNET_INDICATOR !== "string") fail("H136 markup", "src/shell-text.ts exports no MAINNET_INDICATOR; the check puts in plain text");
+    if (typeof shellText.walletIndicator !== "function") fail("H136 markup", "src/shell-text.ts exports no walletIndicator; the check puts in plain text");
+    const mainnet = shellText.MAINNET_INDICATOR ?? "Mainnet, read-only";
+    const walletMarkup = (a) => (typeof shellText.walletIndicator === "function" ? shellText.walletIndicator(a) : `Wallet ${a}`);
+    const OTHERS = [
+      ["Loading account", "Loading account"],
+      ["Mainnet, read-only", mainnet],
+      ["Wallet Cy2k…YETU", walletMarkup("Cy2k…YETU")],
+      ["Wallet GMWm…QWMD", walletMarkup("GMWm…QWMD")],
+      ["Wallet WWWW…WWWW", walletMarkup("WWWW…WWWW")],
+    ];
     const judge = async (page, where, expected) => {
       const g = await readIndicator(page);
-      const f = indicatorFaults(g, expected, indicatorLines(g.vw));
-      if (f.length) for (const x of f) fail(where, `H132/H134 indicator: ${x}`);
-      else pass(where, `H132/H134 indicator ${indicatorSummary(g)}`);
+      const f = indicatorFaults(g, expected, indicatorLines(g.vw, expected));
+      if (f.length) for (const x of f) fail(where, `H132-H136 indicator: ${x}`);
+      else pass(where, `H132-H136 indicator ${indicatorSummary(g)}`);
     };
+    const judgeBrand = async (page, where) => {
+      const b = await readBrand(page);
+      const f = brandFaults(b);
+      if (f.length) for (const x of f) fail(where, `H135 brand: ${x}`);
+      else pass(where, `H135 ${brandSummary(b)}`);
+    };
+    const put = (page, markup) => page.evaluate((m) => { document.getElementById("envlabel").innerHTML = m; }, markup);
     for (const [w, h] of SIZES) {
       const { ctx, page, errors } = await context(browser, w, h, w < 900);
       for (const [name, path] of [["account", "/"], ["compare", "/#compare"], ["rule", "/#rule"], ["activity", "/#activity"]]) {
         await open(page, path);
         await judge(page, `${w}x${h} ${name}`, sampleText(w));
+        await judgeBrand(page, `${w}x${h} ${name}`);
       }
-      if ([320, 360, 400, 414].includes(w)) {
+      if ([320, 344, 360, 400, 414].includes(w)) {
         await open(page, "/");
         await page.screenshot({ path: join(screens, `header-${w}x${h}.png`), clip: { x: 0, y: 0, width: w, height: 56 } });
       }
-      for (const label of OTHERS) {
-        await page.evaluate((t) => { document.getElementById("envlabel").textContent = t; }, label);
+      for (const [label, markup] of OTHERS) {
+        await put(page, markup);
         await judge(page, `${w}x${h} label "${label}" (put in by the check)`, label);
+        // A wide address may run out of the 56 px bar (REPORT-H27): its picture shows 80 px.
+        if ((w === 320 || w === 360) && label === "Wallet WWWW…WWWW")
+          await page.screenshot({ path: join(screens, `header-wallet-WWWW-${w}x${h}.png`), clip: { x: 0, y: 0, width: w, height: 80 } });
       }
       if (errors.length) fail(`${w}x${h} indicator`, `page errors: ${errors.join(" | ")}`);
       await ctx.close();
@@ -188,10 +221,11 @@ try {
     {
       const { ctx, page } = await context(browser, 414, 896, true);
       await open(page, "/");
-      for (const [w, h] of [[360, 780], [320, 568], [414, 896]]) {
+      for (const [w, h] of [[360, 780], [344, 882], [320, 568], [414, 896]]) {
         await page.setViewportSize({ width: w, height: h });
         await page.waitForTimeout(150);
         await judge(page, `resized to ${w}x${h}`, sampleText(w));
+        await judgeBrand(page, `resized to ${w}x${h}`);
       }
       await ctx.close();
     }

@@ -24,6 +24,9 @@
 // as app-layout.mjs (scripts/indicator.mjs).
 // H134 (Auftrag H27, SPEC 8b draft 41): the same at 320x568, where both labels wrap onto two lines inside the top bar
 // (at 360 they stay on one line).
+// H136 (Auftrag H28, SPEC 8b draft 42): the app draws both labels with the markup of src/shell-text.ts ("read-only"
+// and the shortened address unbreakable). Below 360 px the brand shows only its mark, so at 320 px both take one
+// line (H28 ledger: H27 expected two there); at 360 px one line, as before.
 //
 // Usage: node arm-check.mjs <dist> <out dir> [scenarios, comma-separated: line,late,reopen,signer,nowallet,indicator]
 import { createServer } from "node:http";
@@ -244,36 +247,48 @@ try {
     await ctx.close();
   }
 
-  // H132, H134: a loaded account's indicator at 360 and 320 px, before and after the wallet connects.
-  if (want.has("indicator")) for (const [w, h] of [[360, 780], [320, 568]]) {
-    const where = `H132/H134 indicator ${w}x${h} loaded account`;
-    const { ctx, page, errors, form } = await setup(browser, where, w, h, { touch: true });
-    out[`${where} form`] = form;
-    if (form.disabled !== false) notRun.push(`${where}: the account did not load to an armable form (${form.reason})`);
-    else {
-      const judge = async (step, expected) => {
-        const g = await readIndicator(page);
-        out[`${where} ${step}`] = g;
-        const f = indicatorFaults(g, expected, indicatorLines(w));
-        if (f.length) for (const x of f) fail(where, `${step}: ${x}`);
-        else pass(where, `${step}: ${indicatorSummary(g)}`);
-      };
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await judge("loaded", "Mainnet, read-only");
-      await page.screenshot({ path: join(outDir, `header-loaded-${w}x${h}.png`), clip: { x: 0, y: 0, width: w, height: 56 } });
-      await openDialog(page);
-      await page.click("#dialog [data-sign]");
-      await page.click("#cancelDialog");
-      await page.evaluate((a) => window.__tw.resolve(0, a), WALLET);
-      await page.waitForTimeout(4000);
-      const signs = await page.evaluate(() => window.__tw.signCalls.length);
-      if (signs) fail(where, `${signs} sign requests`);
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await judge("wallet connected", `Wallet ${short(WALLET)}`);
-      await page.screenshot({ path: join(outDir, `header-wallet-${w}x${h}.png`), clip: { x: 0, y: 0, width: w, height: 56 } });
+  // H132, H134, H136: a loaded account's indicator at 360 and 320 px, before and after the wallet connects. H136:
+  // the app draws the markup of src/shell-text.ts ("read-only" and the shortened address unbreakable), the same the
+  // app-layout check puts in.
+  if (want.has("indicator")) {
+    const shellText = await import("../src/shell-text.ts").catch((e) => ({ loadError: String(e) }));
+    const want136 = {
+      "Mainnet, read-only": typeof shellText.MAINNET_INDICATOR === "string" ? shellText.MAINNET_INDICATOR : null,
+      [`Wallet ${short(WALLET)}`]: typeof shellText.walletIndicator === "function" ? shellText.walletIndicator(short(WALLET)) : null,
+    };
+    for (const [w, h] of [[360, 780], [320, 568]]) {
+      const where = `H132-H136 indicator ${w}x${h} loaded account`;
+      const { ctx, page, errors, form } = await setup(browser, where, w, h, { touch: true });
+      out[`${where} form`] = form;
+      if (form.disabled !== false) notRun.push(`${where}: the account did not load to an armable form (${form.reason})`);
+      else {
+        const judge = async (step, expected) => {
+          const g = await readIndicator(page);
+          out[`${where} ${step}`] = g;
+          const f = indicatorFaults(g, expected, indicatorLines(w, expected));
+          const markup = want136[expected];
+          if (!markup) f.push(`src/shell-text.ts gives no markup for "${expected}" (${shellText.loadError ?? "export missing"})`);
+          else if (g.html !== markup) f.push(`the app draws ${JSON.stringify(g.html)}, not ${JSON.stringify(markup)}`);
+          if (f.length) for (const x of f) fail(where, `${step}: ${x}`);
+          else pass(where, `${step}: ${indicatorSummary(g)}`);
+        };
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await judge("loaded", "Mainnet, read-only");
+        await page.screenshot({ path: join(outDir, `header-loaded-${w}x${h}.png`), clip: { x: 0, y: 0, width: w, height: 56 } });
+        await openDialog(page);
+        await page.click("#dialog [data-sign]");
+        await page.click("#cancelDialog");
+        await page.evaluate((a) => window.__tw.resolve(0, a), WALLET);
+        await page.waitForTimeout(4000);
+        const signs = await page.evaluate(() => window.__tw.signCalls.length);
+        if (signs) fail(where, `${signs} sign requests`);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await judge("wallet connected", `Wallet ${short(WALLET)}`);
+        await page.screenshot({ path: join(outDir, `header-wallet-${w}x${h}.png`), clip: { x: 0, y: 0, width: w, height: 56 } });
+      }
+      if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
+      await ctx.close();
     }
-    if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
-    await ctx.close();
   }
 
   // H115.2: opening the dialog again ends the older attempts; their answer changes nothing.

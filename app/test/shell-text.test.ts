@@ -1,11 +1,15 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import * as shell from "../src/shell-text";
 import { PAGE_NAMES, SAMPLE_INDICATOR, pageTitle } from "../src/shell-text";
 
 // Auftrag H26, SPEC 8b "Navigation" (draft 40).
 // H132: the account indicator's text is never cut: on the sample "Sample account, simulated", below 400 px
 // "Sample, simulated". The browser checks (app-layout, arm-check) measure it at 360 to 1440 px.
 // H133: each page's document title is "Breaker — " and its name.
+// Auftrag H28, SPEC 8b "Navigation" (draft 42).
+// H135: below 360 px the brand in the top bar shows only its mark; the word stays for screen readers.
+// H136: the indicator breaks only at a space, never inside the shortened wallet address or inside "read-only".
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const html = read("index.html");
@@ -23,10 +27,39 @@ test("H132: below 400 px the word 'account' is not shown; the indicator keeps it
   expect(css).not.toMatch(/\.env[^{]*\{[^}]*font-size:1[0-3]px/);
 });
 
-test("H132: every redraw sets the indicator from envLabel; the sample's markup, other labels as text", () => {
+// H28 ledger: the two lines below pinned the mainnet and wallet labels as plain text (H26); H136 gives both markup.
+test("H132, H136: every redraw sets the indicator from envLabel, with the markup of shell-text.ts", () => {
   expect(main).toContain('$("envlabel")!.innerHTML = envLabel();');
-  expect(main).toContain('return view.kind === "demo" ? SAMPLE_INDICATOR : "Mainnet, read-only";');
-  expect(main).toContain("if (wallet) return `Wallet ${esc(short(wallet.account.address))}`;");
+  expect(main).toContain('return view.kind === "demo" ? SAMPLE_INDICATOR : MAINNET_INDICATOR;');
+  expect(main).toContain("if (wallet) return walletIndicator(esc(short(wallet.account.address)));");
+});
+
+test("H136: 'read-only' and the shortened address are each one unbreakable piece; the texts stay", () => {
+  const s = shell as Record<string, unknown>;
+  expect(s.MAINNET_INDICATOR).toBe('Mainnet, <span class="nobr">read-only</span>');
+  expect(typeof s.walletIndicator).toBe("function");
+  const wallet = s.walletIndicator as (a: string) => string;
+  expect(wallet("Cy2k…YETU")).toBe('Wallet <span class="nobr">Cy2k…YETU</span>');
+  const text = (m: string) => m.replace(/<[^>]+>/g, "");
+  expect(text(s.MAINNET_INDICATOR as string)).toBe("Mainnet, read-only");
+  expect(text(wallet("WWWW…WWWW"))).toBe("Wallet WWWW…WWWW");
+});
+
+test("H136: an unbreakable piece of the indicator does not wrap, in the top bar and in the sidebar", () => {
+  expect(css).toMatch(/(^|\n)\.env \.nobr\{white-space:nowrap\}/);
+});
+
+test("H135: the brand's word is its own span; its accessible name stays 'Breaker, account'", () => {
+  expect(html).toContain('<button class="brand" data-nav="stress" aria-label="Breaker, account"><span class="logo" id="brandmark" aria-hidden="true"></span><span class="brandword">Breaker</span></button>');
+});
+
+test("H135: below 360 px the top bar's brand word is hidden from sight only (clipped, not display:none)", () => {
+  const m = css.match(/@media \(max-width:359px\)\{([^@]*?)\n\}/);
+  expect(m).not.toBeNull();
+  const rule = m![1];
+  expect(rule).toContain(".global .brandword{");
+  expect(rule).toMatch(/\.global \.brandword\{[^}]*position:absolute[^}]*clip-path:inset\(50%\)/);
+  expect(rule).not.toMatch(/display:none|visibility:hidden/);
 });
 
 test("H133: each page's document title is 'Breaker — ' and its name", () => {

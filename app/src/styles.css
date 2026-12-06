@@ -733,6 +733,13 @@ dialog/* H112: the title takes the focus when the window opens; it is not a cont
 @media (max-width:399px){
   .global .envlong{display:none}
 }
+/* H136 (SPEC 8b draft 42): the indicator breaks only at a space, never inside "read-only" or the shortened address. */
+.env .nobr{white-space:nowrap}
+/* H135 (SPEC 8b draft 42): below 360 px the top bar's brand shows only its mark; the word is clipped from sight and
+   stays for screen readers (the button's name is its aria-label). Then every label of the indicator fits one line. */
+@media (max-width:359px){
+  .global .brandword{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
 /* H25 (SPEC 8b): two columns where they fit, a content area of about 780 px: with the sidebar a window of 1100 px.
    The live activity's and the rule page's split columns stand one under the other below that. */
 @media (min-width:900px) and (max-width:1099px){
