@@ -21,18 +21,20 @@ interface ChainLike {
 
 const armed = { traderAccount: "T", authority: "W", rentRecipient: "W", nonce: 7n, assetId: 2, side: "long", status: "armed", thresholdBps: 30_000, maxSlippageBps: 150, maxBaseLots: 5n, minBaseLots: 4n, expiresAt: 1_900_000_000n } as RuleAccount;
 const onChain = (rule: RuleAccount | null): RuleOnChain => ({ ruleAddress: "R", traderAccount: "T", rule }) as RuleOnChain;
+/** A state as main.ts holds it (typed as such, so that its rule is part of the input). */
+const being = (c: ChainLike) => ruleBeingRead(c);
 
 test("being read: after loading or Refresh (an empty state), after arming, disarming or revoking (events cleared, the rule of the read before), and while a read runs", () => {
-  expect(ruleBeingRead({})).toBe(true);
-  expect(ruleBeingRead({ rule: onChain(null), events: undefined })).toBe(true);
-  expect(ruleBeingRead({ rule: onChain(armed), events: undefined })).toBe(true);
-  expect(ruleBeingRead({ rule: onChain(armed), events: [], loadingActivity: true })).toBe(true);
+  expect(being({})).toBe(true);
+  expect(being({ rule: onChain(null), events: undefined })).toBe(true);
+  expect(being({ rule: onChain(armed), events: undefined })).toBe(true);
+  expect(being({ rule: onChain(armed), events: [], loadingActivity: true })).toBe(true);
 });
 
 test("not being read once a read has ended: with its rule, or with its failure (the log says so)", () => {
-  expect(ruleBeingRead({ rule: onChain(null), events: [] })).toBe(false);
-  expect(ruleBeingRead({ rule: onChain(armed), events: [] })).toBe(false);
-  expect(ruleBeingRead({ rule: onChain(null), events: "error" })).toBe(false);
+  expect(being({ rule: onChain(null), events: [] })).toBe(false);
+  expect(being({ rule: onChain(armed), events: [] })).toBe(false);
+  expect(being({ rule: onChain(null), events: "error" })).toBe(false);
 });
 
 const page = (c: ChainLike) => {
