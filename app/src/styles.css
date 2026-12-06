@@ -936,3 +936,116 @@ dialog/* H112: the title takes the focus when the window opens; it is not a cont
   .acct{grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);grid-template-rows:auto auto 1fr;grid-template-areas:"head head" "main side" "more side";align-items:start}
   .accside{grid-row:2 / 4}
 }
+
+/* App layout (SPEC 8b), the comparison. Head with the way back ("Account" from 900 px, a back arrow below), the
+   title, the step control as one segmented row and the scenario line; three cards ("With the rule" is the dark card
+   below 900 px, a light card with its state on the pale green from 900 px); the chart as today, its line without a
+   rule dashed salmon; "What the sale cost" with the row "How Phoenix liquidates"; the sentence that the rule buys
+   room; the way to the rule page. Two columns from 1100 px. */
+.cmp{display:flex;flex-direction:column;gap:12px;margin:10px 0 20px}
+.cmp :is(h1,h2,p){margin:0}
+.cmphead{display:grid;gap:6px}
+.backlink{display:none}
+.cmptitle{display:flex;align-items:center;gap:4px}
+.backarrow{display:inline-grid;place-items:center;flex:none;width:44px;height:44px;margin-left:-10px;padding:0;border:0;border-radius:10px;background:none;color:var(--text);cursor:pointer}
+.backarrow svg,.backlink svg{width:20px;height:20px}
+.backarrow:hover,.backlink:hover{background:var(--hover-bg)}
+.backarrow:active,.backlink:active{background:var(--press-bg)}
+.cmp .finding{font-size:24px;line-height:1.2;letter-spacing:-.02em}
+.cmp .lede{margin:0;font-size:16px}
+.cmp .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:0;padding:4px;border-radius:14px;background:var(--press-bg)}
+.cmp .step{display:flex;flex-direction:row;justify-content:center;align-items:center;min-height:44px;padding:0 8px;border:0;border-radius:10px;background:transparent;text-align:center;font-size:16px;font-weight:600}
+.cmp .step:not([aria-current]):hover{background:var(--tab-hover)}
+.cmp .step:not([aria-current]):active{background:var(--tab-press)}
+.cmp .step[aria-current=step]{background:var(--primary);color:var(--on-primary)}
+.cmp .step[aria-current=step]:hover{background:var(--primary-hover)}
+.cmp .step[aria-current=step]:active{background:var(--primary-press)}
+.cmp .stepnum,.cmp .stepline{display:none}
+.cmp .stepnow{display:block;margin:0;font-size:14px;color:var(--text-2)}
+
+.colat{font-size:16px;font-weight:600;color:var(--text)}
+.cmpcards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cmp .card{border-radius:18px}
+.colcard{display:flex;flex-direction:column;gap:2px;padding:14px 14px 16px}
+.colcard h2{font-size:16px;font-weight:650;letter-spacing:-.01em}
+.colcard .collabel{font-size:14px;color:var(--text-2)}
+.colvalue{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.colvalue .dollars{font-size:30px;font-weight:700;letter-spacing:-.03em;line-height:1.15}
+.colstate{margin-top:4px;font-size:14px;line-height:1.4;color:var(--text-2)}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:14px;font-weight:600;white-space:nowrap}
+.liqpill{background:var(--critical-bg);color:var(--critical)}
+.openpill{background:var(--diff-bg);color:var(--diff-text)}
+.colcard.with{background:var(--dark-0);color:var(--on-dark);border-color:var(--dark-0)}
+.colcard.with :is(.collabel,.colstate,h2){color:var(--on-dark-2)}
+.colcard.with .dollars{color:var(--on-dark)}
+.colcard.with .openpill{background:var(--dark-line);color:var(--with)}
+.diffcard{grid-column:1 / -1;margin:0;display:block;padding:14px 16px 16px;border:1px solid var(--line)}
+.diffcard.favour{border-color:var(--diff-bg)}
+.diffhead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px}
+.diffcard h2{font-size:16px;font-weight:650;color:var(--diff-text)}
+.diffcard.against h2,.diffcard.none h2{color:var(--text)}
+.diffvalue b{font-size:34px;font-weight:700;letter-spacing:-.03em;line-height:1.15}
+.difftext{font-size:16px;color:var(--text)}
+.diffcard.favour .difftext{color:var(--diff-text)}
+
+.cmp .cmpgrid{margin:0;gap:12px;align-items:stretch}
+.cmpchart .l-without{stroke:var(--without);stroke-dasharray:7 5;stroke-width:2.5}
+.cmpchart .linelegend i.l-without{border-top:2px dashed var(--without)}
+.cmpchart .linelegend{margin:10px 0 0}
+.cmp .salecost{padding:16px 0 4px;border-radius:18px 18px 0 0;border-bottom:0}
+.cmp .salecost h2{padding:0 18px 10px;font-size:18px}
+.cmp .costs{margin:0}
+.cmp .costs .pair{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-height:44px;padding:10px 18px;border-top:1px solid var(--hover-bg)}
+.cmp .costs .pair dd{font-weight:650}
+.cmp .costs .recover dd{color:var(--critical)}
+.costgroup{display:flex;flex-direction:column}
+.cmp .liqcost{padding:0;border-radius:18px}
+.cmp .salecost+.liqcost{border-top:1px solid var(--hover-bg);border-radius:0 0 18px 18px}
+.liqrow summary{display:flex;align-items:center;min-height:48px;padding:0 18px;font-weight:650;color:var(--diff-text);cursor:pointer;list-style:none;border-radius:inherit}
+.liqrow summary::-webkit-details-marker{display:none}
+.liqrow summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px)}
+.liqrow[open] summary::after{transform:rotate(225deg) translateY(-2px)}
+.liqrow summary:hover{background:var(--hover-bg)}
+.liqrow summary:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
+.cmp .liqcost .liqrow p{margin:0;padding:0 18px 16px;font-size:16px;color:var(--text-2)}
+.cmp .roomline{margin:0;font-size:16px}
+.cmp .sideactions{display:flex}
+.cmp .sideactions .torule{width:100%;min-height:52px;border-radius:16px;font-size:17px}
+
+@media (min-width:900px){
+  .cmp{gap:16px;margin:20px 0 24px}
+  .cmphead{grid-template-columns:minmax(0,1fr) auto;column-gap:24px;row-gap:4px}
+  .backlink{grid-column:1 / -1;display:inline-flex;align-items:center;gap:4px;justify-self:start;min-height:44px;margin-left:-10px;padding:0 12px 0 6px;border:0;border-radius:10px;background:none;color:var(--text-2);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+  .backarrow{display:none}
+  .cmp .finding{font-size:30px;letter-spacing:-.03em}
+  .cmp .lede{grid-column:1}
+  .cmp .steps{width:330px}
+  .cmpcards{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+  .colcard{padding:18px 20px 20px}
+  .colvalue .dollars{font-size:34px}
+  .colcard.with{background:var(--surface);color:var(--text);border-color:var(--line)}
+  .colcard.with :is(.collabel,.colstate){color:var(--text-2)}
+  .cmp .colcard.with h2{color:var(--text)}
+  .colcard.with .dollars{color:var(--text)}
+  .colcard.with .openpill{background:var(--diff-bg);color:var(--diff-text)}
+  .diffcard{grid-column:auto;padding:18px 20px 20px}
+  .cmp .stresspanel{border-radius:20px}
+}
+
+@media (min-width:900px) and (max-width:1099px){
+  .cmp .cmpgrid{display:flex;flex-direction:column;gap:16px}
+}
+
+@media (min-width:1100px){
+  .cmp .cmpgrid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(320px,1fr);column-gap:20px;align-items:start}
+  .cmp .cmpmain,.cmp .cmpside{display:flex;flex-direction:column;gap:16px}
+}
+
+/* The steps move into the head from 900 px: one grid with the title and the step control in one row. */
+@media (min-width:900px){
+  .cmp{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:24px}
+  .cmp>.cmphead{grid-column:1;grid-row:1 / 3;align-content:start}
+  .cmp>.steps{grid-column:2;grid-row:1;align-self:end;margin-top:44px}
+  .cmp>.stepnow{grid-column:2;grid-row:2}
+  .cmp>.colat,.cmp>.cmpcards,.cmp>.cmpgrid{grid-column:1 / -1}
+}

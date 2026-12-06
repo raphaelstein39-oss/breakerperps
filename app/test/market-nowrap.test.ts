@@ -48,8 +48,9 @@ test("H75: the finding and the events keep market and value together", () => {
 test("H75: the comparison's headline and cells keep market and value together", () => {
   for (const step of ["start", "sale", "outcome"] as const) {
     const html = comparePageHtml({ step, nvdaTest: false });
-    expect(allKept(between(html, '<h1 id="finding" class="finding">', "</h1>"))).toBe(1);
-    expect(allKept(between(html, '<section aria-labelledby="coltitle" class="card collateral">', "</section>"))).toBeGreaterThan(0);
+    // H25 ledger (SPEC 8b): the title "With and without a rule" has no market; the cards keep theirs (only the outcome names a move).
+    expect(between(html, '<h1 id="finding" class="finding">', "</h1>")).toBe("With and without a rule");
+    if (step === "outcome") expect(allKept(between(html, '<div class="cmpcards">', '<div class="cmpgrid">'))).toBeGreaterThan(0);
     expect(allKept(between(html, '<div class="stopstates">', '<div class="cmpactions">'))).toBe(4);
     allKept(between(html, '<p class="stepnow note">', "</p>"));
   }

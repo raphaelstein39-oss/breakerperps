@@ -248,9 +248,10 @@ async function stressLayout(page, w) {
 async function diffSurface(page) {
   return page.evaluate(() => {
     const out = [];
-    const d = document.querySelector(".cmpside .diff");
+    const d = document.querySelector(".cmpcards .diff"); // H25 (SPEC 8b): the third of the three cards
     if (!d) return ["no difference block"];
-    const t = d.textContent.trim();
+    // H25 (SPEC 8b): the card's value and its line; the ⓘ's text (the note on the continuation) is not the difference.
+    const t = [...d.querySelectorAll(".diffvalue, .difftext")].map((e) => e.textContent.trim()).join(" ") || d.textContent.trim();
     const green = getComputedStyle(document.documentElement).getPropertyValue("--diff-bg").trim();
     const probe = document.createElement("i");
     probe.style.color = green;
@@ -266,12 +267,26 @@ async function diffSurface(page) {
   });
 }
 
+/**
+ * H25 ledger (SPEC 8b "Comparison", replaces H33's headline sentence, numbered step buttons with their lines from
+ * 1100 px and the 480 px right column from 1200 px): the head with the way back ("Account" from 900 px, a back
+ * arrow labelled "Back to account" below) and the title "With and without a rule"; the step control as one row of
+ * names, the chosen one dark, its line below; the three cards (from 900 px in one row; below that "Without a rule"
+ * and "With the rule" side by side, the difference below them); the chart, the stops and the test button; "What
+ * the sale cost", "How Phoenix liquidates", the sentence that the rule buys room and the way to the rule page.
+ * From 1100 px the chart's column on the left and the costs on the right, both below the cards; below that one
+ * column in that order. Returns failures.
+ */
 async function compareLayout(page, w, step) {
   return page.evaluate(([w, step]) => {
     const out = [];
     const vis = (e) => !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden";
     const h1 = document.querySelector("main h1")?.textContent.trim();
-    if (h1 !== "With the rule, the account is still open at SOL −6.4% and holds $486 more in this simulation.") out.push(`headline "${h1}"`);
+    if (h1 !== "With and without a rule") out.push(`title "${h1}"`);
+    const back = document.querySelector(w >= 900 ? ".cmphead .backlink" : ".cmphead .backarrow");
+    if (!vis(back)) out.push(`no way back (${w >= 900 ? "Account" : "Back to account"})`);
+    else if (w >= 900 ? back.textContent.trim() !== "Account" : back.getAttribute("aria-label") !== "Back to account") out.push("the way back is not labelled as SPEC 8b says");
+    else if (back.dataset.nav !== "stress") out.push("the way back does not lead to the account page");
     const steps = [...document.querySelectorAll(".steps [data-step]")];
     if (steps.length !== 3) out.push(`${steps.length} step buttons, want 3`);
     const current = steps.filter((b) => b.getAttribute("aria-current") === "step").map((b) => b.dataset.step);
@@ -281,37 +296,34 @@ async function compareLayout(page, w, step) {
     for (const b of steps) if (b.scrollWidth > b.clientWidth + 1) out.push(`step "${b.querySelector(".stepname")?.textContent}" is wider than its button`);
     const chosen = steps.find((b) => b.dataset.step === step);
     if (chosen && getComputedStyle(chosen).backgroundColor !== "rgb(23, 39, 29)") out.push(`the chosen step's fill is ${getComputedStyle(chosen).backgroundColor}, not dark`);
-    const lines = steps.map((b) => vis(b.querySelector(".stepline")));
+    if (chosen && getComputedStyle(chosen).color === getComputedStyle(chosen).backgroundColor) out.push("the chosen step's name has the colour of its fill");
     const now = document.querySelector(".stepnow");
-    // REPORT-H12 task 8 (H68), SPEC 8.1 (draft 27): the short form below 900 px (was 700 px). H25 (SPEC 8b): the
-    // sidebar takes 232 px from 900 px, so the three full buttons fit from a content area of about 780 px, a
-    // window of 1100 px; the short form stands below that (ledger, REPORT-H25).
-    if (w < 1100) {
-      if (lines.some(Boolean)) out.push("below 1100 px a step button still shows its line");
-      if (!vis(now) || now.textContent.trim() !== chosen?.querySelector(".stepline")?.textContent.trim()) out.push("below 1100 px the chosen step's line does not stand below the row");
-      for (const b of steps) if (!vis(b.querySelector(".stepnum")) || !vis(b.querySelector(".stepname"))) out.push("a step button lacks its number or name");
+    for (const b of steps) if (!vis(b.querySelector(".stepname")) || vis(b.querySelector(".stepline"))) out.push("a step button does not show its name alone");
+    if (!vis(now) || now.textContent.trim() !== chosen?.querySelector(".stepline")?.textContent.trim()) out.push("the chosen step's line does not stand below the row");
+    const cards = [...document.querySelectorAll(".cmpcards > .card")].map((c) => [c.className, c.getBoundingClientRect()]);
+    if (cards.length !== 3) out.push(`${cards.length} cards, want 3`);
+    else if (w >= 900) {
+      if (new Set(cards.map(([, r]) => Math.round(r.top))).size !== 1) out.push("from 900 px the three cards are not in one row");
     } else {
-      if (lines.some((x) => !x)) out.push("a step button lacks its line");
-      if (vis(now)) out.push("the line below the row shows although the buttons carry their lines");
+      if (Math.abs(cards[0][1].top - cards[1][1].top) > 1) out.push('below 900 px "Without a rule" and "With the rule" are not side by side');
+      if (cards[2][1].top < cards[0][1].bottom - 1) out.push("below 900 px the difference is not below the two values");
     }
-    const parts = [["the chart", "#cchart"], ["the stops", ".stopsfold"], ["the test button", "#nvdatest"], ["Collateral value", ".collateral"], ["What the sale cost", ".salecost"], ["Liquidation on Phoenix", ".liqcost"], ["the actions", ".cmpside .sideactions"]];
+    const at = document.querySelector(".colat");
+    if (!vis(at) || !/^Collateral value at SOL [−\d.]+% \(simulated\)$/.test(at.textContent.trim())) out.push(`no line "Collateral value at … (simulated)" above the cards (found "${at?.textContent.trim()}")`);
+    const parts = [["the cards", ".cmpcards"], ["the chart", "#cchart"], ["the stops", ".stopsfold"], ["the test button", "#nvdatest"], ["What the sale cost", ".salecost"], ["How Phoenix liquidates", ".liqcost"], ["the sentence on room", ".roomline"], ["the way to the rule page", ".cmpside .sideactions"]];
     const rects = parts.map(([n, sel]) => [n, vis(document.querySelector(sel)) ? document.querySelector(sel).getBoundingClientRect() : null]);
     for (const [n, r] of rects) if (!r) out.push(`no ${n}`);
     if (rects.some(([, r]) => !r)) return out;
     const below = (list) => list.slice(1).map((x, k) => (x[1].top >= list[k][1].bottom - 1 ? null : `${x[0]} is not below ${list[k][0]}`)).filter(Boolean);
-    // REPORT-H11 task 8 (H61): below 700 px the block with the two collateral values stands before the
-    // chart; from 700 px the order stays.
-    if (w < 700) {
-      const coll = rects.find(([n]) => n === "Collateral value");
-      out.push(...below([coll, ...rects.filter(([n]) => n !== "Collateral value")]));
-    } else if (w >= 1200) {
-      out.push(...below(rects.slice(0, 3)), ...below(rects.slice(3)));
-      const leftRight = Math.max(...rects.slice(0, 3).map(([, r]) => r.right));
-      if (rects[3][1].left < leftRight - 1) out.push("the right column is not to the right of the chart");
-      if (Math.abs(rects[3][1].top - document.querySelector(".cmpmain").getBoundingClientRect().top) > 1) out.push("the right column does not start beside the chart");
-      const side = document.querySelector(".cmpside").getBoundingClientRect().width;
-      if (Math.abs(side - 480) > 1) out.push(`the right column is ${Math.round(side)} px wide, not 480`);
+    if (w >= 1100) {
+      const left = rects.slice(1, 4), right = rects.slice(4);
+      out.push(...below([rects[0], ...left]), ...below([rects[0], ...right]));
+      const leftRight = Math.max(...left.map(([, r]) => r.right));
+      if (right[0][1].left < leftRight - 1) out.push("the costs are not to the right of the chart");
+      if (Math.abs(right[0][1].top - document.querySelector(".cmpmain").getBoundingClientRect().top) > 1) out.push("the costs do not start beside the chart");
     } else out.push(...below(rects));
+    const legend = [...document.querySelectorAll(".cmpchart .linelegend li")].map((li) => li.textContent.trim());
+    if (JSON.stringify(legend) !== JSON.stringify(["With the rule", "Without a rule"])) out.push(`the chart's line legend reads ${JSON.stringify(legend)}`);
     const svgText = [...document.querySelectorAll("#cchart svg text")].map((t) => t.textContent);
     const marker = step === "start" ? "Start: SOL 0.0%" : step === "sale" ? "Sale: SOL −2.8%" : "Outcome: SOL −6.4%";
     if (!svgText.includes(marker)) out.push(`the chart has no marker label "${marker}"`);
@@ -710,7 +722,9 @@ async function plainChecks(page) {
           // H25 (SPEC 8b): the Account page's labels, captions and legends: the digits in the steps of "How Breaker
           // works", the line under each step's title below 900 px, the label of Buffer now in the chart head, the
           // chart's caption, its line legend, the sample chip, the levels card's move label, the scale's labels.
-          ".hownum, .howworks .short, .cnlabel, .chartcap, .linelegend li, .samplechip, .levelsmove, .scaletop, .scaleends",
+          ".hownum, .howworks .short, .cnlabel, .chartcap, .linelegend li, .samplechip, .levelsmove, .scaletop, .scaleends, " +
+          // H25 (SPEC 8b "Comparison"): the state chips "Can be liquidated" and "Still open" are labels.
+          ".pill",
       },
     ];
     const narrowPage = window.innerWidth < 700;
@@ -1163,6 +1177,9 @@ async function collectActions(page, where) {
       // H25 (SPEC 8b "Account page"): the levels card's row "With Breaker" leads to the comparison as a row of
       // values (where Breaker sells and what that does), not as a labelled action; the action is the green card's link.
       .filter((b) => !b.matches(".levels .withbreaker"))
+      // H25 (SPEC 8b Navigation): the comparison's way back reads "Account" from 900 px and is "a back arrow labelled
+      // Back to account" below; the SPEC names both, so the arrow's label is not a second label for the action.
+      .filter((b) => !b.matches(".cmphead .backarrow"))
       // H25 (SPEC 8b): the top bar's help button is an icon; its label is its aria-label ("How it works").
       .map((b) => [b.dataset.nav ? `go to ${b.dataset.nav}` : b.matches("[data-howitworks]") ? "open How it works" : "open an account", b.textContent.trim() || (b.getAttribute("aria-label") ?? "")]),
   );
@@ -1495,7 +1512,8 @@ for (const vp of VIEWPORTS) {
     await page.evaluate(() => window.scrollTo(0, 0));
     const fold = await page.evaluate(() => {
       const navTop = document.querySelector(".tabs")?.getBoundingClientRect().top ?? innerHeight;
-      return [["the headline", "main h1"], ["the step row", ".steps"], ["the chosen step's line", ".stepnow"]].map(([n, sel]) => {
+      // H25 (SPEC 8b): the title, the step control and the chosen step's line; and the outcome's three cards.
+      return [["the title", "main h1"], ["the step row", ".steps"], ["the chosen step's line", ".stepnow"], ["the cards", ".cmpcards"]].map(([n, sel]) => {
         const r = document.querySelector(sel)?.getBoundingClientRect();
         return { n, ok: !!r && r.top >= 0 && r.bottom <= navTop };
       });
@@ -1514,8 +1532,8 @@ for (const vp of VIEWPORTS) {
     // The step buttons name their own moves ("SOL −6.4%: with and without the rule"); the stale check reads the rest (REPORT-H6).
     // REPORT-H11 task 9 (H62): the headline names the end of the path and is the same in every state;
     // only that exact sentence is taken out, any other "SOL −6.4%" still fails.
-    const HEADLINE = "With the rule, the account is still open at SOL −6.4% and holds $486 more in this simulation.";
-    const rest = (await page.evaluate(() => [...document.querySelector("main").children].filter((e) => !e.matches(".steps")).map((e) => e.textContent).join(" "))).replace(HEADLINE, "");
+    // H25 ledger (SPEC 8b): the page's parts stand in main .cmp; the title "With and without a rule" names no value.
+    const rest = await page.evaluate(() => [...(document.querySelector("main .cmp") ?? document.querySelector("main")).children].filter((e) => !e.matches(".steps")).map((e) => e.textContent).join(" "));
     for (const stale of ["SOL −6.4%", "0.91×", "1.39×", "$1,642", "$2,128", "before either stop"]) if (rest.includes(stale)) fail(`${vp.name} nvda test`, `still shows "${stale}"`);
     // REPORT-H14 task 6 (H76), SPEC 8.1 (draft 28): no block on what the sale cost in the NVDA test.
     if (await page.evaluate(() => !!document.querySelector(".salecost") || /What the sale (will )?cost/.test(document.querySelector("main").textContent)))

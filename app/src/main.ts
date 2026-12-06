@@ -375,7 +375,6 @@ function compare(): string {
     step: compareStep,
     nvdaTest,
     stopsOpen: folds.compareStops,
-    trail: `Phoenix <span>/</span> <button class="accountlink" id="accountlink">${accountLabel()}</button>`,
   });
 }
 

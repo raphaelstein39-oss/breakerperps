@@ -37,8 +37,9 @@ test("H78: main.ts passes no note for the sample account", async () => {
 
 test("H78: Liquidation on Phoenix keeps heading, rate and date, and the sentence on dollar amounts, without the 1.00× sentence", () => {
   const html = comparePageHtml({ step: "outcome", nvdaTest: false });
-  const block = html.split('<section aria-labelledby="liqtitle" class="card liqcost">')[1]!.split("</section>")[0]!;
-  expect(block).toContain('<h2 id="liqtitle">Liquidation on Phoenix</h2>');
+  // H25 ledger (SPEC 8b): the block is the row "How Phoenix liquidates" (was the heading "Liquidation on Phoenix").
+  const block = html.split('<section aria-label="How Phoenix liquidates" class="card liqcost">')[1]!.split("</section>")[0]!;
+  expect(block).toContain("<summary>How Phoenix liquidates</summary>");
   expect(block).not.toContain("Below 1.00×");
   expect(block).toMatch(/Read from chain on \d+ December 2026\./);
   expect(block).toContain("No dollar amount is given for a liquidation");

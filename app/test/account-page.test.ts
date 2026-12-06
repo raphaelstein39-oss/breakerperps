@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { comparison, DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
-import { compareHeadline, compareSteps } from "../src/compare-view";
+import { comparePageHtml, compareSteps } from "../src/compare-view";
 import { stressFinding } from "../src/findings";
 import { ruleAction } from "../src/html";
 import {
@@ -128,8 +128,8 @@ test("8b How Breaker works: three steps in both lengths and the sentence it cann
 test("8b green card: With a rule at 2.20x, the comparison's difference and levels, the link to the comparison", () => {
   const [, , outcome] = comparison();
   const d = Math.round(outcome!.withEc) - Math.round(outcome!.withoutEc);
-  // The difference as the comparison's headline names it.
-  expect(compareHeadline(outcome!.withoutEc, outcome!.withEc, outcome!.with, "SOL −6.4%")).toContain(`$${d} more`);
+  // The difference as the comparison's difference card names it (SPEC 8b; the headline sentence is gone).
+  expect(comparePageHtml({ step: "outcome", nvdaTest: false })).toContain(`<p class="diffvalue"><b>+$${d}</b></p>`);
   const g = greenCard();
   expect(text(g)).toBe(
     `With a rule at 2.20× +$${d} more collateral value at SOL −6.4% than without a rule, in this simulation. The account is still open there, and the liquidation level moves from SOL −6.2% to SOL −7.6%. Compare with and without Breaker`,

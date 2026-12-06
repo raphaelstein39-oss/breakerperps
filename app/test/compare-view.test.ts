@@ -5,7 +5,7 @@ import { LIQUIDATION_FEE, type LiquidationCharges } from "../../packages/core/sr
 // H96: nothing read for the account's markets.
 const NOT_READ: LiquidationCharges = { fee: null, haircut: null, readOn: null };
 import { comparison, saleCost } from "../../packages/core/src/demo";
-import { compareChart, compareHeadline, comparePageHtml as compareMarkup, compareSteps, nvdaAtStop, type CompareStepId } from "../src/compare-view";
+import { compareChart, comparePageHtml as compareMarkup, compareSteps, nvdaAtStop, type CompareStepId } from "../src/compare-view";
 
 // REPORT-H14 task 5 (H75): the page keeps each market with its value in a no-wrap span. These tests
 // read the text, so the spans are taken out before matching; every expectation is unchanged.
@@ -23,23 +23,25 @@ const page = (step: CompareStepId, fee: LiquidationCharges = NOT_READ) => compar
 const block = (html: string, cls: string) => text((html.split(`class="${cls}"`)[1] ?? "").replace(/^[^>]*>/, "").split("</section>")[0]!);
 const STEPS: CompareStepId[] = ["start", "sale", "outcome"];
 
-test("H33: the page leads with the outcome in money, and the sentence stays in every step", () => {
+// H25 ledger (SPEC 8b "Comparison"): the head carries the way back and the title "With and without a rule"; the
+// three cards carry what H33/H62's headline said (the state with the rule at the end of the path and the
+// difference of the two values as shown, "in this simulation"), so the headline sentence and compareHeadline
+// are gone. The two H33 tests on the headline are replaced by these.
+test("H25: the head: the way back to the account, the title in every step, the scenario line", () => {
   for (const step of STEPS) {
-    const h1 = page(step).match(/<h1[^>]*>([^<]*)<\/h1>/)?.[1];
-    expect([step, h1]).toEqual([step, "With the rule, the account is still open at SOL −6.4% and holds $486 more in this simulation."]);
+    const html = page(step);
+    expect([step, html.match(/<h1[^>]*>([^<]*)<\/h1>/)?.[1]]).toEqual([step, "With and without a rule"]);
+    expect(html).toContain('<button type="button" class="backlink" data-nav="stress">');
+    expect(text(html.split('class="backlink"')[1]!.split("</button>")[0]!.replace(/^[^>]*>/, ""))).toBe("Account");
+    expect(html).toContain('class="backarrow" data-nav="stress" aria-label="Back to account"');
   }
+  expect(comparePageHtml({ step: "outcome", nvdaTest: true, fee: NOT_READ })).toContain("<h1 id=\"finding\" class=\"finding\">With and without a rule</h1>");
 });
 
-test("H33: the headline is formed from the two values shown at the end of the path and the buffer with the rule there", () => {
-  // REPORT-H11 task 9 (H62), SPEC 8.1 (draft 25): named as a result of the simulation, with the place.
-  expect(compareHeadline(1641.57, 2127.56, 1.39, "SOL −6.4%")).toBe("With the rule, the account is still open at SOL −6.4% and holds $486 more in this simulation.");
-  expect(compareHeadline(1641.57, 2127.56, 0.97, "SOL −6.4%")).toBe("With the rule, the account is below the liquidation level at SOL −6.4% and holds $486 more in this simulation.");
-  expect(compareHeadline(2127.56, 1641.57, 1.2, "SOL −6.4%")).toBe("With the rule, the account is still open at SOL −6.4% and holds $486 less in this simulation.");
-  // Shown values, not exact ones: $1,642 and $2,129 shown give $487.
-  expect(compareHeadline(1641.5, 2128.5, 1.4, "SOL −6.4%")).toBe("With the rule, the account is still open at SOL −6.4% and holds $487 more in this simulation.");
-  // The place comes from the model's end of the path, as the outcome step names it.
-  expect(page("outcome")).toContain(`<h1 id="finding" class="finding">With the rule, the account is still open at SOL −6.4% and holds $486 more in this simulation.</h1>`);
-  expect(compareSteps()[2]!.line.startsWith("SOL −6.4%:")).toBe(true);
+test("H25: the outcome's cards say what the headline said: still open with the rule, $486 more in this simulation", () => {
+  const html = page("outcome");
+  expect(block(html, "card colcard with")).toContain("Still open");
+  expect(block(html, "card diffcard diff favour")).toContain("+$486 more collateral value with the rule in this simulation");
 });
 
 test("H33: three numbered step buttons, each with its name and one line; the chosen one carries aria-current=step", () => {
@@ -58,19 +60,40 @@ test("H33: three numbered step buttons, each with its name and one line; the cho
   }
 });
 
-test("H33: collateral value without and with the rule, buffer and state in words, and the difference, per step", () => {
-  expect(block(page("start"), "card collateral")).toBe(
-    "Collateral value at SOL 0.0% (simulated) Without the rule $5,900 Buffer 3.11×. Both positions are open. With the rule $5,900 Buffer 3.11×. Both positions are open. No difference at this step",
-  );
-  expect(block(page("sale"), "card collateral")).toBe(
-    "Collateral value at SOL −2.8% (simulated) Without the rule $4,037 Buffer 2.18×. Nothing is sold. With the rule $4,004 Buffer 2.54×. Breaker sold 200 SOL. $33 less with the rule at this moment",
-  );
-  expect(block(page("outcome"), "card collateral")).toBe(
-    "Collateral value at SOL −6.4% (simulated) Without the rule $1,642 Buffer 0.91×. The liquidation level was reached at SOL −6.2%. With the rule $2,128 Buffer 1.39×. The account is still open. $486 more with the rule on this path " +
-      "$1,642 is a calculated continuation with unchanged positions. The rule buys room; it does not rule out liquidation. With the rule the account reaches the liquidation level at SOL −7.6%.",
-  );
+// H25 ledger (SPEC 8b "Comparison"; was H33's one block "Collateral value at SOL x% (simulated)"): three cards,
+// each naming its value "Collateral value"; "Can be liquidated" where the liquidation level was reached and "Still
+// open" with the rule there; the buffer and the state in words (today's before the outcome; at the outcome where
+// the level was reached and where it comes); the difference as a signed value; the note on the calculated
+// continuation behind a ⓘ; the sentence that the rule buys room stands below the costs in every step.
+test("H25: three cards with the collateral values, buffer and state in words, and the difference, per step", () => {
+  const cards = (step: CompareStepId) => [...page(step).matchAll(/<section class="card (colcard \w+|diffcard diff \w+)"[^>]*>([\s\S]*?)<\/section>/g)].map((m) => [m[1], text(m[2]!.replace(/<div popover[\s\S]*?<\/div>/, ""))]);
+  expect(cards("start")).toEqual([
+    ["colcard without", "Without a rule Collateral value $5,900 Buffer 3.11×. Both positions are open."],
+    ["colcard with", "With the rule Collateral value $5,900 Buffer 3.11×. Both positions are open."],
+    ["diffcard diff none", "Difference $0 No difference at this step"],
+  ]);
+  expect(cards("sale")).toEqual([
+    ["colcard without", "Without a rule Collateral value $4,037 Buffer 2.18×. Nothing is sold."],
+    ["colcard with", "With the rule Collateral value $4,004 Buffer 2.54×. Breaker sold 200 SOL."],
+    ["diffcard diff against", "Difference −$33 less collateral value with the rule at this moment, in this simulation"],
+  ]);
+  expect(cards("outcome")).toEqual([
+    ["colcard without", "Without a rule Collateral value $1,642 Can be liquidated Buffer 0.91×. The liquidation level was reached at SOL −6.2%."],
+    ["colcard with", "With the rule Collateral value $2,128 Still open Buffer 1.39×. The liquidation level comes at SOL −7.6%."],
+    ["diffcard diff favour", "Difference +$486 more collateral value with the rule in this simulation"],
+  ]);
+  const out = page("outcome");
+  expect(out).toContain('<div popover id="diffinfo" class="infopop"><p>$1,642 is a calculated continuation with unchanged positions.</p></div>');
+  expect(page("sale")).not.toContain("diffinfo");
+  // The place of the values and "(simulated)" stand above the cards in every step (SPEC 8b: never folded).
+  const at = { start: "SOL 0.0%", sale: "SOL −2.8%", outcome: "SOL −6.4%" };
+  for (const step of STEPS) {
+    expect(text(page(step).split('<p class="colat">')[1]!.split("</p>")[0]!)).toBe(`Collateral value at ${at[step]} (simulated)`);
+    // Said once: where the level comes with the rule stands in the card "With the rule", not again in this sentence.
+    expect(text(page(step).split('<p class="roomline">')[1]!.split("</p>")[0]!)).toBe("The rule buys room; it does not rule out liquidation.");
+  }
   // The value without the rule is set apart only while its buffer is at or below 1.00×.
-  expect(page("outcome")).toContain('<b class="dollars critical">$1,642</b>');
+  expect(out).toContain('<b class="dollars critical">$1,642</b>');
   expect(page("sale")).not.toContain("dollars critical");
 });
 
@@ -81,14 +104,19 @@ test("H33: a difference is the difference of the two values as shown, from the m
   expect(shown(outcome!.withEc) - shown(outcome!.withoutEc)).toBe(486);
 });
 
-test("H33: what the sale cost, from the model", () => {
+// H25 ledger (SPEC 8b: "What the sale cost" with today's rows, the sentence on a recovery as a row "If SOL returns
+// to its start", "$437 less"): the lead sentence "You no longer hold the 200 SOL." is the row "Sold at SOL −2.8%",
+// "200 SOL"; the recovery sentence is the row.
+test("H33, H25: what the sale cost, from the model", () => {
   expect(block(page("outcome"), "card salecost")).toBe(
-    "What the sale cost Taker fee $4.89 Sold below the mark $28 (99.8% of the mark) Minimum sale price 98.5% of the mark You no longer hold the 200 SOL. If SOL returned to its starting price after the sale, the account with the rule would hold $437 less than without it.",
+    "What the sale cost Sold at SOL −2.8% 200 SOL Taker fee $4.89 Sold below the mark $28 (99.8% of the mark) Minimum sale price 98.5% of the mark If SOL returns to its start $437 less",
   );
   const c = saleCost();
   expect(Math.round(c.backAtStart.without) - Math.round(c.backAtStart.with)).toBe(437);
 });
 
+// H25 ledger (SPEC 8b): the block "Liquidation on Phoenix" is the row "How Phoenix liquidates" that opens the same
+// text; the expectations below read the row's name in place of the heading, the text is unchanged.
 // H96 (SPEC 8.1 and 9, draft 32; was REPORT-H7 task 5, H45): the market-order fee and the haircut's lowest
 // and highest tier, with the date of the read; at 0 the fee is named as 0 and not as charged; a value not
 // read for every market is not named; the observation sentence; never a dollar amount.
@@ -97,27 +125,27 @@ const OBSERVED = "Phoenix's public source does not say what the haircut applies 
 const HAIRCUT = { lowBps: 100, highBps: 400, low: "1%", high: "4%" };
 test("H96: fee 0 and the haircut's tiers, read for every market (the SPEC's sample)", () => {
   const t = block(page("outcome", { fee: { bps: 0, percent: "0%" }, haircut: HAIRCUT, readOn: "4 December 2026" }), "card liqcost");
-  expect(t).toBe(`Liquidation on Phoenix By market order: fee 0%. By transfer to the backstop: haircut 1% in the lowest size tier, up to 4% in the highest. Read from chain on 4 December 2026. ${OBSERVED} ${ENDING}`);
+  expect(t).toBe(`How Phoenix liquidates By market order: fee 0%. By transfer to the backstop: haircut 1% in the lowest size tier, up to 4% in the highest. Read from chain on 4 December 2026. ${OBSERVED} ${ENDING}`);
   expect(t).not.toMatch(/charge|fee on|\$|prevent/);
 });
 
 test("H96: a market-order fee above 0", () => {
   const t = block(page("outcome", { fee: { bps: 250, percent: "2.5%" }, haircut: HAIRCUT, readOn: "4 December 2026" }), "card liqcost");
-  expect(t).toStartWith("Liquidation on Phoenix By market order: fee 2.5% of the liquidated value. By transfer to the backstop:");
+  expect(t).toStartWith("How Phoenix liquidates By market order: fee 2.5% of the liquidated value. By transfer to the backstop:");
   expect(t).not.toMatch(/charge|\$/);
 });
 
 test("H96: a value not read for every market is not named", () => {
   const t = block(page("outcome"), "card liqcost");
-  expect(t).toBe(`Liquidation on Phoenix No fee for a liquidation by market order is named here: it was not read from chain for every market in this account. No haircut on a transfer to the backstop is named here: it was not read from chain for every market in this account. ${ENDING}`);
+  expect(t).toBe(`How Phoenix liquidates No fee for a liquidation by market order is named here: it was not read from chain for every market in this account. No haircut on a transfer to the backstop is named here: it was not read from chain for every market in this account. ${ENDING}`);
   expect(t).not.toMatch(/charge|\d%|\$|Read from chain/);
   const feeOnly = block(page("outcome", { fee: { bps: 0, percent: "0%" }, haircut: null, readOn: "4 December 2026" }), "card liqcost");
-  expect(feeOnly).toBe(`Liquidation on Phoenix By market order: fee 0%. No haircut on a transfer to the backstop is named here: it was not read from chain for every market in this account. Read from chain on 4 December 2026. ${ENDING}`);
+  expect(feeOnly).toBe(`How Phoenix liquidates By market order: fee 0%. No haircut on a transfer to the backstop is named here: it was not read from chain for every market in this account. Read from chain on 4 December 2026. ${ENDING}`);
 });
 
 test("H96: the sample's comparison names both values with the date of the read in core", () => {
   const t = block(comparePageHtml({ step: "outcome", nvdaTest: false }), "card liqcost");
-  expect(t).toMatch(/^Liquidation on Phoenix By market order: fee 0%\. By transfer to the backstop: haircut 1% in the lowest size tier, up to 4% in the highest\. Read from chain on \d{1,2} December 2026\. /);
+  expect(t).toMatch(/^How Phoenix liquidates By market order: fee 0%\. By transfer to the backstop: haircut 1% in the lowest size tier, up to 4% in the highest\. Read from chain on \d{1,2} December 2026\. /);
   expect(t).toContain(`Read from chain on ${Number(LIQUIDATION_FEE!.readOn.slice(8))} December 2026.`);
 });
 
@@ -196,12 +224,13 @@ test("H39: the difference's surface follows the sign of the model's values", () 
   ids.forEach((id, k) => {
     const s = steps[k]!;
     const d = Math.round(s.withEc) - Math.round(s.withoutEc);
-    const cls = page(id).match(/<div class="(diff[^"]*)"/)?.[1];
+    const cls = page(id).match(/<section class="card diffcard (diff[^"]*)"/)?.[1]; // H25: the difference card
     expect([id, cls]).toEqual([id, want(d)]);
   });
   // The sale step: $33 less with the rule, so not on green.
-  expect(page("sale")).toContain('<div class="diff against"><b>$33 less</b>');
-  expect(page("outcome")).toContain('<div class="diff favour"><b>$486 more</b>');
+  // H25 ledger (SPEC 8b): a signed value, then what it is.
+  expect(page("sale")).toContain('<p class="diffvalue"><b>−$33</b></p><p class="difftext">less collateral value');
+  expect(page("outcome")).toContain('<p class="diffvalue"><b>+$486</b></p><p class="difftext">more collateral value');
 });
 
 test("H39: only a difference in favour of the rule has the pale green surface", () => {
@@ -213,19 +242,21 @@ test("H39: only a difference in favour of the rule has the pale green surface", 
 });
 
 // REPORT-H8 task 2 (H48): the third block is headed "Liquidation on Phoenix".
-test("H48: the third block's heading", () => {
-  expect(page("outcome")).toContain('<h2 id="liqtitle">Liquidation on Phoenix</h2>');
+test("H48, H25: the third block is the row How Phoenix liquidates", () => {
+  // H25 ledger (SPEC 8b): "How Phoenix liquidates" as a row that opens today's text (was the heading "Liquidation on Phoenix").
+  expect(page("outcome")).toContain('<details class="liqrow"><summary>How Phoenix liquidates</summary>');
   expect(page("outcome")).not.toContain("What a liquidation costs");
 });
 
 // REPORT-H11 task 4 (H57), SPEC 8.1 (draft 25): in the start step the block speaks of a sale that has
 // not happened yet; in Sale and Outcome it stays as it is.
 test("H57: the start step's cost block is worded for a sale still to come", () => {
+  // H25 ledger: the rows of SPEC 8b (see "what the sale cost" above).
   expect(block(page("start"), "card salecost")).toBe(
-    "What the sale will cost Taker fee $4.89 Sells below the mark $28 (99.8% of the mark) Minimum sale price 98.5% of the mark The rule sells 200 SOL at SOL −2.8%. If SOL returned to its starting price after the sale, the account with the rule would hold $437 less than without it.",
+    "What the sale will cost Sells at SOL −2.8% 200 SOL Taker fee $4.89 Sells below the mark $28 (99.8% of the mark) Minimum sale price 98.5% of the mark If SOL returns to its start $437 less",
   );
   expect(block(page("start"), "card salecost")).not.toMatch(/\bsold\b|no longer hold|sale cost\b/i);
-  const done = "What the sale cost Taker fee $4.89 Sold below the mark $28 (99.8% of the mark) Minimum sale price 98.5% of the mark You no longer hold the 200 SOL. If SOL returned to its starting price after the sale, the account with the rule would hold $437 less than without it.";
+  const done = "What the sale cost Sold at SOL −2.8% 200 SOL Taker fee $4.89 Sold below the mark $28 (99.8% of the mark) Minimum sale price 98.5% of the mark If SOL returns to its start $437 less";
   for (const step of ["sale", "outcome"] as const) expect(block(page(step), "card salecost")).toBe(done);
 });
 

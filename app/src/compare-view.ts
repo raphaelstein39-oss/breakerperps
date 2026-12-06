@@ -11,6 +11,7 @@ import { LIQUIDATION_FEE, liquidationCharges, type LiquidationCharges } from "..
 import { evaluate, tripPoint, withRule } from "../../packages/core/src/stress";
 import type { ChartSpec } from "./chart";
 import { stressFinding } from "./findings";
+import { infoButton } from "./account-page";
 import { esc, keep, money, ratio, ruleAction, usd } from "./html";
 import { chartTitle, eventsHtml, foldButton, stressChart, type StressPageInput } from "./stress-page";
 import { demoLegs, moveLabel, scenarioSlider, stopRows, type StopRow } from "./stress-view";
@@ -40,19 +41,6 @@ export function compareSteps(): CompareStep[] {
     { id: "sale", n: 2, name: "Sale", line: `SOL ${moveLabel(sale!.sol)}: Breaker sells ${sale!.soldUnits} SOL`, sol: sale!.sol },
     { id: "outcome", n: 3, name: "Outcome", line: `SOL ${moveLabel(outcome!.sol)}: with and without the rule`, sol: outcome!.sol },
   ];
-}
-
-/**
- * The page's lead: whether the account with the rule is still open at the end of the path, and the
- * difference of the two values as shown, named as a result of the simulation (REPORT-H11 task 9, H62,
- * SPEC 8.1 draft 25): the value without the rule is a calculated continuation beyond the liquidation
- * level, so the sentence does not read as a realised gain. `at` is the end of the path ("SOL −6.4%").
- */
-export function compareHeadline(withoutEc: number, withEc: number, withBuffer: number, at: string): string {
-  const d = shown(withEc) - shown(withoutEc);
-  const more = d >= 0;
-  const state = withBuffer > 1 ? "is still open" : "is below the liquidation level";
-  return `With the rule, the account ${state} at ${at} and holds ${money(Math.abs(d))} ${more ? "more" : "less"} in this simulation.`;
 }
 
 /** The stress test's input for the sample's paired scenario at a step, with the rule's effect on. */
@@ -91,32 +79,50 @@ export function compareChart(id: CompareStepId): ChartSpec {
   return stressChart(i, finding(i), evaluate(DEMO_ACCOUNT, paired, 0).buffer, now, w?.buffer ?? null, tp);
 }
 
-function collateralHtml(id: CompareStepId): string {
+/**
+ * SPEC 8b "Comparison" (H25): three cards at the chosen step, each naming its value "Collateral value". "Without a
+ * rule": the value, "Can be liquidated" where the liquidation level was reached, the buffer and where the level was
+ * reached. "With the rule": the value, "Still open" where the account is open while the one without a rule is not,
+ * the buffer and where the liquidation level comes. The difference of the two values as shown, on the pale green
+ * only in favour of the rule (H39), with a ⓘ for the note on the calculated continuation where it applies. Before
+ * the outcome the state sentences are today's (H33).
+ */
+function cardsHtml(id: CompareStepId): string {
   const steps = comparison();
   const st = steps.find((s) => s.id === id)!;
   const outcome = steps[2]!;
-  const side = (label: string, ec: number, buffer: number, state: string) =>
-    `<div class="colside"><span class="collabel">${label}</span><b class="dollars${buffer <= 1 ? " critical" : ""}">${money(ec)}</b><p class="colstate note">Buffer ${ratio(buffer)}. ${keep(state)}</p></div>`;
-  const state = (buffer: number, liqAt: number | undefined, sold: string): string =>
-    id === "start" ? "Both positions are open." : id === "sale" ? sold : buffer <= 1 ? `The liquidation level was reached at SOL ${moveLabel(liqAt!)}.` : "The account is still open.";
+  const state = (buffer: number, sold: string, liqWord: string, liqAt: number | undefined): string =>
+    id === "start" ? "Both positions are open." : id === "sale" ? sold : `The liquidation level ${liqWord} at SOL ${moveLabel(liqAt!)}.`;
+  const withoutState = id === "outcome" && st.without > 1 ? "The account is still open." : state(st.without, "Nothing is sold.", "was reached", outcome.withoutLiquidationAt);
+  const withState = id === "outcome" && st.with <= 1 ? `The liquidation level was reached at SOL ${moveLabel(outcome.withLiquidationAt!)}.` : state(st.with, `Breaker sold ${st.soldUnits} SOL.`, "comes", outcome.withLiquidationAt);
+  const card = (cls: string, title: string, ec: number, buffer: number, pill: string, text: string) =>
+    `<section class="card colcard ${cls}" aria-labelledby="col${cls}"><h2 id="col${cls}">${title}</h2><p class="collabel">Collateral value</p>` +
+    `<p class="colvalue"><b class="dollars${buffer <= 1 ? " critical" : ""}">${money(ec)}</b>${pill}</p><p class="colstate note">Buffer ${ratio(buffer)}. ${keep(text)}</p></section>`;
+  const liquidable = id !== "start" && st.without <= 1;
   const d = shown(st.withEc) - shown(st.withoutEc);
-  const when = id === "outcome" ? "on this path" : "at this moment";
+  const when = id === "outcome" ? "in this simulation" : "at this moment, in this simulation";
+  const note = id === "outcome" && st.without <= 1 ? `${money(st.withoutEc)} is a calculated continuation with unchanged positions.` : "";
   const diff =
-    d === 0
-      ? `<div class="diff none"><span>No difference at this step</span></div>`
-      : // REPORT-H7 task 3 (H39): the surface follows the sign from the model, not the step.
-        `<div class="diff ${d > 0 ? "favour" : "against"}"><b>${money(Math.abs(d))} ${d > 0 ? "more" : "less"}</b> <span>with the rule ${when}</span></div>`;
-  const notes =
-    id !== "outcome"
-      ? ""
-      : (st.without <= 1 ? `<p class="note">${money(st.withoutEc)} is a calculated continuation with unchanged positions.</p>` : "") +
-        `<p class="roomline">${keep(`The rule buys room; it does not rule out liquidation. With the rule the account reaches the liquidation level at SOL ${moveLabel(outcome.withLiquidationAt!)}.`)}</p>`;
+    `<section class="card diffcard diff ${d > 0 ? "favour" : d < 0 ? "against" : "none"}" aria-labelledby="difftitle"><div class="diffhead"><h2 id="difftitle">Difference</h2>${note ? infoButton("diffinfo", "About the value without a rule", note) : ""}</div>` +
+    (d === 0
+      ? `<p class="diffvalue"><b>${money(0)}</b></p><p class="difftext">No difference at this step</p>`
+      : `<p class="diffvalue"><b>${d > 0 ? "+" : "−"}${money(Math.abs(d))}</b></p><p class="difftext">${d > 0 ? "more" : "less"} collateral value with the rule ${when}</p>`) +
+    `</section>`;
   return (
-    `<section aria-labelledby="coltitle" class="card collateral"><h2 id="coltitle">${keep(`Collateral value at SOL ${moveLabel(st.sol)} (simulated)`)}</h2><div class="colpair">` +
-    side("Without the rule", st.withoutEc, st.without, state(st.without, outcome.withoutLiquidationAt, "Nothing is sold.")) +
-    side("With the rule", st.withEc, st.with, state(st.with, outcome.withLiquidationAt, `Breaker sold ${st.soldUnits} SOL.`)) +
-    `</div>${diff}${notes}</section>`
+    `<p class="colat">${keep(`Collateral value at SOL ${moveLabel(st.sol)} (simulated)`)}</p><div class="cmpcards">` +
+    card("without", "Without a rule", st.withoutEc, st.without, liquidable ? `<span class="pill liqpill">Can be liquidated</span>` : "", withoutState) +
+    card("with", "With the rule", st.withEc, st.with, liquidable && st.with > 1 ? `<span class="pill openpill">Still open</span>` : "", withState) +
+    diff +
+    `</div>`
   );
+}
+
+/**
+ * "The rule buys room; it does not rule out liquidation." (SPEC 8b: visible). Where the liquidation level comes
+ * with the rule stands once, in the card "With the rule" at the outcome and in the chart's events (said once).
+ */
+function roomLine(): string {
+  return `<p class="roomline">The rule buys room; it does not rule out liquidation.</p>`;
 }
 
 /**
@@ -127,15 +133,16 @@ function collateralHtml(id: CompareStepId): string {
 function saleCostHtml(step: CompareStepId): string {
   const c = saleCost();
   const ahead = step === "start";
-  const row = (k: string, v: string) => `<div class="pair"><dt>${k}</dt><dd>${v}</dd></div>`;
+  const row = (k: string, v: string, cls = "") => `<div class="pair${cls}"><dt>${k}</dt><dd>${v}</dd></div>`;
   const back = shown(c.backAtStart.without) - shown(c.backAtStart.with);
-  const lead = ahead ? `The rule sells ${c.soldUnits} SOL at SOL ${moveLabel(comparison()[1]!.sol)}.` : `You no longer hold the ${c.soldUnits} SOL.`;
   return (
     `<section aria-labelledby="costtitle" class="card salecost"><h2 id="costtitle">${ahead ? "What the sale will cost" : "What the sale cost"}</h2><dl class="costs">` +
+    row(keep(`${ahead ? "Sells" : "Sold"} at SOL ${moveLabel(comparison()[1]!.sol)}`), `${c.soldUnits} SOL`) +
     row("Taker fee", usd(c.fee)) +
     row(ahead ? "Sells below the mark" : "Sold below the mark", `${money(c.belowMark)} (${pct(c.fillOfMark)} of the mark)`) +
     row("Minimum sale price", `${pct(c.minSaleOfMark)} of the mark`) +
-    `</dl><p class="note costnote">${keep(`${lead} If SOL returned to its starting price after the sale, the account with the rule would hold ${money(Math.abs(back))} ${back >= 0 ? "less" : "more"} than without it.`)}</p></section>`
+    row("If SOL returns to its start", `${money(Math.abs(back))} ${back >= 0 ? "less" : "more"}`, " recover") +
+    `</dl></section>`
   );
 }
 
@@ -172,7 +179,8 @@ export function liquidationCostText(c: LiquidationCharges): string {
   return s.join(" ");
 }
 function liquidationCostHtml(c: LiquidationCharges): string {
-  return `<section aria-labelledby="liqtitle" class="card liqcost"><h2 id="liqtitle">Liquidation on Phoenix</h2><p>${keep(liquidationCostText(c))}</p></section>`;
+  // SPEC 8b: "How Phoenix liquidates" is a row that opens today's text (H96; was the block "Liquidation on Phoenix").
+  return `<section aria-label="How Phoenix liquidates" class="card liqcost"><details class="liqrow"><summary>How Phoenix liquidates</summary><p>${keep(liquidationCostText(c))}</p></details></section>`;
 }
 
 /** The stops below the chart, in path order, with their state at the step in words. */
@@ -207,23 +215,28 @@ export interface ComparePageInput {
   fee?: LiquidationCharges;
   /** Whether the visitor opened the stops list below 700 px (REPORT-H15 task 6, H82). */
   stopsOpen?: boolean;
-  /** The trail above the headline (main.ts passes the account link). */
-  trail?: string;
 }
 
 export const ASSUMPTIONS =
   "Fixed sample (SPEC.md section 10): 350 NVDA at $150.84 and 400 SOL at $72.07 long, 5,900 USDC collateral, maintenance rates 2.5% and 2%. Both markets fall, NVDA by 5/7 of SOL's move. The trigger is checked in SOL steps of 0.1 percentage points; the one sale fills at 99.8% of the mark plus the 0.035% taker fee. Positions are otherwise held fixed. Stop levels are shown as reached or not; the model does not simulate stop fills. No network requests.";
 
+const BACK = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5"/></svg>';
+
+/**
+ * SPEC 8b "Comparison" (H25): the head with the way back ("Account" from 900 px, a back arrow labelled "Back to
+ * account" below), the title "With and without a rule", today's step control and the scenario line (H81's line);
+ * three cards; the chart with both lines and its legend, the stops and the NVDA test below it (section 8.1);
+ * "What the sale cost" and the row "How Phoenix liquidates"; the sentence that the rule buys room; the way to the
+ * rule page. From 1100 px the cards stand in one row, the chart on the left and the costs on the right.
+ */
 export function comparePageHtml(i: ComparePageInput): string {
   const steps = compareSteps();
-  const outcome = comparison()[2]!;
   const chosen = steps.find((s) => s.id === i.step)!;
   const test = i.nvdaTest ? nvdaAtStop() : null;
-  const trail = i.trail ?? "Phoenix <span>/</span> Sample cross-margin account (simulated)";
   const head =
-    `<div class="heading cmphead"><div><div class="trail">${trail} <span>/</span> With and without Breaker</div>` +
-    `<h1 id="finding" class="finding">${keep(compareHeadline(outcome.withoutEc, outcome.withEc, outcome.with, `SOL ${moveLabel(outcome.sol)}`))}</h1>` +
-    `<p class="lede">The same fall in SOL and NVDA, with and without one sale of ${DEMO_RULE.maxUnits} SOL. The page opens on the outcome; steps 1 and 2 show how it got there.</p></div></div>`;
+    `<div class="cmphead"><button type="button" class="backlink" data-nav="stress">${BACK}<span>Account</span></button>` +
+    `<div class="cmptitle"><button type="button" class="backarrow" data-nav="stress" aria-label="Back to account">${BACK}</button><h1 id="finding" class="finding">With and without a rule</h1></div>` +
+    `<p class="lede">The same fall in SOL and NVDA, with and without one sale of ${DEMO_RULE.maxUnits} SOL. The page opens on the outcome; steps 1 and 2 show how it got there.</p></div>`;
   const stepRow =
     `<div class="steps" role="group" aria-label="Comparison steps">` +
     steps
@@ -239,8 +252,9 @@ export function comparePageHtml(i: ComparePageInput): string {
         .map(([label, side]) => `<div class="colside"><span class="collabel">${label}</span><b class="dollars">${side.value}</b><p class="colstate note">${keep(side.text)}</p></div>`)
         .join("") +
       `</div><p>${keep(test.sentence)}</p></section>`
-    : `<section class="stresspanel" aria-labelledby="charttitle"><div class="charthead"><h2 id="charttitle">${esc(chartTitle(paired))}</h2></div>` +
+    : `<section class="stresspanel cmpchart" aria-labelledby="charttitle"><div class="charthead"><h2 id="charttitle">${esc(chartTitle(paired))}</h2></div>` +
       `<p class="bufferline">The buffer is the collateral value divided by the maintenance margin.</p><div id="cchart"></div>` +
+      `<ul class="linelegend" aria-label="Lines"><li><i class="lg l-with" aria-hidden="true"></i>With the rule</li><li><i class="lg l-without" aria-hidden="true"></i>Without a rule</li></ul>` +
       `<ol class="events" id="events" aria-label="Along this path">${eventsHtml(finding(chartInput(chosen)).events)}</ol>` +
       `<p class="contline note">The dashed part below 1.00× is a calculated continuation with unchanged positions.</p></section>`;
   const withStops = (test ? test.stops : stopRows(demoLegs(), paired, chosen.sol, false)).filter((r) => r.stopPrice !== null);
@@ -258,9 +272,9 @@ export function comparePageHtml(i: ComparePageInput): string {
     `<div class="cmpactions"><button class="lightbtn" id="nvdatest" aria-pressed="${i.nvdaTest}">${i.nvdaTest ? "Back to the comparison path" : "Test NVDA at its stop"}</button>` +
     `<details class="foot-details"><summary>Simulation assumptions</summary><p class="note">${esc(ASSUMPTIONS)}</p></details></div></div>`;
   const right =
-    `<aside class="cmpside" aria-label="Collateral value and costs">${test ? "" : collateralHtml(i.step) + saleCostHtml(i.step)}${liquidationCostHtml(i.fee ?? sampleFee())}` +
-    `<div class="sideactions"><button class="darkbtn" data-nav="rule">${ruleAction(false)}</button><button class="lightbtn" data-nav="stress">Back to stress test</button></div></aside>`;
-  return `${head}${stepRow}<div class="cmpgrid">${left}${right}</div>`;
+    `<aside class="cmpside" aria-label="What the sale cost and the way to the rule"><div class="costgroup">${test ? "" : saleCostHtml(i.step)}${liquidationCostHtml(i.fee ?? sampleFee())}</div>${test ? "" : roomLine()}` +
+    `<div class="sideactions"><button class="darkbtn torule" data-nav="rule">${ruleAction(false)}</button></div></aside>`;
+  return `<div class="cmp${test ? " cmptest" : ""}">${head}${stepRow}${test ? "" : cardsHtml(i.step)}<div class="cmpgrid">${left}${right}</div></div>`;
 }
 
 export interface Side {
