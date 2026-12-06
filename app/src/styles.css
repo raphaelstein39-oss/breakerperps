@@ -745,7 +745,9 @@ dialog/* H112: the title takes the focus when the window opens; it is not a cont
   .global .brand{gap:10px;font-size:20px;font-weight:650;letter-spacing:-.02em}
   .global .logo{width:28px;height:28px}
   .global .logo svg{width:26px;height:26px}
-  .global .env{margin-left:auto;min-width:0;padding:4px 12px;border:1px solid var(--dark-line);border-radius:999px;font-size:14px;color:var(--on-dark-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* H134 (SPEC 8b draft 41): where one line does not fit (320 px), the indicator's text wraps onto a second line
+     inside the top bar (2 x 21 px + padding and border = 52 of 56 px); never cut, no ellipsis. */
+  .global .env{margin-left:auto;min-width:0;padding:4px 12px;border:1px solid var(--dark-line);border-radius:999px;font-size:14px;color:var(--on-dark-2);overflow:hidden}
   .global .howhead{display:none}
   .howtop{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:10px;color:var(--on-dark-2)}
   .howtop svg{width:22px;height:22px}

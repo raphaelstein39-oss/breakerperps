@@ -11,8 +11,13 @@
 //     below 400 px "Sample, simulated", never cut, at 360x780, 375x812, 390x844, 414x896 and 1440x900 on all four
 //     pages, and after the window narrows and widens again (414 -> 360 -> 414). The other three labels ("Loading
 //     account", "Mainnet, read-only", "Wallet Cy2k…METU") are put into the indicator by the check at the same
-//     widths (their geometry only; arm-check shows a loaded account's at 360 px). 320 px is measured and printed as
-//     a note, not judged (the order names 360 to 1440 px). Pictures of the top bar at 360 and 414 px.
+//     widths (their geometry only; arm-check shows a loaded account's at 320 and 360 px). Pictures of the top bar
+//     at 320, 360, 400 and 414 px.
+//   - H134 (Auftrag H27, SPEC 8b draft 41): where one line does not fit, the indicator's text wraps onto a second
+//     line inside the top bar, never cut. 320x568 and 400x860 (the order gives no height for 400) are judged on all
+//     four pages like the other widths: at 320 every label takes two lines, both wholly inside the indicator and
+//     the top bar, clear of the brand and "How it works"; at 360, 375, 390, 400, 414 and 1440 one line, as in H26.
+//     The window also narrows to 320 and widens again (414 -> 360 -> 320 -> 414).
 //   - H133 (same): document.title "Breaker — Account", "Breaker — With and without a rule", "Breaker — Your rule",
 //     "Breaker — Activity", when a page is opened by its address and after every way between them: the tabs,
 //     the brand, the ways to the comparison and its way back (link from 900 px, back arrow below).
@@ -24,7 +29,7 @@ import { readFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { extname, join } from "node:path";
 import { homedir } from "node:os";
-import { indicatorFaults, indicatorSummary, readIndicator, sampleText } from "./indicator.mjs";
+import { indicatorFaults, indicatorLines, indicatorSummary, readIndicator, sampleText } from "./indicator.mjs";
 
 const [dist, screens] = process.argv.slice(2);
 if (!dist || !screens) {
@@ -153,15 +158,15 @@ try {
     if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
     await ctx.close();
   }
-  // H132: the account indicator, never cut.
+  // H132, H134: the account indicator, never cut; two lines at 320 px, one from 360 px.
   {
-    const SIZES = [[360, 780], [375, 812], [390, 844], [414, 896], [1440, 900]];
+    const SIZES = [[320, 568], [360, 780], [375, 812], [390, 844], [400, 860], [414, 896], [1440, 900]];
     const OTHERS = ["Loading account", "Mainnet, read-only", "Wallet Cy2k…METU"];
     const judge = async (page, where, expected) => {
       const g = await readIndicator(page);
-      const f = indicatorFaults(g, expected);
-      if (f.length) for (const x of f) fail(where, `H132 indicator: ${x}`);
-      else pass(where, `H132 indicator ${indicatorSummary(g)}`);
+      const f = indicatorFaults(g, expected, indicatorLines(g.vw));
+      if (f.length) for (const x of f) fail(where, `H132/H134 indicator: ${x}`);
+      else pass(where, `H132/H134 indicator ${indicatorSummary(g)}`);
     };
     for (const [w, h] of SIZES) {
       const { ctx, page, errors } = await context(browser, w, h, w < 900);
@@ -169,7 +174,7 @@ try {
         await open(page, path);
         await judge(page, `${w}x${h} ${name}`, sampleText(w));
       }
-      if (w === 360 || w === 414) {
+      if ([320, 360, 400, 414].includes(w)) {
         await open(page, "/");
         await page.screenshot({ path: join(screens, `header-${w}x${h}.png`), clip: { x: 0, y: 0, width: w, height: 56 } });
       }
@@ -183,20 +188,11 @@ try {
     {
       const { ctx, page } = await context(browser, 414, 896, true);
       await open(page, "/");
-      for (const [w, h] of [[360, 780], [414, 896]]) {
+      for (const [w, h] of [[360, 780], [320, 568], [414, 896]]) {
         await page.setViewportSize({ width: w, height: h });
         await page.waitForTimeout(150);
         await judge(page, `resized to ${w}x${h}`, sampleText(w));
       }
-      await ctx.close();
-    }
-    {
-      const { ctx, page } = await context(browser, 320, 568, true);
-      await open(page, "/");
-      const g = await readIndicator(page);
-      const f = indicatorFaults(g, sampleText(320));
-      note("320x568", `H132 indicator (not judged): ${indicatorSummary(g)}${f.length ? `; would fail: ${f.join("; ")}` : "; no fault"}`);
-      await page.screenshot({ path: join(screens, "header-320x568.png"), clip: { x: 0, y: 0, width: 320, height: 56 } });
       await ctx.close();
     }
   }
