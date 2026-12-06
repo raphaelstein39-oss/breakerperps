@@ -58,6 +58,7 @@ import { blockerWhileLoading, loadingPageHtml, pageWhenOpening, showsLoading } f
 import { layoutEvents } from "./events-layout";
 import { accountDraft, afterSaleHtml, minFollowingMax, choicesHtml, deploymentRowHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, permissionLinesHtml, refreshedDraft, ruleScaleHtml, whileRisksRead, blockerWhileRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 import { DEMO_VIDEO_URL, MAINNET_EXECUTION_SIGNATURE, SOURCE_CODE_URL } from "./links";
+import { pageTitle, SAMPLE_INDICATOR } from "./shell-text";
 
 // ---------------------------------------------------------------------------
 // State
@@ -916,10 +917,11 @@ function navigate(p: Page): void {
   window.scrollTo(0, 0);
 }
 
+/** The account indicator, as markup (H132, SPEC 8b draft 40: on the sample "Sample, simulated" below 400 px). */
 function envLabel(): string {
   if (showsLoading(loadingFor, view)) return "Loading account";
-  if (wallet) return `Wallet ${short(wallet.account.address)}`;
-  return view.kind === "demo" ? "Sample account, simulated" : "Mainnet, read-only";
+  if (wallet) return `Wallet ${esc(short(wallet.account.address))}`;
+  return view.kind === "demo" ? SAMPLE_INDICATOR : "Mainnet, read-only";
 }
 
 /**
@@ -974,14 +976,15 @@ function render(): void {
     if (t.dataset.nav === (page === "compare" ? "stress" : page)) t.setAttribute("aria-current", "page");
     else t.removeAttribute("aria-current");
   });
-  $("envlabel")!.textContent = envLabel();
+  $("envlabel")!.innerHTML = envLabel();
   // H107: keyboard focus on "Try again" survives the redraw.
   const onTryAgain = document.activeElement instanceof HTMLElement && document.activeElement.matches("#main .tryagain");
   $("main")!.innerHTML = page === "stress" ? stress() : page === "compare" ? compare() : page === "rule" ? rule() : activityPage();
   // REPORT-H15 task 2 (H78): below 700 px no breadcrumb on the stress test and the comparison for the sample.
   // H88: only while the sample is on screen; the loading page keeps its breadcrumb ("Loading account").
   document.body.classList.toggle("sample", view.kind === "demo" && !showsLoading(loadingFor, view));
-  document.title = "Breaker — " + (page === "stress" ? "Stress test" : page === "compare" ? "With and without Breaker" : page === "rule" ? "Rule" : "Activity");
+  // H133 (SPEC 8b draft 40): "Breaker — " and the page's name, set on every redraw, so after every way between pages.
+  document.title = pageTitle(page);
   bind("accountlink", "click", openAccount);
   bind("openaccount", "click", openAccount);
   bind("openyouraccount", "click", openAccount);

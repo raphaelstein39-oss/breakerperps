@@ -176,7 +176,9 @@ const browser = await pw.chromium.launch();
 let chainP = Promise.resolve();
 try {
   if (expected)
-    for (const [w, h] of [[1800, 880], [390, 844]]) {
+    // Auftrag H26: ACTIVITY_SIZES (e.g. "390x844" or "1800x880") runs only those sizes, so that 1800x880 can run
+    // once on its own at the end, after a pause (a 429 there means "not run", no retry).
+    for (const [w, h] of (process.env.ACTIVITY_SIZES ?? "1800x880,390x844").split(",").map((s) => s.split("x").map(Number))) {
       const where = `${w}x${h}`;
       const LOG = join(outDir, `page-${where}.jsonl`);
       await writeFile(LOG, "");

@@ -729,6 +729,10 @@ dialog/* H112: the title takes the focus when the window opens; it is not a cont
   .global .howhead:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
   .shell{width:min(1720px,100% - 88px)}
 }
+/* H132 (SPEC 8b draft 40): the account indicator is never cut; below 400 px the sample's reads "Sample, simulated". */
+@media (max-width:399px){
+  .global .envlong{display:none}
+}
 /* H25 (SPEC 8b): two columns where they fit, a content area of about 780 px: with the sidebar a window of 1100 px.
    The live activity's and the rule page's split columns stand one under the other below that. */
 @media (min-width:900px) and (max-width:1099px){

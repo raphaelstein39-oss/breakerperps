@@ -18,19 +18,25 @@
 // stays where it is. At 390x844 touch with the test wallet: no link to Phantom. At 1440x900 with a mouse and no
 // wallet: the sentence as before, no link.
 //
-// Usage: node arm-check.mjs <dist> <out dir> [scenarios, comma-separated: line,late,reopen,signer,nowallet]
+// H132 (Auftrag H26, SPEC 8b draft 40), scenario "indicator": the account indicator of a loaded account at 360x780 with a
+// touch screen is never cut: "Mainnet, read-only" once the account is loaded, then "Wallet Cy2k…METU" once the test
+// wallet answers connect (as in H115: the dialog is closed before the answer, so nothing is armed). Same measurements
+// as app-layout.mjs (scripts/indicator.mjs).
+//
+// Usage: node arm-check.mjs <dist> <out dir> [scenarios, comma-separated: line,late,reopen,signer,nowallet,indicator]
 import { createServer } from "node:http";
 import { readFile, mkdir, appendFile, writeFile } from "node:fs/promises";
 import { extname, join, dirname } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { indicatorFaults, indicatorSummary, readIndicator } from "./indicator.mjs";
 
 const [dist, outDir, only] = process.argv.slice(2);
 if (!dist || !outDir) {
   console.error("usage: node arm-check.mjs <dist> <out dir> [scenarios]");
   process.exit(2);
 }
-const want = new Set((only ?? "line,late,reopen,signer,nowallet").split(","));
+const want = new Set((only ?? "line,late,reopen,signer,nowallet,indicator").split(","));
 await mkdir(outDir, { recursive: true });
 const LOG = join(outDir, "arm-check.jsonl");
 await writeFile(LOG, "");
@@ -231,6 +237,38 @@ try {
       else pass(where, "no arming: no blockhash or simulation read, no busy state, no sign request");
       if (JSON.stringify(buttons) !== JSON.stringify(["Sign in Testwallet"])) fail(where, `opened again, the dialog offers ${JSON.stringify(buttons)}`);
       else pass(where, 'opened again, the dialog offers "Sign in Testwallet"');
+    }
+    if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
+    await ctx.close();
+  }
+
+  // H132: a loaded account's indicator at 360 px, before and after the wallet connects.
+  if (want.has("indicator")) {
+    const where = "H132 indicator 360x780 loaded account";
+    const { ctx, page, errors, form } = await setup(browser, where, 360, 780, { touch: true });
+    out[`${where} form`] = form;
+    if (form.disabled !== false) notRun.push(`${where}: the account did not load to an armable form (${form.reason})`);
+    else {
+      const judge = async (step, expected) => {
+        const g = await readIndicator(page);
+        out[`${where} ${step}`] = g;
+        const f = indicatorFaults(g, expected);
+        if (f.length) for (const x of f) fail(where, `${step}: ${x}`);
+        else pass(where, `${step}: ${indicatorSummary(g)}`);
+      };
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await judge("loaded", "Mainnet, read-only");
+      await page.screenshot({ path: join(outDir, "H26-header-loaded-360x780.png"), clip: { x: 0, y: 0, width: 360, height: 56 } });
+      await openDialog(page);
+      await page.click("#dialog [data-sign]");
+      await page.click("#cancelDialog");
+      await page.evaluate((a) => window.__tw.resolve(0, a), WALLET);
+      await page.waitForTimeout(4000);
+      const signs = await page.evaluate(() => window.__tw.signCalls.length);
+      if (signs) fail(where, `${signs} sign requests`);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await judge("wallet connected", `Wallet ${short(WALLET)}`);
+      await page.screenshot({ path: join(outDir, "H26-header-wallet-360x780.png"), clip: { x: 0, y: 0, width: 360, height: 56 } });
     }
     if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
     await ctx.close();

@@ -7,6 +7,15 @@
 //   - No page scrolls sideways at any width from 360 to 1920 px: the four pages of the sample and the fixture pages
 //     of a real account (stress test, rule page, live activity).
 //   - Pictures of the four pages at 390x844, 1440x900 and 1920x1080 (top of the window and the whole page).
+//   - H132 (Auftrag H26, SPEC 8b draft 40): on the sample the account indicator reads "Sample account, simulated",
+//     below 400 px "Sample, simulated", never cut, at 360x780, 375x812, 390x844, 414x896 and 1440x900 on all four
+//     pages, and after the window narrows and widens again (414 -> 360 -> 414). The other three labels ("Loading
+//     account", "Mainnet, read-only", "Wallet Cy2k…METU") are put into the indicator by the check at the same
+//     widths (their geometry only; arm-check shows a loaded account's at 360 px). 320 px is measured and printed as
+//     a note, not judged (the order names 360 to 1440 px). Pictures of the top bar at 360 and 414 px.
+//   - H133 (same): document.title "Breaker — Account", "Breaker — With and without a rule", "Breaker — Your rule",
+//     "Breaker — Activity", when a page is opened by its address and after every way between them: the tabs,
+//     the brand, the ways to the comparison and its way back (link from 900 px, back arrow below).
 // Nothing leaves the machine: every request outside the served build is aborted and fails the run.
 //
 // Usage: node app/scripts/app-layout.mjs <dist dir> <screens dir>
@@ -15,6 +24,7 @@ import { readFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { extname, join } from "node:path";
 import { homedir } from "node:os";
+import { indicatorFaults, indicatorSummary, readIndicator, sampleText } from "./indicator.mjs";
 
 const [dist, screens] = process.argv.slice(2);
 if (!dist || !screens) {
@@ -40,8 +50,10 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 const failures = [];
 const passes = [];
+const notes = [];
 const fail = (where, what) => failures.push(`${where}: ${what}`);
 const pass = (where, what) => passes.push(`${where}: ${what}`);
+const note = (where, what) => notes.push(`${where}: ${what}`);
 const strays = new Set();
 
 async function context(browser, w, h, touch) {
@@ -141,6 +153,100 @@ try {
     if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
     await ctx.close();
   }
+  // H132: the account indicator, never cut.
+  {
+    const SIZES = [[360, 780], [375, 812], [390, 844], [414, 896], [1440, 900]];
+    const OTHERS = ["Loading account", "Mainnet, read-only", "Wallet Cy2k…METU"];
+    const judge = async (page, where, expected) => {
+      const g = await readIndicator(page);
+      const f = indicatorFaults(g, expected);
+      if (f.length) for (const x of f) fail(where, `H132 indicator: ${x}`);
+      else pass(where, `H132 indicator ${indicatorSummary(g)}`);
+    };
+    for (const [w, h] of SIZES) {
+      const { ctx, page, errors } = await context(browser, w, h, w < 900);
+      for (const [name, path] of [["account", "/"], ["compare", "/#compare"], ["rule", "/#rule"], ["activity", "/#activity"]]) {
+        await open(page, path);
+        await judge(page, `${w}x${h} ${name}`, sampleText(w));
+      }
+      if (w === 360 || w === 414) {
+        await open(page, "/");
+        await page.screenshot({ path: join(screens, `header-${w}x${h}.png`), clip: { x: 0, y: 0, width: w, height: 56 } });
+      }
+      for (const label of OTHERS) {
+        await page.evaluate((t) => { document.getElementById("envlabel").textContent = t; }, label);
+        await judge(page, `${w}x${h} label "${label}" (put in by the check)`, label);
+      }
+      if (errors.length) fail(`${w}x${h} indicator`, `page errors: ${errors.join(" | ")}`);
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await context(browser, 414, 896, true);
+      await open(page, "/");
+      for (const [w, h] of [[360, 780], [414, 896]]) {
+        await page.setViewportSize({ width: w, height: h });
+        await page.waitForTimeout(150);
+        await judge(page, `resized to ${w}x${h}`, sampleText(w));
+      }
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await context(browser, 320, 568, true);
+      await open(page, "/");
+      const g = await readIndicator(page);
+      const f = indicatorFaults(g, sampleText(320));
+      note("320x568", `H132 indicator (not judged): ${indicatorSummary(g)}${f.length ? `; would fail: ${f.join("; ")}` : "; no fault"}`);
+      await page.screenshot({ path: join(screens, "header-320x568.png"), clip: { x: 0, y: 0, width: 320, height: 56 } });
+      await ctx.close();
+    }
+  }
+
+  // H133: the document title on every page and after every way between them.
+  {
+    const TITLES = { stress: "Breaker — Account", compare: "Breaker — With and without a rule", rule: "Breaker — Your rule", activity: "Breaker — Activity" };
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      const where = `H133 ${w}x${h}`;
+      const { ctx, page, errors } = await context(browser, w, h, w < 900);
+      const title = () => page.title();
+      const expect = async (step, want) => {
+        const t = await title();
+        if (t !== want) fail(where, `${step}: the title is "${t}", expected "${want}"`);
+        else pass(where, `${step}: "${t}"`);
+      };
+      for (const [hash, key] of [["/", "stress"], ["/#compare", "compare"], ["/#rule", "rule"], ["/#activity", "activity"]]) {
+        await open(page, hash);
+        await expect(`opened at ${hash}`, TITLES[key]);
+      }
+      // The raw index.html, before the script runs.
+      const raw = await page.evaluate(async () => (await (await fetch("/index.html")).text()).match(/<title>([^<]*)<\/title>/)?.[1]);
+      if (raw !== TITLES.stress) fail(where, `index.html's <title> is "${raw}"`);
+      else pass(where, `index.html's <title>: "${raw}"`);
+      await open(page, "/");
+      const click = async (step, sel, want) => {
+        const n = await page.locator(`${sel} >> visible=true`).count();
+        if (!n) { fail(where, `${step}: ${sel} is not drawn`); return false; }
+        await page.locator(`${sel} >> visible=true`).first().click();
+        await page.waitForTimeout(150);
+        await expect(step, want);
+        return true;
+      };
+      await click("tab Rule", "nav.tabs .tab[data-nav=rule]", TITLES.rule);
+      await click("tab Activity", "nav.tabs .tab[data-nav=activity]", TITLES.activity);
+      await click("tab Account", "nav.tabs .tab[data-nav=stress]", TITLES.stress);
+      await click("tab Rule again", "nav.tabs .tab[data-nav=rule]", TITLES.rule);
+      await click("brand", "header.global .brand", TITLES.stress);
+      for (const [name, sel] of [["Compare with and without Breaker", "#comparebtn"], ['the levels card\'s "With Breaker"', ".levels .withbreaker"]]) {
+        if (!(await page.locator(`${sel} >> visible=true`).count())) { note(where, `${name} (${sel}) is not drawn at this width; not used`); continue; }
+        await click(`to the comparison by ${name}`, sel, TITLES.compare);
+        const back = w >= 900 ? ".cmphead .backlink" : ".cmptitle .backarrow";
+        await click(`back by ${w >= 900 ? 'the link "Account"' : 'the arrow "Back to account"'}`, back, TITLES.stress);
+      }
+      await click("tab Activity from the account", "nav.tabs .tab[data-nav=activity]", TITLES.activity);
+      if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
+      await ctx.close();
+    }
+  }
+
   // No sideways scroll, 360 to 1920 px.
   const pages = [
     ["account", "/"],
@@ -192,6 +298,7 @@ try {
 }
 for (const u of strays) fail("outside", `a request left the page for ${u}`);
 for (const p of passes) console.log(`ok   ${p}`);
+for (const n of notes) console.log(`NOTE ${n}`);
 for (const f of failures) console.log(`FAIL ${f}`);
 console.log(failures.length ? `FAIL ${failures.length} app layout checks` : "PASS app layout checks");
 process.exit(failures.length ? 1 : 0);
