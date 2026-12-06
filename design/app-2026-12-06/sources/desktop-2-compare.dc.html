@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Compare, desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+<style>
+body{margin:0}
+a{color:#1F5A37;text-decoration:none}a:hover{color:#2F6B45}
+</style>
+</helmet>
+<div style="min-height:900px;display:flex;flex-wrap:wrap;background:#EEF0E9;font-family:Inter,system-ui,sans-serif;color:#18241C;font-variant-numeric:tabular-nums">
+<nav aria-label="Main" style="flex:1 1 232px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:22px 16px;background:#EDF0E6;border-right:1px solid #D5DACF">
+<div style="display:flex;align-items:center;gap:10px;padding:0 8px 18px"><img src="/_blob/fc80950c808f8fcff85a1a76d71beebd" alt="" style="width:30px;height:30px;display:block"><span style="font-size:19px;font-weight:650;letter-spacing:-0.01em">Breaker</span></div>
+<a href="Desk-Account.dc.html" aria-current="page" style="height:44px;display:flex;align-items:center;gap:10px;padding:0 12px;border-radius:12px;background:#D3DCC8;color:#18241C;font-size:15px;font-weight:600"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 15l5-5 3 3 7-8"></path><path d="M13 5h4v4"></path></svg>Account</a>
+<a href="Desk-Rule.dc.html" style="height:44px;display:flex;align-items:center;gap:10px;padding:0 12px;border-radius:12px;color:#55625A;font-size:15px;font-weight:600"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h6m4 0h4M3 14h2m4 0h8"></path><circle cx="11" cy="6" r="2"></circle><circle cx="7" cy="14" r="2"></circle></svg>Rule</a>
+<a href="Desk-Activity.dc.html" style="height:44px;display:flex;align-items:center;gap:10px;padding:0 12px;border-radius:12px;color:#55625A;font-size:15px;font-weight:600"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2h7l4 4v12H5zM8 10h5m-5 3h5"></path></svg>Activity</a>
+<div style="margin-top:auto;display:flex;flex-direction:column;gap:10px;padding-top:24px">
+<span style="padding:0 4px;font-size:13px;color:#55625A">Sample account, simulated</span>
+<button type="button" style="height:44px;border-radius:12px;border:1px solid #B9C1B3;background:none;color:#18241C;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Load your account</button>
+<button type="button" style="height:36px;padding:0 4px;border:0;background:none;text-align:left;color:#1F5A37;font:inherit;font-size:14px;font-weight:600;cursor:pointer">How it works</button>
+</div>
+</nav>
+<main style="flex:999 1 560px;min-width:0;box-sizing:border-box;padding:20px 40px 40px">
+<div style="max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:18px">
+<div>
+<a href="Desk-Account.dc.html" style="display:inline-flex;align-items:center;gap:6px;height:36px;color:#55625A;font-size:14px;font-weight:600"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>Account</a>
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px">
+<h1 style="margin:0;font-size:26px;font-weight:650;letter-spacing:-0.015em">With and without a rule</h1>
+<div role="group" aria-label="Step" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:3px;border-radius:12px;background:#DDE3D6;width:330px;height:44px;box-sizing:border-box">
+<button type="button" style="border:0;border-radius:9px;background:none;color:#55625A;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Start</button>
+<button type="button" style="border:0;border-radius:9px;background:none;color:#55625A;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Sale</button>
+<button type="button" aria-pressed="true" style="border:0;border-radius:9px;background:#17271D;color:#EEF2EA;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Outcome</button>
+</div>
+</div>
+<p style="margin:8px 0 0;font-size:14px;color:#55625A">Both markets fall to SOL −6.4% (simulated). With the rule, Breaker sells 200 SOL at SOL −2.8%.</p>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:16px">
+<section style="flex:1 1 240px;background:#F8F9F5;border:1px solid #D5DACF;border-radius:20px;padding:18px 20px">
+<h2 style="margin:0;font-size:14px;font-weight:600;color:#55625A">Without a rule: collateral value</h2>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:8px">
+<span style="font-size:34px;font-weight:650;letter-spacing:-0.02em">$1,642</span>
+<span style="padding:3px 9px;border-radius:999px;background:#F7E8D8;color:#A8341C;font-size:12px;font-weight:600">Can be liquidated</span>
+</div>
+<p style="margin:8px 0 0;font-size:14px;line-height:1.4;color:#55625A">Buffer 0.91×. The liquidation level was reached at SOL −6.2%.</p>
+</section>
+<section style="flex:1 1 240px;background:#F8F9F5;border:1px solid #D5DACF;border-radius:20px;padding:18px 20px">
+<h2 style="margin:0;font-size:14px;font-weight:600;color:#55625A">With the rule: collateral value</h2>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:8px">
+<span style="font-size:34px;font-weight:650;letter-spacing:-0.02em">$2,128</span>
+<span style="padding:3px 9px;border-radius:999px;background:#E3EEDF;color:#1F5A37;font-size:12px;font-weight:600">Still open</span>
+</div>
+<p style="margin:8px 0 0;font-size:14px;line-height:1.4;color:#55625A">Buffer 1.39×. The liquidation level comes at SOL −7.6%.</p>
+</section>
+<section style="flex:1 1 240px;background:#E3EEDF;border-radius:20px;padding:18px 20px;color:#1F5A37">
+<div style="display:flex;align-items:center;justify-content:space-between;height:24px">
+<h2 style="margin:0;font-size:14px;font-weight:600">Difference</h2>
+<button type="button" aria-label="How $1,642 is calculated" style="width:44px;height:44px;margin-right:-12px;display:flex;align-items:center;justify-content:center;background:none;border:0;color:#1F5A37;cursor:pointer"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="8"></circle><path d="M10 9v5"></path><path d="M10 6.2v.2"></path></svg></button>
+</div>
+<div style="font-size:34px;font-weight:650;letter-spacing:-0.02em;margin-top:8px">+$486</div>
+<p style="margin:8px 0 0;font-size:14px;line-height:1.4">more collateral value with the rule in this simulation</p>
+</section>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+<section style="flex:8 1 460px;min-width:0;background:#17271D;border-radius:20px;padding:18px 20px 16px;color:#EEF2EA">
+<h2 style="margin:0;font-size:16px;font-weight:650">Buffer as both markets fall</h2>
+<svg viewBox="0 0 640 260" width="100%" role="img" aria-label="With the rule the buffer jumps from 2.18× to 2.54× at SOL −2.8% and reaches 1.00× at SOL −7.6%. Without it, the buffer reaches 1.00× at SOL −6.2%." style="display:block;margin-top:10px;font-family:Inter,system-ui,sans-serif">
+<rect x="40" y="168.9" width="580" height="61.1" fill="#2D3B2F"></rect>
+<line x1="40" y1="46.6" x2="620" y2="46.6" stroke="#2C4033"></line>
+<line x1="40" y1="107.7" x2="620" y2="107.7" stroke="#2C4033"></line>
+<line x1="40" y1="168.9" x2="620" y2="168.9" stroke="#F2A58E"></line>
+<line x1="40" y1="230" x2="620" y2="230" stroke="#3A4D3F"></line>
+<line x1="40" y1="95.5" x2="620" y2="95.5" stroke="#E7C67A" stroke-dasharray="6 5"></line>
+<text x="612" y="88" text-anchor="end" font-size="11" fill="#E7C67A">Proposed trigger 2.20×</text>
+<text x="32" y="50" text-anchor="end" font-size="11" fill="#B4C2B6">3×</text>
+<text x="32" y="111" text-anchor="end" font-size="11" fill="#B4C2B6">2×</text>
+<text x="32" y="172" text-anchor="end" font-size="11" fill="#B4C2B6">1×</text>
+<text x="40" y="250" text-anchor="middle" font-size="11" fill="#B4C2B6">0%</text>
+<text x="233.3" y="250" text-anchor="middle" font-size="11" fill="#B4C2B6">SOL −3%</text>
+<text x="426.7" y="250" text-anchor="middle" font-size="11" fill="#B4C2B6">−6%</text>
+<text x="620" y="250" text-anchor="end" font-size="11" fill="#B4C2B6">−9%</text>
+<line x1="452.4" y1="24" x2="452.4" y2="230" stroke="#B4C2B6" stroke-dasharray="3 4"></line>
+<text x="452.4" y="16" text-anchor="middle" font-size="12" font-weight="600" fill="#EEF2EA">Outcome SOL −6.4%</text>
+<path d="M40,39.8 L220.4,96.7 L310.7,126.7 L439.6,168.9 L452.4,174.4" fill="none" stroke="#F3B29B" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round"></path>
+<path d="M40,39.8 L220.4,96.7 L220.4,74.7 L452.4,145 L529.8,168.9" fill="none" stroke="#8FD3A8" stroke-width="2.5" stroke-linejoin="round"></path>
+<circle cx="220.4" cy="74.7" r="6" fill="#8FD3A8" stroke="#17271D" stroke-width="2"></circle>
+<text x="232" y="68" font-size="12" font-weight="600" fill="#8FD3A8">Sale: 200 SOL, 2.18× to 2.54×</text>
+<circle cx="452.4" cy="145" r="5" fill="#8FD3A8"></circle>
+<text x="462" y="141" font-size="12" font-weight="600" fill="#8FD3A8">1.39×</text>
+<circle cx="452.4" cy="174.4" r="5" fill="#F3B29B"></circle>
+<text x="462" y="190" font-size="12" font-weight="600" fill="#F9C3AF">0.91×</text>
+<circle cx="529.8" cy="168.9" r="5" fill="#17271D" stroke="#8FD3A8" stroke-width="2"></circle>
+<text x="538" y="162" font-size="11" fill="#8FD3A8">1.00× at −7.6%</text>
+</svg>
+<div style="display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:8px;font-size:13px;color:#B4C2B6">
+<span style="display:flex;align-items:center;gap:8px"><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="#8FD3A8" stroke-width="2.5"></line></svg>With the rule</span>
+<span style="display:flex;align-items:center;gap:8px"><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="#F3B29B" stroke-width="2.5" stroke-dasharray="7 5"></line></svg>Without a rule</span>
+<span style="display:flex;align-items:center;gap:8px"><svg width="26" height="8" aria-hidden="true"><rect x="0.5" y="0.5" width="25" height="7" fill="#2D3B2F" stroke="#F2A58E"></rect></svg>Below 1.00× Phoenix can liquidate</span>
+</div>
+</section>
+<div style="flex:4 1 300px;min-width:0;display:flex;flex-direction:column;gap:16px">
+<section style="background:#F8F9F5;border:1px solid #D5DACF;border-radius:20px;overflow:hidden">
+<h2 style="margin:0;padding:16px 18px 8px;font-size:16px;font-weight:650">What the sale cost</h2>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:0 18px;border-top:1px solid #E3E7DE;font-size:14px"><span style="color:#55625A">Taker fee</span><span style="font-weight:600">$4.89</span></div>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:0 18px;border-top:1px solid #E3E7DE;font-size:14px"><span style="color:#55625A">Sold below the mark</span><span style="font-weight:600">$28 (99.8% of the mark)</span></div>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:0 18px;border-top:1px solid #E3E7DE;font-size:14px"><span style="color:#55625A">If SOL returns to its start</span><span style="font-weight:600;color:#A8341C">$437 less</span></div>
+<button type="button" style="width:100%;height:46px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border:0;border-top:1px solid #E3E7DE;background:none;font:inherit;font-size:14px;font-weight:600;color:#1F5A37;cursor:pointer"><span>How Phoenix liquidates</span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"></path></svg></button>
+</section>
+<p style="margin:0;font-size:14px;line-height:1.45;color:#55625A">The rule buys room; it does not rule out liquidation.</p>
+<a href="Desk-Rule.dc.html" style="height:48px;display:flex;align-items:center;justify-content:center;border-radius:12px;background:#17271D;color:#EEF2EA;font-size:15px;font-weight:600">Preview a rule</a>
+</div>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

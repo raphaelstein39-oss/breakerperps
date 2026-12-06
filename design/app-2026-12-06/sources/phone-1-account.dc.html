@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Account</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+<style>
+body{margin:0}
+a{color:#1F5A37;text-decoration:none}a:hover{color:#2F6B45}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;display:flex;flex-direction:column;background:#EEF0E9;font-family:Inter,system-ui,sans-serif;color:#18241C;font-variant-numeric:tabular-nums;overflow:hidden">
+<header style="height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 16px;background:#17271D">
+<div style="display:flex;align-items:center;gap:10px">
+<img src="/_blob/fc80950c808f8fcff85a1a76d71beebd" alt="" style="width:28px;height:28px;display:block">
+<span style="font-size:18px;font-weight:650;color:#EEF2EA;letter-spacing:-0.01em">Breaker</span>
+</div>
+<div style="display:flex;align-items:center;gap:2px">
+<span style="font-size:12px;color:#B4C2B6;border:1px solid #2C4033;border-radius:999px;padding:5px 10px">Sample account, simulated</span>
+<button type="button" aria-label="How it works" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;background:none;border:0;color:#B4C2B6;cursor:pointer"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="9"></circle><path d="M8.6 8.4a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.6"></path><path d="M11 15.8v.2"></path></svg></button>
+</div>
+</header>
+<main style="flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:14px 16px 12px">
+<div>
+<h1 style="margin:0;font-size:22px;line-height:1.25;font-weight:650;letter-spacing:-0.015em">This account can be liquidated before either stop triggers.</h1>
+<p style="margin:6px 0 0;font-size:15px;line-height:1.4;color:#55625A">Stops watch one price. Breaker watches the whole account.</p>
+</div>
+<section style="background:#F8F9F5;border:1px solid #D5DACF;border-radius:18px;padding:8px 14px 12px">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+<div style="display:flex;align-items:center;gap:2px">
+<h2 style="margin:0;font-size:15px;font-weight:650">As SOL and NVDA fall</h2>
+<button type="button" aria-label="About this scenario" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;background:none;border:0;color:#55625A;cursor:pointer"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="8"></circle><path d="M10 9v5"></path><path d="M10 6.2v.2"></path></svg></button>
+</div>
+<span style="font-size:12px;color:#55625A">SOL move</span>
+</div>
+<div style="display:flex;align-items:center;gap:12px;height:38px;border-top:1px solid #E3E7DE">
+<span style="width:22px;height:22px;flex:none;border-radius:50%;background:#F2A58E;color:#17271D;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">1</span>
+<span style="flex:1;font-size:15px;font-weight:600">Liquidation level</span>
+<span style="font-size:15px;font-weight:600">−6.2%</span>
+</div>
+<div style="display:flex;align-items:center;gap:12px;height:38px;border-top:1px solid #E3E7DE">
+<span style="width:22px;height:22px;flex:none;box-sizing:border-box;border-radius:50%;border:1.5px solid #55625A;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">2</span>
+<span style="flex:1;font-size:15px">NVDA stop $143.30</span>
+<span style="font-size:15px">−7.0%</span>
+</div>
+<div style="display:flex;align-items:center;gap:12px;height:38px;border-top:1px solid #E3E7DE">
+<span style="width:22px;height:22px;flex:none;box-sizing:border-box;border-radius:50%;border:1.5px solid #55625A;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">3</span>
+<span style="flex:1;font-size:15px">SOL stop $66.30</span>
+<span style="font-size:15px">−8.0%</span>
+</div>
+<a href="Compare.dc.html" style="margin-top:4px;display:flex;align-items:center;gap:10px;box-sizing:border-box;padding:8px 10px 8px 12px;border-radius:12px;background:#E3EEDF;color:#1F5A37">
+<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M10 2.5l6 2.3v4.6c0 3.9-2.6 6.6-6 8.1-3.4-1.5-6-4.2-6-8.1V4.8z"></path><path d="M7.2 10l2 2 3.8-4"></path></svg>
+<span style="flex:1"><span style="display:block;font-size:15px;font-weight:650">With Breaker</span><span style="display:block;margin-top:1px;font-size:13px;line-height:1.35">Sells 200 SOL at SOL −2.8%; the liquidation level moves to SOL −7.6%.</span></span>
+<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6 3l5 5-5 5"></path></svg>
+</a>
+</section>
+<section style="background:#17271D;border-radius:18px;padding:14px 18px 14px;color:#EEF2EA">
+<h2 style="margin:0;font-size:15px;font-weight:650">How Breaker works</h2>
+<ol style="list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:10px">
+<li style="display:flex;gap:12px"><span style="width:24px;height:24px;flex:none;border-radius:50%;background:#2C4033;color:#8FD3A8;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">1</span><span><span style="display:block;font-size:15px;font-weight:600">You sign one rule</span><span style="display:block;margin-top:1px;font-size:13px;color:#B4C2B6">On Phoenix: trigger, position, maximum.</span></span></li>
+<li style="display:flex;gap:12px"><span style="width:24px;height:24px;flex:none;border-radius:50%;background:#2C4033;color:#8FD3A8;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">2</span><span><span style="display:block;font-size:15px;font-weight:600">Breaker watches the whole account</span><span style="display:block;margin-top:1px;font-size:13px;color:#B4C2B6">Buffer: collateral ÷ maintenance margin.</span></span></li>
+<li style="display:flex;gap:12px"><span style="width:24px;height:24px;flex:none;border-radius:50%;background:#2C4033;color:#8FD3A8;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">3</span><span><span style="display:block;font-size:15px;font-weight:600">Below your trigger, it sells once</span><span style="display:block;margin-top:1px;font-size:13px;color:#B4C2B6">One reduce-only order, placed on-chain.</span></span></li>
+</ol>
+<p style="margin:12px 0 0;padding-top:10px;border-top:1px solid #2C4033;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:#EEF2EA"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="#8FD3A8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><rect x="4" y="9" width="12" height="8.5" rx="2"></rect><path d="M7 9V6.5a3 3 0 0 1 6 0V9"></path></svg>It cannot withdraw or open positions.</p>
+</section>
+<a href="Rule.dc.html" style="margin-top:auto;height:52px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:14px;background:#17271D;color:#EEF2EA;font-size:16px;font-weight:600">Preview a rule</a>
+</main>
+<nav aria-label="Main" style="height:64px;flex:none;box-sizing:border-box;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:6px 10px 8px;background:#EDF0E6;border-top:1px solid #D5DACF">
+<a href="Main.dc.html" aria-current="page" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:12px;background:#D3DCC8;color:#18241C;font-size:12px;font-weight:600"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 15l5-5 3 3 7-8"></path><path d="M13 5h4v4"></path></svg><span>Account</span></a>
+<a href="Rule.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:12px;color:#55625A;font-size:12px;font-weight:600"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h6m4 0h4M3 14h2m4 0h8"></path><circle cx="11" cy="6" r="2"></circle><circle cx="7" cy="14" r="2"></circle></svg><span>Rule</span></a>
+<a href="Activity.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:12px;color:#55625A;font-size:12px;font-weight:600"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2h7l4 4v12H5zM8 10h5m-5 3h5"></path></svg><span>Activity</span></a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

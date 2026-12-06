@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What you sign</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+<style>
+body{margin:0}
+a{color:#1F5A37;text-decoration:none}a:hover{color:#2F6B45}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;position:relative;background:#EEF0E9;font-family:Inter,system-ui,sans-serif;color:#18241C;overflow:hidden">
+<div aria-hidden="true">
+<div style="height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:#17271D">
+<div style="display:flex;align-items:center;gap:10px"><img src="/_blob/fc80950c808f8fcff85a1a76d71beebd" alt="" style="width:28px;height:28px;display:block"><span style="font-size:18px;font-weight:650;color:#EEF2EA">Breaker</span></div>
+<span style="font-size:12px;color:#B4C2B6;border:1px solid #2C4033;border-radius:999px;padding:5px 10px">Sample account, simulated</span>
+</div>
+<div style="padding:14px 16px">
+<div style="font-size:22px;font-weight:650">Your rule</div>
+<div style="margin-top:12px;background:#17271D;border-radius:20px;padding:16px 18px;color:#EEF2EA;font-size:19px;line-height:1.3;font-weight:550">If your buffer falls below 2.20×, Breaker can sell 160–200 of your 400 SOL once.</div>
+</div>
+</div>
+<div style="position:absolute;inset:0;background:rgba(23,39,29,0.56)"></div>
+<section role="dialog" aria-labelledby="signtitle" style="position:absolute;left:0;right:0;bottom:0;box-sizing:border-box;padding:10px 20px 20px;background:#F8F9F5;border-radius:22px 22px 0 0">
+<div style="width:40px;height:5px;margin:0 auto 10px;border-radius:3px;background:#B9C1B3"></div>
+<div style="display:flex;align-items:center;justify-content:space-between">
+<h1 id="signtitle" style="margin:0;font-size:20px;font-weight:650;letter-spacing:-0.01em">What you sign</h1>
+<a href="Rule.dc.html" aria-label="Close" style="width:44px;height:44px;margin-right:-12px;display:flex;align-items:center;justify-content:center;color:#55625A"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"></path></svg></a>
+</div>
+<p style="margin:2px 0 8px;font-size:14px;line-height:1.4;color:#55625A">Your wallet asks you to sign one transaction. It creates a Phoenix permission for one order and arms the rule.</p>
+<ul style="list-style:none;margin:0;padding:0;font-size:14px;line-height:1.4">
+<li style="display:flex;gap:12px;padding:9px 0;border-top:1px solid #E3E7DE"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#1F5A37" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M4 10.5l4 4 8-9"></path></svg><span>One order for this wallet, until the rule expires.</span></li>
+<li style="display:flex;gap:12px;padding:9px 0;border-top:1px solid #E3E7DE"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#1F5A37" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M4 10.5l4 4 8-9"></path></svg><span>Only the Breaker program can sign for it.</span></li>
+<li style="display:flex;gap:12px;padding:9px 0;border-top:1px solid #E3E7DE"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#1F5A37" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M4 10.5l4 4 8-9"></path></svg><span>It cannot withdraw.</span></li>
+<li style="display:flex;gap:12px;padding:9px 0;border-top:1px solid #E3E7DE"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#7A5200" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" style="flex:none"><circle cx="10" cy="10" r="8"></circle><path d="M10 6v5"></path><path d="M10 13.8v.2"></path></svg><span>It covers all subaccounts of this wallet.</span></li>
+<li style="display:flex;gap:12px;padding:9px 0;border-top:1px solid #E3E7DE"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#7A5200" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" style="flex:none"><circle cx="10" cy="10" r="8"></circle><path d="M10 6v5"></path><path d="M10 13.8v.2"></path></svg><span>For Phoenix it is general trading authority. Market, direction, quantity and reduce-only are enforced only by the Breaker program’s code.</span></li>
+<li style="display:flex;gap:12px;padding:9px 0;border-top:1px solid #E3E7DE"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#7A5200" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" style="flex:none"><circle cx="10" cy="10" r="8"></circle><path d="M10 6v5"></path><path d="M10 13.8v.2"></path></svg><span>The program’s upgrade authority can change that code.</span></li>
+<li style="display:flex;gap:12px;padding:9px 0;border-top:1px solid #E3E7DE"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#7A5200" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" style="flex:none"><circle cx="10" cy="10" r="8"></circle><path d="M10 6v5"></path><path d="M10 13.8v.2"></path></svg><span>If one of your own SOL orders stands in the way of the sale, it is cancelled.</span></li>
+</ul>
+<button type="button" style="width:100%;height:48px;display:flex;align-items:center;justify-content:space-between;padding:0;border:0;border-top:1px solid #E3E7DE;background:none;font:inherit;font-size:14px;font-weight:600;color:#1F5A37;cursor:pointer"><span>Program, build and upgrade authority</span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"></path></svg></button>
+<a href="Rule.dc.html" style="margin-top:10px;height:52px;display:flex;align-items:center;justify-content:center;border-radius:14px;background:#17271D;color:#EEF2EA;font-size:16px;font-weight:600">Done</a>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
