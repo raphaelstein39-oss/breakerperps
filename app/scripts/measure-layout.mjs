@@ -1484,7 +1484,17 @@ for (const vp of VIEWPORTS) {
       const main = await page.evaluate(() => document.querySelector("#loadtoarm")?.textContent.trim() ?? null);
       if (main !== "Load your account to arm") fail(where, `the sample's main button is ${JSON.stringify(main)}`);
       // H25: the trigger's label names its field: a click on its text focuses the field and changes nothing.
-      await page.click("label[for=threshold] >> text=Trigger");
+      // Click the label's own text (its first word), not the label's centre, which can fall on the − button.
+      const word = await page.evaluate(() => {
+        const l = document.querySelector("label[for=threshold]");
+        l.scrollIntoView({ block: "center" });
+        const rg = document.createRange();
+        rg.setStart(l.firstChild, 0);
+        rg.setEnd(l.firstChild, "Trigger".length);
+        const r = rg.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      await page.mouse.click(word.x, word.y);
       const lab = await page.evaluate(() => ({ v: document.querySelector("#threshold").value, focus: document.activeElement?.id, name: document.querySelector("#threshold").labels?.[0]?.htmlFor }));
       if (lab.v !== "2.2" || lab.focus !== "threshold" || lab.name !== "threshold") fail(where, `a click on the trigger's label gives ${JSON.stringify(lab)}`);
       // SPEC 8b: − and + move the trigger by 0.05 and the dark area follows.
