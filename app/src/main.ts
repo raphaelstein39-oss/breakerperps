@@ -513,6 +513,7 @@ function showWhatYouSign(): void {
       `<h3>Permission you grant on Phoenix</h3>${permissionLinesHtml(leg(draft.symbol)?.symbol)}${deploymentRowHtml(deploymentRows())}` +
       `<div class="dialogrow"><button id="cancelDialog" class="darkbtn">Done</button></div>`,
     "cancelDialog",
+    true,
   );
 }
 
@@ -546,6 +547,7 @@ function reviewSignature(): void {
         : "Your wallet will ask you to sign one transaction: create the Phoenix permission for a new delegate address, set it for one order until the rule expires, and arm the rule."
     }</p><h3>Limits enforced by Breaker</h3>${rows}<h3>Permission you grant on Phoenix</h3>${permissionLinesHtml(p.leg.symbol)}${deploymentRowHtml(deploymentRows())}<p id="dlgerror" class="error" role="alert"></p><div class="dialogrow"><button id="cancelDialog" class="lightbtn">Back</button><div class="btnrow">${confirm}</div></div>${demo ? "" : DIALOG_WAITLINE}`,
     "cancelDialog",
+    true,
   );
   bind("confirmDemo", "click", () => {
     ($("dialog") as HTMLDialogElement).close();
@@ -792,11 +794,18 @@ async function revokeLeftover(): Promise<void> {
 // ---------------------------------------------------------------------------
 // Dialogs, wallet, rendering
 
-function showDialog(content: string, focusId?: string): void {
+/**
+ * `sheet`: "What you sign" (from its row or as the confirm step before the wallet). Below 900 px it is a sheet from
+ * the bottom (CSS .signsheet), and it opens at its top so that the values that get signed are read first (SPEC 8b,
+ * "Text on the screen": never folded before the wallet is asked); the focus goes to its button without scrolling.
+ */
+function showDialog(content: string, focusId?: string, sheet = false): void {
   const d = $("dialog") as HTMLDialogElement;
+  d.classList.toggle("signsheet", sheet);
   d.innerHTML = content;
   if (!d.open) d.showModal();
-  if (focusId) $(focusId)?.focus();
+  if (focusId) $(focusId)?.focus(sheet ? { preventScroll: true } : undefined);
+  if (sheet) d.scrollTop = 0;
   bind("cancelDialog", "click", () => d.close());
 }
 

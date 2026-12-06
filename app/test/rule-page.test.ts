@@ -49,6 +49,13 @@ test("8b stepper: steps of 0.05x in whole hundredths, from what is typed; nothin
   for (const bad of ["", "abc", "2,2x", "NaN", "Infinity"]) expect([bad, stepThreshold(bad, 1)]).toEqual([bad, null]);
 });
 
+// Added after the change (advisor review, H25): the label holds the − and + buttons, so without for= it would name the − button.
+test("8b stepper: the trigger's label names the field, not the − button", () => {
+  const html = ruleScreenHtml(input());
+  expect(html).toContain('<label for="threshold" class="">Trigger (buffer below, × maintenance)<div class="stepper">');
+  for (const k of ["symbol", "max", "min", "limit"]) expect(html).toContain(`<label for="${k}" `);
+});
+
 test("8b stepper: two 44 px buttons beside the trigger's field, which stays a text field the trader can type in", () => {
   const html = ruleScreenHtml(input());
   const field = between(html, '<div class="stepper">', "</div>");

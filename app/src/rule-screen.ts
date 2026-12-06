@@ -207,7 +207,8 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
   // Review H15: a field's hint stands in a full-width block right under the field's row, so no
   // field leaves a gap beside it; on a phone it follows the field (grid-auto-flow: dense).
   const label = (key: Field, text: string, control: string) =>
-    `<div class="field"><label class="${bad === key ? "bad" : ""}">${text}${control}<span class="fielderror" id="err-${key}" role="status">${bad === key ? esc(error) : ""}</span></label></div>`;
+    // for: the trigger's label also holds the − and + buttons; it names the field (H25).
+    `<div class="field"><label for="${key}" class="${bad === key ? "bad" : ""}">${text}${control}<span class="fielderror" id="err-${key}" role="status">${bad === key ? esc(error) : ""}</span></label></div>`;
   const wide = (key: Field, extra = "") => (hints[key] || extra ? `<div class="fieldwide">${hints[key] ? `<small class="fieldhint" id="hint-${key}">${hints[key]}</small>` : ""}${extra}</div>` : "");
   // Text, not type="number": a number field shows the browser's own decimal separator (review H11).
   const num = (key: Field & keyof Draft) =>

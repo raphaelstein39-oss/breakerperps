@@ -152,6 +152,14 @@ try {
       out[`${where} form`] = form;
       if (form.disabled !== false) { notRun.push(`${where}: the form could not be armed (${form.reason})`); await ctx.close(); continue; }
       await openDialog(page);
+      // H25 (SPEC 8b): the confirm step is "What you sign"; below 900 px a sheet at the bottom that opens at its top.
+      const sheet = await page.evaluate(() => {
+        const d = document.querySelector("#dialog"), r = d.getBoundingClientRect(), t = d.querySelector("h2").getBoundingClientRect();
+        return { title: d.querySelector("h2").textContent.trim(), sheet: d.classList.contains("signsheet"), scrollTop: d.scrollTop, bottom: Math.round(r.bottom), titleTop: Math.round(t.top), top: Math.round(r.top) };
+      });
+      if (sheet.title !== "What you sign" || !sheet.sheet) fail(where, `the confirm step is ${JSON.stringify(sheet)}, expected "What you sign" as the sign sheet`);
+      else if (w < 900 && !(sheet.scrollTop === 0 && Math.abs(sheet.bottom - h) <= 1 && sheet.titleTop >= sheet.top)) fail(where, `the sheet does not open at its top at the bottom of the window: ${JSON.stringify(sheet)}`);
+      else pass(where, `H25: "What you sign" before the wallet${w < 900 ? `, a sheet ${sheet.top}-${sheet.bottom} opened at its top` : ""}`);
       await page.click("#dialog [data-sign]");
       await page.clock.fastForward(8200);
       await page.waitForTimeout(150);

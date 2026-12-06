@@ -94,7 +94,7 @@ async function render(): Promise<void> {
   const state = location.hash.slice(1) || "armed";
   const now = BigInt(BLOCK_TIME);
   const base = {
-    heading: `<div class="heading"><div><div class="trail">Phoenix <span>/</span> Fixture: validator run, 3 December 2026</div><h1>Rule activity</h1></div></div>`,
+    heading: `<div class="heading"><div><div class="trail">Phoenix <span>/</span> Fixture: validator run, 3 December 2026</div><h1>Activity</h1></div></div>`,
     snapshotBar: `<div class="snapshot warn"><div><strong>Fixture, not a live account</strong><small class="note">Transactions: the keeper's recorded execution on a local validator, 3 December 2026 (review record s8). Set for this picture: the rule's fields (REPORT-A section 8), BTC with 4 decimals, the permission state${state === "leftover" ? ", the leftover nonce" : ""}${state === "expired" ? ", the rule's expiry" : ""}${state === "unreadable" ? ", the log cut before Breaker's lines" : ""}${state === "rearmed" ? ", a new rule of nonce 8 armed after the execution" : ""}${state === "disarmed" ? ", the rule disarmed after the execution" : ""}.</small></div></div>`,
     footer: "",
     ruleReading: false,

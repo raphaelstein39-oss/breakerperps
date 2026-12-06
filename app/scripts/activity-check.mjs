@@ -333,8 +333,9 @@ try {
       const USED_UP = "The rule is used up. To stay protected, arm a new rule.";
       const ruleLineGot = got.statuslines.find((l) => l.label === "Rule");
       if (ruleLineGot?.value !== "Executed once" || ruleLineGot?.hint) fail(where, `the Rule line is ${JSON.stringify(ruleLineGot)}, expected "Executed once" without a hint`);
-      else if (got.usedUp.text !== USED_UP || got.usedUp.state !== "Executed once" || !["Arm a new rule", "Preview a rule"].includes(got.usedUp.button ?? ""))
-        fail(where, `beside the receipt: ${JSON.stringify(got.usedUp)}, expected the state "Executed once", "${USED_UP}" and the button to the rule page`);
+      // The program is deployed on mainnet, so this account can be armed: the button reads "Arm a new rule".
+      else if (got.usedUp.text !== USED_UP || got.usedUp.state !== "Executed once" || got.usedUp.button !== "Arm a new rule")
+        fail(where, `beside the receipt: ${JSON.stringify(got.usedUp)}, expected the state "Executed once", "${USED_UP}" and "Arm a new rule"`);
       else pass(where, `Rule: Executed once; beside the receipt's state "Executed once": "${USED_UP}" with "${got.usedUp.button}"`);
       if (main.split(USED_UP).length - 1 !== 1) fail(where, `"${USED_UP}" appears ${main.split(USED_UP).length - 1} times, expected once`);
       // Newest first: the page's linked rows in the order of the chain (by slot, newest first).

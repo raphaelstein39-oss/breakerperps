@@ -1483,6 +1483,10 @@ for (const vp of VIEWPORTS) {
       // SPEC 8b: on the sample the main button is "Load your account to arm" and opens the address form.
       const main = await page.evaluate(() => document.querySelector("#loadtoarm")?.textContent.trim() ?? null);
       if (main !== "Load your account to arm") fail(where, `the sample's main button is ${JSON.stringify(main)}`);
+      // H25: the trigger's label names its field: a click on its text focuses the field and changes nothing.
+      await page.click("label[for=threshold] >> text=Trigger");
+      const lab = await page.evaluate(() => ({ v: document.querySelector("#threshold").value, focus: document.activeElement?.id, name: document.querySelector("#threshold").labels?.[0]?.htmlFor }));
+      if (lab.v !== "2.2" || lab.focus !== "threshold" || lab.name !== "threshold") fail(where, `a click on the trigger's label gives ${JSON.stringify(lab)}`);
       // SPEC 8b: − and + move the trigger by 0.05 and the dark area follows.
       await page.click('[data-threshold-step="1"]');
       const up = await page.evaluate(() => ({ v: document.querySelector("#threshold").value, s: document.querySelector("#summary").textContent }));
@@ -1502,13 +1506,14 @@ for (const vp of VIEWPORTS) {
           const d = document.querySelector("#dialog");
           const r = d.getBoundingClientRect();
           return { open: d.open, title: d.querySelector("h2")?.textContent.trim(), bottom: Math.round(r.bottom), width: Math.round(r.width), vh: innerHeight, vw: document.documentElement.clientWidth,
-            asks: !!d.querySelector("[data-sign], #confirmDemo"), perm: d.textContent.includes("Permission you grant on Phoenix"), dep: !!d.querySelector(".deployrow") };
+            asks: !!d.querySelector("[data-sign], #confirmDemo"), perm: d.textContent.includes("Permission you grant on Phoenix"), dep: !!d.querySelector(".deployrow"), scrollTop: d.scrollTop };
         });
         if (!sheet.open || sheet.title !== "What you sign") fail(where, 'the row "What you sign" does not open it');
         else {
           if (!(Math.abs(sheet.bottom - sheet.vh) <= 1 && Math.abs(sheet.width - sheet.vw) <= 1)) fail(where, `"What you sign" is not a sheet at the bottom (${sheet.width}×… ending at ${sheet.bottom} of ${sheet.vh})`);
           if (sheet.asks) fail(where, 'the sheet opened from the row has a button that arms or asks the wallet');
           if (!sheet.perm || !sheet.dep) fail(where, "the sheet lacks the permission or the deployment row");
+          if (sheet.scrollTop !== 0) fail(where, `the sheet opens scrolled by ${sheet.scrollTop} px`);
           for (const f of await plainChecks(page)) fail(`${where} sheet`, f);
           await page.click("#cancelDialog");
           const after = await page.evaluate(() => ({ open: document.querySelector("#dialog").open, hash: location.hash }));
@@ -1640,8 +1645,10 @@ for (const vp of VIEWPORTS) {
     // SPEC 8b: at every arming "What you sign" opens before the wallet; below 900 px as a sheet from the bottom.
     const confirm = await page.evaluate(() => {
       const d = document.querySelector("#dialog"), r = d.getBoundingClientRect();
-      return { title: d.querySelector("h2")?.textContent.trim(), bottom: Math.round(r.bottom), width: Math.round(r.width), vh: innerHeight, vw: document.documentElement.clientWidth };
+      return { title: d.querySelector("h2")?.textContent.trim(), bottom: Math.round(r.bottom), width: Math.round(r.width), vh: innerHeight, vw: document.documentElement.clientWidth, scrollTop: d.scrollTop };
     });
+    // The values that get signed are read first: the sheet opens at its top (not scrolled to its button).
+    if (confirm.scrollTop !== 0) fail(`${vp.name} flow`, `the confirm step opens scrolled by ${confirm.scrollTop} px, not at its top`);
     if (confirm.title !== "What you sign") fail(`${vp.name} flow`, `the confirm step is titled ${JSON.stringify(confirm.title)}, not "What you sign"`);
     if (vp.width < 900 && !(Math.abs(confirm.bottom - confirm.vh) <= 1 && Math.abs(confirm.width - confirm.vw) <= 1)) fail(`${vp.name} flow`, "on the phone the confirm step is not a sheet at the bottom");
     for (const w of await wordFindings(page)) fail(`${vp.name} flow confirm`, w);
@@ -1848,6 +1855,8 @@ for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", wi
       continue;
     }
     await page.click(opener);
+    // H25: only "What you sign" is a sheet; the address form stays the centred dialog of section 8.
+    if (await page.evaluate(() => document.querySelector("#dialog").classList.contains("signsheet"))) fail(where, "the address form opens as the sign sheet");
     await page.fill("#addr", "Cy2kRRYbLWnBN6bwgTbwk5xJ7tim8561xD8fAreMYETU");
     await page.click("#lookupform button[type=submit]");
     await page.waitForTimeout(200);
