@@ -169,6 +169,8 @@ export interface LiveInput {
   state: RuleView;
   /** The rule is still being read. */
   ruleReading: boolean;
+  /** H138: the rule's state is not known (its read failed, or the rule is from before a transaction). */
+  ruleUnknown?: boolean;
   events: BoundEvent[];
   eventsStatus: "ok" | "loading" | "error";
   permission: PermissionState | undefined;
@@ -190,6 +192,13 @@ export interface LiveInput {
  * holds the rule of the read before. A read that ended with an error is not being read (the log says it failed).
  */
 export const ruleBeingRead = (c: { events?: unknown; loadingActivity?: boolean }): boolean => c.events === undefined || !!c.loadingActivity;
+
+/**
+ * H138, a read that failed: the rule's state is not known when no read of it has answered, the last one failed, or
+ * the rule main.ts holds is from before a transaction (ruleStale). Then "No rule armed" may not stand (SPEC 8.1:
+ * only after a read that found no rule); the log says the read failed.
+ */
+export const ruleNotKnown = (c: { rule?: unknown; ruleStale?: boolean }): boolean => c.rule === undefined || c.rule === "error" || !!c.ruleStale;
 
 export function liveActivityHtml(i: LiveInput): string {
   const nowText = i.bufferNow === null ? "No open position" : ratio(i.bufferNow);
@@ -215,6 +224,8 @@ export function liveActivityHtml(i: LiveInput): string {
   // H138: while the rule is read, "Reading the rule…" in place of its state, and no way to the rule page; the rule
   // main.ts may still hold is the one of the read before.
   if (i.ruleReading) main = `<section class="panel" aria-busy="true"><div class="phead">${icon("doc")}<h2>Reading the rule…</h2></div></section>`;
+  // H138: after a read that failed, no rule state and no way to the rule page; no new wording.
+  else if (i.ruleUnknown) main = "";
   else if (executed) main = "";
   else if (rr) {
     const head = i.state === "armed" ? "Rule armed" : i.state === "expired" ? "Rule expired" : ruleLine("tripped");
@@ -267,7 +278,7 @@ export function liveActivityHtml(i: LiveInput): string {
   return activityLayoutHtml({
     head: `${i.heading}${i.snapshotBar}`,
     receipt: executed ? receipt(exec, armingOf(exec), "") : "",
-    usedUp: !i.ruleReading && i.state === "tripped",
+    usedUp: !i.ruleReading && !i.ruleUnknown && i.state === "tripped",
     canArm: !!i.canArm,
     left: `${main}${keeper}`,
     log,

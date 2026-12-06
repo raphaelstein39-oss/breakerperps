@@ -80,3 +80,14 @@ test("after a read that found an armed rule: the rule, and no \"Reading the rule
   expect(t).toContain("Rule armed");
   expect(t).not.toContain("Reading the rule…");
 });
+
+// H138, a read that failed (Auftrag H32, advisor's review): the rule is not known (the read after arming, disarming
+// or revoking failed, or the rule account could not be read), so "No rule armed" may not stand, nor its button; the
+// log says the read failed. No new wording: the panel is left out.
+for (const [name, over] of EARLIER)
+  test(`a failed read, with ${name} from before: no rule state and no button to the rule page`, () => {
+    const html = liveActivityHtml(input({ ...over, ruleUnknown: true, eventsStatus: "error" }));
+    const t = text(html);
+    for (const state of ["No rule armed", "There is no Breaker rule", "Rule armed", "Rule expired", "Reading the rule…"]) expect(t).not.toContain(state);
+    expect(html).not.toContain('data-nav="rule"');
+  });

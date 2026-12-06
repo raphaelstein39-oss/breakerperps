@@ -53,7 +53,7 @@ import { connectFailureText, createConnections, createWaitLine, DIALOG_WAITLINE,
 /** H131: the main pointer is a touch screen (a phone or tablet). */
 const coarsePointer = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 import { esc, fmtUnits, icon, keep, money, pair, ratio, short, statusLines, ruleAction } from "./html";
-import { liveActivityHtml, ruleBeingRead } from "./live-activity";
+import { liveActivityHtml, ruleBeingRead, ruleNotKnown } from "./live-activity";
 import { decimalField } from "./decimal";
 import { blockerWhileLoading, loadingPageHtml, pageWhenOpening, showsLoading } from "./loading";
 import { layoutEvents } from "./events-layout";
@@ -97,6 +97,8 @@ interface Chain {
   /** No rule on chain, but this earlier arming's permission is still granted. */
   leftover?: bigint | null;
   loadingActivity?: boolean;
+  /** H138: the rule is the one read before a transaction (arm, disarm, revoke), until it is read again. */
+  ruleStale?: boolean;
 }
 
 const SNAPSHOT_TTL_MS = 120_000;
@@ -237,6 +239,7 @@ async function loadChain(): Promise<void> {
   chain.risks = risks.status === "fulfilled" ? risks.value : "error";
   chain.risksReadAt = risks.status === "fulfilled" ? Date.now() : undefined;
   chain.rule = rule.status === "fulfilled" ? rule.value : "error";
+  chain.ruleStale = false;
   if (chain.risks !== "error") draft = limitWhenRisksRead(draft, chain.risks, typed.has("limit"));
   render();
 }
@@ -265,6 +268,7 @@ async function loadActivity(): Promise<void> {
         return;
       }
       chain.rule = r.rule;
+      chain.ruleStale = false;
       chain.events = r.events;
       chain.permission = r.permission;
       chain.permissionExpiresAt = r.permissionExpiresAt;
@@ -635,6 +639,7 @@ async function armRule(p: Parsed, expiresAt: bigint, signer: Connected): Promise
     busy = "";
     if (view.authority !== authority) return;
     chain.events = undefined;
+    chain.ruleStale = true;
     navigate("activity");
   } catch (e) {
     busy = "";
@@ -704,6 +709,7 @@ function activityPage(): string {
     rule: rr,
     state: ruleView(rr, nowSec()),
     ruleReading: ruleBeingRead(chain),
+    ruleUnknown: ruleNotKnown(chain),
     events: Array.isArray(chain.events) ? chain.events : [],
     eventsStatus: chain.events === "error" ? "error" : chain.loadingActivity ? "loading" : "ok",
     permission: chain.permission,
@@ -756,6 +762,7 @@ async function revokeRule(): Promise<void> {
     busy = "";
     if (!current()) return;
     chain.events = undefined;
+    chain.ruleStale = true;
     render();
   } catch (e) {
     busy = "";
@@ -786,6 +793,7 @@ async function revokeLeftover(): Promise<void> {
     busy = "";
     if (!current()) return;
     chain.events = undefined;
+    chain.ruleStale = true;
     render();
   } catch (e) {
     busy = "";

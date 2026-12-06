@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { RuleAccount } from "../../packages/core/src/accounts";
 import { readActivity, ruleView } from "../src/activity";
 import type { BoundEvent, RuleOnChain } from "../src/chain";
-import { liveActivityHtml, ruleBeingRead, type LiveInput } from "../src/live-activity";
+import { liveActivityHtml, ruleBeingRead, ruleNotKnown, type LiveInput } from "../src/live-activity";
 
 // H138 (Auftrag H32; SPEC 8.1, last paragraph, draft 46): when the rule is "being read", taken from the states main.ts
 // holds. The activity read (readActivity) reads the rule and the rule's transactions and applies them together; until
@@ -17,6 +17,7 @@ interface ChainLike {
   rule?: RuleOnChain | "error";
   events?: BoundEvent[] | "error";
   loadingActivity?: boolean;
+  ruleStale?: boolean;
 }
 
 const armed = { traderAccount: "T", authority: "W", rentRecipient: "W", nonce: 7n, assetId: 2, side: "long", status: "armed", thresholdBps: 30_000, maxSlippageBps: 150, maxBaseLots: 5n, minBaseLots: 4n, expiresAt: 1_900_000_000n } as RuleAccount;
@@ -81,4 +82,13 @@ test('a delayed rule read: "Reading the rule…" until it answers, then "No rule
   c.loadingActivity = false;
   expect(page(c)).toContain("No rule armed");
   expect(page(c)).not.toContain("Reading the rule…");
+});
+
+test("not known: no rule read yet, a rule read that failed, or the rule of the read before a transaction", () => {
+  const known = (c: ChainLike) => ruleNotKnown(c);
+  expect(known({})).toBe(true);
+  expect(known({ rule: "error", events: "error" })).toBe(true);
+  expect(known({ rule: onChain(null), events: "error", ruleStale: true })).toBe(true);
+  expect(known({ rule: onChain(null), events: [] })).toBe(false);
+  expect(known({ rule: onChain(null), events: "error" })).toBe(false);
 });
