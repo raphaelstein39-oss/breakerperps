@@ -1162,8 +1162,9 @@ async function activityLayout(page, w) {
     document.body.append(probe);
     if (bg !== getComputedStyle(probe).color) out.push(`the receipt is not on the dark green (${bg})`);
     probe.remove();
+    // The sample cannot be armed: its way to the rule page reads "Preview a rule" (section 8's wording rule; REPORT-H25, question 8).
     const btn = [...document.querySelectorAll("main .usedup button")].map((b) => b.textContent.trim());
-    if (btn.join() !== "Arm a new rule") out.push(`the sentence's button is ${JSON.stringify(btn)}`);
+    if (btn.join() !== "Preview a rule") out.push(`the sentence's button is ${JSON.stringify(btn)}, want "Preview a rule" on the sample`);
     if (!(used.top >= dark.bottom - 1 && used.top - dark.bottom <= 24)) out.push("the sentence does not stand right under the receipt");
     if (w >= 1100) {
       if (!(log.left >= dark.right && Math.abs(log.top - dark.top) <= 2)) out.push("the log does not stand beside the receipt, at its top");

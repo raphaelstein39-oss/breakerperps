@@ -231,7 +231,9 @@ try {
         const tagOffsets = [...document.querySelectorAll("#main .event, #main .receipt")].filter((e) => e.querySelector(".tag")).map((e) => ({ tag: t(e.querySelector(".tag")), dx: Math.round(e.querySelector(".tag").getBoundingClientRect().left - e.querySelector("b, h2").getBoundingClientRect().left) }));
         const statuslines = [...document.querySelectorAll("#main .statusline")].map((l) => ({ label: t(l.querySelector("span")), value: t(l.querySelector("b")), hint: t(l.querySelector(".hint")) }));
         const snapshot = t(document.querySelector("#main .snapshot .note"));
-        return { main: document.querySelector("#main").innerText, events, receipts, statuslines, snapshot, tagOffsets };
+        // H25 (SPEC 8b "Activity page"): the sentence on the used-up rule stands beside the receipt, with its button.
+        const usedUp = { text: t(document.querySelector("#main .usedup p")), button: t(document.querySelector("#main .usedup button")), state: t(document.querySelector("#main .lastreceipt .statechip")) };
+        return { main: document.querySelector("#main").innerText, events, receipts, statuslines, snapshot, tagOffsets, usedUp };
       });
       out[where] = { events: got.events, receipts: got.receipts.map(({ text, ...r }) => r), statuslines: got.statuslines, snapshot: got.snapshot };
       await writeFile(join(outDir, `page-text-${where}.txt`), got.main);
@@ -326,11 +328,14 @@ try {
         else pass(where, `"${want}" (API riskTier "${apiTier}")`);
         if (/Risk tier|_/.test(got.snapshot ?? "")) fail(where, `the snapshot still shows the raw form: ${JSON.stringify(got.snapshot)}`);
       }
-      // H121: beside "Executed once", in the same status line, the sentence on the used-up rule.
+      // H121; H25 ledger (SPEC 8b "Activity page"): the Rule line reads "Executed once"; the sentence on the used-up
+      // rule stands beside the receipt's state "Executed once", with the button to the rule page (was the Rule line's hint).
       const USED_UP = "The rule is used up. To stay protected, arm a new rule.";
       const ruleLineGot = got.statuslines.find((l) => l.label === "Rule");
-      if (ruleLineGot?.value !== "Executed once" || ruleLineGot?.hint !== USED_UP) fail(where, `the Rule line is ${JSON.stringify(ruleLineGot)}, expected "Executed once" with "${USED_UP}"`);
-      else pass(where, `Rule: Executed once, beside it "${USED_UP}"`);
+      if (ruleLineGot?.value !== "Executed once" || ruleLineGot?.hint) fail(where, `the Rule line is ${JSON.stringify(ruleLineGot)}, expected "Executed once" without a hint`);
+      else if (got.usedUp.text !== USED_UP || got.usedUp.state !== "Executed once" || !["Arm a new rule", "Preview a rule"].includes(got.usedUp.button ?? ""))
+        fail(where, `beside the receipt: ${JSON.stringify(got.usedUp)}, expected the state "Executed once", "${USED_UP}" and the button to the rule page`);
+      else pass(where, `Rule: Executed once; beside the receipt's state "Executed once": "${USED_UP}" with "${got.usedUp.button}"`);
       if (main.split(USED_UP).length - 1 !== 1) fail(where, `"${USED_UP}" appears ${main.split(USED_UP).length - 1} times, expected once`);
       // Newest first: the page's linked rows in the order of the chain (by slot, newest first).
       const pageOrder = got.events.map((e) => e.href?.split("/").pop()).filter(Boolean);
