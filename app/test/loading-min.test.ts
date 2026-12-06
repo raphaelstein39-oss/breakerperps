@@ -92,7 +92,8 @@ test("H29: the activity page while loading names the account and shows none of t
   const t = text(html);
   expect(t).toContain("Loading account");
   expect(t).toContain("Cy2k…YETU");
-  expect(t).toContain("Rule activity");
+  // H25 ledger (SPEC 8b "Activity page"): the page is titled "Activity" (was "Rule activity").
+  expect(html).toContain("<h1>Activity</h1>");
   expect(html).toContain('aria-busy="true"');
   for (const v of [...SAMPLE_VALUES, "Armed", "Executed", "Granted", "Revoked", "receipt"]) expect(t).not.toContain(v);
   expect(html).not.toContain('id="arm"');

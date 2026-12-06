@@ -734,7 +734,9 @@ async function plainChecks(page) {
           // chart's caption, its line legend, the sample chip, the levels card's move label, the scale's labels.
           ".hownum, .howworks .short, .cnlabel, .chartcap, .linelegend li, .samplechip, .levelsmove, .scaletop, .scaleends, " +
           // H25 (SPEC 8b "Comparison"): the state chips "Can be liquidated" and "Still open" are labels.
-          ".pill",
+          ".pill, " +
+          // H25 (SPEC 8b "Activity page"): the receipt's state chip "Executed once" is a label.
+          ".statechip",
       },
     ];
     const narrowPage = window.innerWidth < 700;
@@ -1135,6 +1137,43 @@ async function chartOverlaps(page) {
     }
     return [...new Set(out)];
   });
+}
+
+/**
+ * H25 (SPEC 8b "Activity page"), after the sample's execution: head "Activity" with the chip; the receipt as the dark
+ * area with "Executed once"; the sentence with "Arm a new rule" right under it; the log and the rows. From 1100 px the
+ * log and the rows stand in a right column beside the receipt; below that one column: receipt, sentence, log, rows.
+ */
+async function activityLayout(page, w) {
+  return page.evaluate((w) => {
+    const out = [];
+    const r = (sel) => {
+      const e = document.querySelector(sel);
+      return e && e.offsetParent !== null ? e.getBoundingClientRect() : null;
+    };
+    if (document.querySelector("main h1")?.textContent.trim() !== "Activity") out.push('the title is not "Activity"');
+    if (document.querySelector("main .heading .samplechip")?.textContent.trim() !== "Local example, nothing on chain") out.push('no chip "Local example, nothing on chain" in the head');
+    const dark = r("main .lastreceipt"), used = r("main .usedup"), log = r("main .history"), rows = r("main .actright .statuslines");
+    if (!dark || !used || !log || !rows) return [...out, `missing: ${[["receipt", dark], ["sentence", used], ["log", log], ["rows", rows]].filter((x) => !x[1]).map((x) => x[0]).join(", ")}`];
+    if (document.querySelector("main .lastreceipt .statechip")?.textContent.trim() !== "Executed once") out.push('the receipt does not show its state "Executed once"');
+    const bg = getComputedStyle(document.querySelector("main .lastreceipt")).backgroundColor;
+    const darkBg = getComputedStyle(document.querySelector("main .lastreceipt")).getPropertyValue("--dark-0").trim();
+    const probe = Object.assign(document.createElement("i"), { style: `color:${darkBg}` });
+    document.body.append(probe);
+    if (bg !== getComputedStyle(probe).color) out.push(`the receipt is not on the dark green (${bg})`);
+    probe.remove();
+    const btn = [...document.querySelectorAll("main .usedup button")].map((b) => b.textContent.trim());
+    if (btn.join() !== "Arm a new rule") out.push(`the sentence's button is ${JSON.stringify(btn)}`);
+    if (!(used.top >= dark.bottom - 1 && used.top - dark.bottom <= 24)) out.push("the sentence does not stand right under the receipt");
+    if (w >= 1100) {
+      if (!(log.left >= dark.right && Math.abs(log.top - dark.top) <= 2)) out.push("the log does not stand beside the receipt, at its top");
+      if (!(rows.top >= log.bottom - 1 && Math.abs(rows.left - log.left) <= 1)) out.push("the rows do not stand under the log");
+    } else {
+      const order = [["the receipt", dark], ["the sentence", used], ["the log", log], ["the rows", rows]];
+      for (let k = 1; k < order.length; k++) if (order[k][1].top < order[k - 1][1].bottom - 1) out.push(`${order[k][0]} is not below ${order[k - 1][0]}`);
+    }
+    return out;
+  }, w);
 }
 
 /** REPORT-H6 H31 (SPEC 8.2 draft 17): the worst accepted outcome has no red left edge. Returns failures. */
@@ -1624,6 +1663,7 @@ for (const vp of VIEWPORTS) {
     const done = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
     for (const want of ["Executed once", "Used up", "SOL −2.8%", "2.18×", "2.54×", "recorded at execution", "The rule is used up. To stay protected, arm a new rule.", "Buffer before execution", "Buffer immediately after execution"])
       if (!done.includes(want)) fail(`${vp.name} flow`, `activity after "Simulate fill" lacks "${want}"`);
+    for (const f of await activityLayout(page, vp.width)) fail(`${vp.name} flow executed`, f);
     // REPORT-H11 task 5 (H58), SPEC 8.3 (draft 25): the log shows the newest entry first.
     const order = await page.evaluate(() => [...document.querySelectorAll(".event b")].map((b) => b.textContent.trim()));
     // H117/H118 (draft 35), H22 ledger: receipt and newest row "Sold 200 of 400 SOL", each checked exactly (was "Position reduced").
@@ -1781,7 +1821,8 @@ for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", wi
   const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1 });
   await ctx.route((url) => !url.href.startsWith(base), () => new Promise(() => {}));
   const page = await ctx.newPage();
-  for (const [hash, want, title, h1] of [["", "", "Stress test", "Account stress test"], ["#compare", "", "Stress test", "Account stress test"], ["#rule", "#rule", "Rule", "Configure rule"], ["#activity", "#activity", "Activity", "Rule activity"]]) {
+  // H25 ledger (SPEC 8b): the rule page is titled "Your rule", the activity page "Activity" (were "Configure rule", "Rule activity").
+  for (const [hash, want, title, h1] of [["", "", "Stress test", "Account stress test"], ["#compare", "", "Stress test", "Account stress test"], ["#rule", "#rule", "Rule", "Your rule"], ["#activity", "#activity", "Activity", "Activity"]]) {
     const where = `${vp.name} opening an account from ${hash || "#stress"}`;
     await open(page, hash);
     // REPORT-H15 task 2 (H78): below 700 px the sample hides the breadcrumb with the account link on the
@@ -1790,7 +1831,9 @@ for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", wi
     // H25 (SPEC 8b Navigation): from 900 px "Load your account" stands at the sidebar's foot on every page.
     // H25 ledger (SPEC 8b "Rule page"): on the sample the rule page's main button "Load your account to arm" opens the
     // address form; it replaces the rule page's "Load your account" below 700 px (said once).
-    const opener = (await page.locator("#accountlink").isVisible()) ? "#accountlink" : (await page.locator("#openyouraccount").isVisible()) ? "#openyouraccount" : (await page.locator("#navopenaccount").isVisible()) ? "#navopenaccount" : (await page.locator("#loadtoarm").isVisible()) ? "#loadtoarm" : null;
+    const opener = (await page.locator("#accountlink").isVisible()) ? "#accountlink" : (await page.locator("#openyouraccount").isVisible()) ? "#openyouraccount" : (await page.locator("#navopenaccount").isVisible()) ? "#navopenaccount" : (await page.locator("#loadtoarm").isVisible()) ? "#loadtoarm" : (await page.locator("#openaccount").isVisible()) ? "#openaccount" : null;
+    // H25 ledger (SPEC 8b "Activity page"): the head carries the chip "Local example, nothing on chain"; the sample's
+    // activity page opens the dialog with its own "Load your account" (#openaccount), as the narrow head's button did.
     // H99 (SPEC 8 "Said once", draft 33): below 700 px the rule and activity pages carry "Load your account"
     // where the breadcrumb is not shown, so the check applies to the stress test, the rule page and the
     // activity page again. The comparison gets no control below 700 px (owner, Nachtrag 24; SPEC draft 34,

@@ -15,7 +15,8 @@ import { quoteLotsToUsd } from "../../packages/core/src/units";
 import type { MarketInfo } from "./account";
 import type { BoundEvent } from "./chain";
 import { currentExecution, lastExecution, logEntries, type LogRow, type RuleView } from "./activity";
-import { permissionLine, ruleLine, USED_UP } from "./demo-activity";
+import { activityLayoutHtml } from "./activity-page";
+import { permissionLine, ruleLine } from "./demo-activity";
 import { esc, explorer, fmtUnits, icon, moneyPair, pair, ratio, short, statusLines, ruleAction } from "./html";
 import { refusalText } from "./refusals";
 import { priceLimitLine, utc } from "./wording";
@@ -201,8 +202,9 @@ export function liveActivityHtml(i: LiveInput): string {
   // disarming, below the rule on chain, with the tag of its log row.
   const last = lastExecution(i.events, rr);
   const kept = !executed && last ? receipt(last.event, armingOf(last.event), last.earlier ? earlierTag(last.event) : "") : "";
-  let main: string;
-  if (executed) main = receipt(exec, armingOf(exec), "");
+  // H25 (SPEC 8b): the receipt of the current execution is the page's dark area (activityLayoutHtml).
+  let main = "";
+  if (executed) main = "";
   else if (rr) {
     const head = i.state === "armed" ? "Rule armed" : i.state === "expired" ? "Rule expired" : ruleLine("tripped");
     const expiredNote =
@@ -246,9 +248,21 @@ export function liveActivityHtml(i: LiveInput): string {
   const showAfter = executed && exec.log.kind === "trip";
   const bufferValue = showAfter && exec.log.kind === "trip" ? buffer(exec.log.after) : nowText;
   const lines = statusLines([
-    { label: "Rule", value: i.ruleReading ? "Reading…" : ruleLine(i.state), hint: !i.ruleReading && i.state === "tripped" ? USED_UP : undefined },
+    // H25 ledger (SPEC 8b, H121): the sentence that the rule is used up stands beside the receipt with "Arm a new rule" (was the Rule row's hint).
+    { label: "Rule", value: i.ruleReading ? "Reading…" : ruleLine(i.state) },
     { label: "Trading permission", value: permText, action: revokeBlock ? (revokeBlock === walletGate && i.owner === "none" ? `<div class="actcol"><div class="btnrow">${revokeBlock}</div>${PAGE_WAITLINE}</div>` : `<div class="btnrow">${revokeBlock}</div>`) : "" },
     { label: showAfter ? "Buffer immediately after execution" : "Account buffer now", value: bufferValue, note: showAfter ? "Recorded at execution" : i.bufferNote },
   ]);
-  return `${i.heading}${i.snapshotBar}${lines}<div class="split"><div>${main}${authority}${keeper}</div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}<p class="note" style="margin-top:10px">Confirmed transactions that call Breaker with this account's rule. Failed ones: the five most recent.</p></section></div>${i.footer}`;
+  return activityLayoutHtml({
+    head: `${i.heading}${i.snapshotBar}`,
+    receipt: executed ? receipt(exec, armingOf(exec), "") : "",
+    usedUp: !i.ruleReading && i.state === "tripped",
+    canArm: !!i.canArm,
+    left: `${main}${keeper}`,
+    log,
+    logNote: `<p class="note" style="margin-top:10px">Confirmed transactions that call Breaker with this account's rule. Failed ones: the five most recent.</p>`,
+    rows: lines,
+    after: authority,
+    foot: i.footer,
+  });
 }

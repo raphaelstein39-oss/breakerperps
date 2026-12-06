@@ -1151,3 +1151,43 @@ main:has(.rulepage) .heading h1{font-size:clamp(26px,3vw,34px);letter-spacing:-.
   .ruleleft{grid-column:1;grid-row:1}
   .ruleright{grid-column:2;grid-row:1}
 }
+
+/* App layout (SPEC 8b), the activity page. The receipt of the last execution as the dark area with its state, the
+   sentence of screen 3 with "Arm a new rule", the activity log as a history line, the rule and permission rows.
+   Two columns from 1100 px; below one column in the same order. Every row and text of screen 3 stays. */
+.actpage{display:flex;flex-direction:column;gap:14px;margin:12px 0 20px}
+.actleft,.actright{display:flex;flex-direction:column;gap:14px;min-width:0}
+/* 14 px between the blocks, as between panels (the receipt's gap check); no margins of their own. */
+.actpage .actleft>*,.actpage .actright>*{margin-top:0;margin-bottom:0}
+.actpage .panel{border-radius:18px}
+.lastreceipt{background:var(--dark-0);color:var(--on-dark);border-radius:20px;padding:20px 20px 12px}
+.lastreceipt :focus-visible{outline-color:var(--with)}
+.statechip{display:inline-block;margin:0 0 14px;padding:3px 10px;border-radius:999px;background:var(--dark-line);color:var(--with);font-size:14px;font-weight:600}
+.lastreceipt .receipt{background:none;border:0;padding:0;border-radius:0;color:var(--on-dark)}
+.lastreceipt .receipt .caption{color:var(--on-dark-2)}
+.lastreceipt .receipt .bodycopy,.lastreceipt .receipt p{color:var(--on-dark)}
+.lastreceipt .receipt h2{color:var(--on-dark);font-size:26px;letter-spacing:-.02em}
+.lastreceipt .receiptvals b{font-size:40px;font-weight:650;color:var(--on-dark)}
+.lastreceipt .receiptvals div+div b{color:var(--with)}
+.lastreceipt .receiptvals small{color:var(--on-dark-2)}
+.lastreceipt .pair{border-color:var(--dark-line)}
+.lastreceipt .pair span{color:var(--on-dark-2)}
+.lastreceipt .pair b,.lastreceipt .pair dd{color:var(--on-dark)}
+.lastreceipt a{color:var(--with)}
+.lastreceipt a:hover{color:var(--on-dark)}
+.lastreceipt .tag{color:var(--on-dark-2)}
+.usedup{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.usedup p{margin:0;font-size:16px;font-weight:600;flex:1 1 260px}
+.history .event{position:relative;border-top:0;padding:8px 0}
+.history .event:not(:last-of-type)::before{content:"";position:absolute;left:6px;top:24px;bottom:-8px;width:1px;background:var(--line)}
+.history .phead+.event:not(.failed) i{background:var(--diff-text);border-color:var(--diff-text)}
+.actpage .statuslines{border-radius:18px}
+@media (max-width:599px){
+  .usedup .lightbtn{width:100%}
+  .lastreceipt .receiptvals b{font-size:32px}
+}
+@media (min-width:1100px){
+  .actpage{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:20px;align-items:start;margin:20px 0 24px}
+  .lastreceipt{padding:24px 26px 14px;border-radius:22px}
+}
+main:has(.actpage) .heading h1{font-size:clamp(26px,3vw,34px);letter-spacing:-.03em}

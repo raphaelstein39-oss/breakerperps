@@ -135,9 +135,12 @@ test("H120: main.ts words the risk tier only through riskTierText", async () => 
 const USED_UP = "The rule is used up. To stay protected, arm a new rule.";
 const ruleLineOf = (html: string) => html.match(/<div class="statusline"><span>Rule<\/span>(.*?)<\/div>/)?.[1] ?? "";
 
-test("H121: beside 'Executed once' the page says the rule is used up, once, in the Rule line", () => {
-  const html = liveActivityHtml(input());
-  expect(ruleLineOf(html)).toBe(`<b>Executed once</b><small class="hint">${USED_UP}</small>`);
+// H25 ledger (SPEC 8b "Activity page"): the sentence stands beside the receipt's state "Executed once", with the
+// button "Arm a new rule" (was the Rule line's hint); the Rule line keeps its state.
+test("H121, H25: beside 'Executed once' the page says the rule is used up, once, with Arm a new rule", () => {
+  const html = liveActivityHtml(input({ canArm: true }));
+  expect(ruleLineOf(html)).toBe("<b>Executed once</b>");
+  expect(html).toContain(`<section class="usedup" aria-label="Rule used up"><p>${USED_UP}</p><button class="lightbtn" data-nav="rule">Arm a new rule</button></section>`);
   expect(html.split(USED_UP).length - 1).toBe(1);
 });
 

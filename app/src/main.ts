@@ -44,6 +44,7 @@ import { riskTierText } from "./wording";
 import { demoArm, demoArmedState, demoAttempt, demoRevoke, demoStatusLines, type DemoState, newestFirst } from "./demo-activity";
 import { deploymentRecord } from "./deployment-record";
 import { deploymentStatus, lotUnits, traderAccountCheck, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
+import { activityLayoutHtml, localChipHtml } from "./activity-page";
 import { breakerLimits, fieldOf, gateInputFor, parseWithField, reviewBlocker, stepThreshold, walletBlocker, type Field } from "./rule-view";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
 import { connectFailureText, createConnections, createWaitLine, DIALOG_WAITLINE, noWalletLine, noWalletNote, paintWaitLine, type LineState } from "./wallet-wait";
@@ -422,7 +423,7 @@ const FIELD_KEYS: Field[] = ["threshold", "symbol", "max", "min", "limit", "days
 
 function rule(): string {
   if (showsLoading(loadingFor, view)) return loadingPageHtml("rule", loadingFor!);
-  if (noPosition()) return heading("Configure rule") + snapshotBar() + noPositionHtml("rule", view.skipped) + footer();
+  if (noPosition()) return heading("Your rule") + snapshotBar() + noPositionHtml("rule", view.skipped) + footer();
   const form = parseForm();
   const l = leg(draft.symbol);
   return ruleScreenHtml({
@@ -643,25 +644,43 @@ async function armRule(p: Parsed, expiresAt: bigint, signer: Connected): Promise
 
 function demoActivity(): string {
   const st = demoState;
+  // H25 ledger (SPEC 8b, H121): the sentence that the rule is used up stands beside the receipt (usedUp), not in the Rule row.
   const lines = demoStatusLines(st).map((l) => ({
     ...l,
+    hint: undefined,
     action: l.label === "Trading permission" && st?.phase === "armed" ? `<div class="btnrow"><button class="lightbtn" id="demorevoke">Revoke permission</button></div>` : "",
   }));
   const sc = scenario();
   const f = sc.factors[sc.primary] ?? 1;
   let main = "";
+  let receipt = "";
   if (!st)
     main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">Arm the demo rule on the Rule page to try an execution here. Nothing is signed or sent.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">${ruleAction(false)}</button></div></section>`;
   else if (st.receipt) {
     const r = st.receipt;
-    main = `<section class="panel receipt"><div class="caption">Execution receipt, ${esc(r.label)}</div><h2 style="margin-top:8px">${esc(r.title)}</h2><div class="receiptvals"><div><small>Buffer before execution</small><b>${r.before}</b></div><div><small>Buffer immediately after execution</small><b>${r.after}</b></div></div>${r.rows.map(([k, v]) => pair(esc(k), esc(v))).join("")}${pair("Transaction", "None: a local example is not sent")}</section>`;
+    receipt = `<section class="panel receipt"><div class="caption">Execution receipt, ${esc(r.label)}</div><h2 style="margin-top:8px">${esc(r.title)}</h2><div class="receiptvals"><div><small>Buffer before execution</small><b>${r.before}</b></div><div><small>Buffer immediately after execution</small><b>${r.after}</b></div></div>${r.rows.map(([k, v]) => pair(esc(k), esc(v))).join("")}${pair("Transaction", "None: a local example is not sent")}</section>`;
   } else if (st.phase === "armed")
     main = `<section class="panel"><div class="phead">${icon("check")}<h2>Demo rule armed</h2></div><p class="bodycopy">Simulate the price path of the stress test’s scenario “${esc(sc.label)}” up to ${keep(`${sc.primary} ${moveLabel(f * shock)}`)}. The rule acts where the buffer first falls below its trigger, checked in steps of 0.1 percentage points.</p><div class="actionlist btnrow"><button class="darkbtn" id="demofill">Simulate fill</button><button class="lightbtn" id="demothin">Try thin liquidity</button></div><p class="note">Change the scenario or the point on the Stress test page.</p></section>`;
   else main = `<section class="panel"><div class="phead">${icon("doc")}<h2>Demo rule disarmed</h2></div><p class="bodycopy">The local example ends here. Arm it again on the Rule page.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">${ruleAction(false)}</button></div></section>`;
   const log = (st?.events ?? []).length
     ? newestFirst(st!.events).map((e) => `<div class="event"><i></i><div><b>${esc(e.title)}</b><small class="tag">${esc(e.tag)}</small><small>${esc(e.detail)}</small></div></div>`).join("")
     : '<p class="bodycopy">No events yet.</p>';
-  return `${heading("Rule activity", "", "A local example with the sample account. Nothing here is on chain.")}${statusLines(lines)}<div class="split"><div>${main}<p class="bodycopy">Load your own account to see its rule, its Phoenix permission and confirmed receipts from chain.</p><div class="actionlist"><button class="lightbtn" id="openaccount">Load your account</button></div></div><section class="panel"><div class="phead">${icon("doc")}<h2>Activity log</h2></div>${log}</section></div>${footer()}`;
+  // H25 (SPEC 8b): head "Activity" with the chip "Local example, nothing on chain" (replaces the lede "A local
+  // example with the sample account. Nothing here is on chain."; said once).
+  return activityLayoutHtml({
+    head: heading("Activity", localChipHtml()),
+    receipt,
+    usedUp: st?.phase === "executed",
+    // Section 8's wording rule names the sample: its way to the rule page reads "Preview a rule" (REPORT-H25, question 8).
+    canArm: false,
+    left: main,
+    log,
+    logNote: "",
+    rows: statusLines(lines),
+    // After the rows, so that below 1100 px the log follows the receipt and its sentence (SPEC 8b's order).
+    after: `<div class="loadown"><p class="bodycopy">Load your own account to see its rule, its Phoenix permission and confirmed receipts from chain.</p><div class="actionlist"><button class="lightbtn" id="openaccount">Load your account</button></div></div>`,
+    foot: footer(),
+  });
 }
 
 function activityPage(): string {
@@ -673,7 +692,7 @@ function activityPage(): string {
   const rr = r?.rule ?? null;
   return liveActivityHtml({
     canArm: canArm(),
-    heading: heading("Rule activity"),
+    heading: heading("Activity"),
     snapshotBar: snapshotBar(),
     footer: footer(),
     rule: rr,

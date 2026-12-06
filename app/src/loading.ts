@@ -17,7 +17,8 @@ export function showsLoading(loadingFor: string | null, view: { kind: "demo" | "
 
 /** The stress test, the rule page or the activity page while `authority` loads: no values, the rule page's button blocked. */
 export function loadingPageHtml(page: "stress" | "rule" | "activity", authority: string): string {
-  const name = page === "stress" ? "Account stress test" : page === "rule" ? "Configure rule" : "Rule activity";
+  // H25 (SPEC 8b): the rule page is titled "Your rule", the activity page "Activity" (were "Configure rule", "Rule activity").
+  const name = page === "stress" ? "Account stress test" : page === "rule" ? "Your rule" : "Activity";
   const head = `<div class="heading"><div><div class="trail">Phoenix <span>/</span> Loading account ${esc(short(authority))}</div><h1>${name}</h1></div></div>`;
   const body = `<section class="panel loading" aria-busy="true"><h2>Reading the account</h2><p class="bodycopy">Reading the positions from the Phoenix API and the margin from a Hawkeye simulation.</p></section>`;
   const sign = page === "rule" ? `<div class="signrow signbar"><small class="reason" id="reason">${esc(LOADING_REASON)}</small><div class="btnrow"><button class="darkbtn" id="arm" disabled>Review rule</button></div></div>` : "";

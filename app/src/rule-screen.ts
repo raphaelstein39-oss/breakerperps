@@ -195,7 +195,7 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
   const { kind, draft } = i;
   const reducible = i.legs.filter((l) => l.reducible);
   if (kind === "account" && reducible.length === 0)
-    return `${i.heading("Configure rule")}${i.snapshot}<section class="panel"><h2>No position to reduce</h2><p class="bodycopy">v1 reduces crypto positions (SOL, BTC and ETH) in the cross-margin account. This account has none; its other positions still count toward the buffer on the stress test.</p></section>${i.footer}`;
+    return `${i.heading("Your rule")}${i.snapshot}<section class="panel"><h2>No position to reduce</h2><p class="bodycopy">v1 reduces crypto positions (SOL, BTC and ETH) in the cross-margin account. This account has none; its other positions still count toward the buffer on the stress test.</p></section>${i.footer}`;
   const cap: CapState = kind !== "account" ? "read" : i.risksLoading ? "reading" : i.risk ? "read" : "missing";
   const { ok, error, field: bad } = whileRisksRead(i.form, draft, cap);
   const blocker = i.blocker;

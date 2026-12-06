@@ -45,7 +45,10 @@ test("task 1: no page writes the label by hand", () => {
   const src = new URL("../src/", import.meta.url);
   for (const f of readdirSync(src).filter((f) => f.endsWith(".ts"))) {
     const s = readFileSync(new URL(f, src), "utf8");
-    for (const m of s.matchAll(/data-nav="rule"[^>]*>([^<]*)</g)) expect([f, m[1]]).toEqual([f, expect.stringMatching(/^\$\{(ruleAction\([^)]*\)|RULE_ACTION)\}$/)]);
+    // H25 ledger (SPEC 8b "Activity page"): beside "Executed once" the button reads "Arm a new rule" (ARM_NEW), named
+    // so by the SPEC; it is allowed in activity-page.ts only. Every other way to the rule page keeps ruleAction.
+    const allowed = f === "activity-page.ts" ? /^\$\{(ruleAction\([^)]*\)|RULE_ACTION|ARM_NEW)\}$/ : /^\$\{(ruleAction\([^)]*\)|RULE_ACTION)\}$/;
+    for (const m of s.matchAll(/data-nav="rule"[^>]*>([^<]*)</g)) expect([f, m[1]]).toEqual([f, expect.stringMatching(allowed)]);
     expect([f, s.includes(">Open account</button>")]).toEqual([f, false]);
   }
 });
