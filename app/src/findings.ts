@@ -21,6 +21,12 @@ export interface FindingInput {
   /** "Show the effect of the proposed rule". */
   ruleOn: boolean;
   opts: RuleOptions;
+  /**
+   * H137 (SPEC 8b "With an armed rule", draft 43): the rule is the account's armed rule on chain, so the sentence on
+   * its effect speaks of "your armed rule" ("With your armed rule, the liquidation level moves from ..."). The events
+   * are the same either way.
+   */
+  armed?: boolean;
 }
 
 export type EventKind = "liq" | "stop" | "sale" | "liqWith";
@@ -78,6 +84,8 @@ function stopAt(l: Leg, scenario: Scenario): number | null {
 
 export function stressFinding(i: FindingInput): Finding {
   const { account, scenario, legs, max, rule, ruleOn, opts } = i;
+  const it = i.armed ? "your armed rule" : "the rule";
+  const It = i.armed ? "Your armed rule" : "The rule";
   const f = scenario.factors[scenario.primary] ?? 1;
   const at = (s: number) => `${moveSubject(scenario)} ${moveLabel(f * s)}`;
   const withStops = legs.filter((l) => nearestStop(l));
@@ -131,14 +139,14 @@ export function stressFinding(i: FindingInput): Finding {
   const numbered = events.sort((a, b) => a.s - b.s || ORDER[a.kind] - ORDER[b.kind]).map((e, k) => ({ ...e, n: k + 1 }));
 
   let sentence: string;
-  if (ruleOn && rule === null) sentence = "The rule has no position in this account to reduce.";
-  else if (effect && !acts) sentence = `The buffer stays above the trigger of ${ratio(rule.threshold)} up to ${at(max)}, so the rule does not act in this range.`;
-  else if (effect && liq === null) sentence = `The rule acts at ${at(tp!)}; the buffer stays above 1.00× up to ${at(max)} either way.`;
-  else if (effect && liqWith === null) sentence = `With the rule, the account stays above the liquidation level up to ${at(max)}; without it, it reaches the liquidation level at ${at(liq!)}.`;
-  else if (effect && Math.abs(liqWith! - liq!) < 1e-9) sentence = `The rule acts at ${at(tp!)}, but the liquidation level stays at ${at(liq!)}.`;
+  if (ruleOn && rule === null) sentence = `${It} has no position in this account to reduce.`;
+  else if (effect && !acts) sentence = `The buffer stays above the trigger of ${ratio(rule.threshold)} up to ${at(max)}, so ${it} does not act in this range.`;
+  else if (effect && liq === null) sentence = `${It} acts at ${at(tp!)}; the buffer stays above 1.00× up to ${at(max)} either way.`;
+  else if (effect && liqWith === null) sentence = `With ${it}, the account stays above the liquidation level up to ${at(max)}; without it, it reaches the liquidation level at ${at(liq!)}.`;
+  else if (effect && Math.abs(liqWith! - liq!) < 1e-9) sentence = `${It} acts at ${at(tp!)}, but the liquidation level stays at ${at(liq!)}.`;
   // REPORT-H14 task 3 (H73), SPEC 8.1 (draft 28): levels that differ but show the same value.
-  else if (effect && at(liqWith!) === at(liq!)) sentence = `The rule acts at ${at(tp!)}, but the liquidation level stays at about ${at(liq!)}.`;
-  else if (effect) sentence = `With the rule, the liquidation level moves from ${at(liq!)} to ${at(liqWith!)}.`;
+  else if (effect && at(liqWith!) === at(liq!)) sentence = `${It} acts at ${at(tp!)}, but the liquidation level stays at about ${at(liq!)}.`;
+  else if (effect) sentence = `With ${it}, the liquidation level moves from ${at(liq!)} to ${at(liqWith!)}.`;
   else if (liq === null) sentence = `The buffer stays above 1.00× up to ${at(max)}, the end of this scenario's range.`;
   else if (stopsInAccount === 0) sentence = `This account has no stops and can be liquidated at ${at(liq)}.`;
   else if (stops.length && stops[0]!.s <= liq)

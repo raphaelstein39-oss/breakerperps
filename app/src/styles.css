@@ -811,9 +811,11 @@ dialog/* H112: the title takes the focus when the window opens; it is not a cont
 .levelname{flex:1;min-width:0;font-size:16px;line-height:1.3}
 .level.liq .levelname{font-weight:650}
 .levelat{font-size:16px;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}
-.withbreaker{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;min-height:44px;margin-top:4px;padding:9px 12px;border:0;border-radius:14px;background:var(--diff-bg);color:var(--diff-text);font:inherit;text-align:left;cursor:pointer}
-.withbreaker b{font-size:16px;font-weight:650}
-.withbreaker span{font-size:14px;line-height:1.35}
+.withbreaker,.armedrow{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;min-height:44px;margin-top:4px;padding:9px 12px;border:0;border-radius:14px;background:var(--diff-bg);color:var(--diff-text);font:inherit;text-align:left;cursor:pointer}
+.withbreaker b,.armedrow b{font-size:16px;font-weight:650}
+.withbreaker span,.armedrow span{font-size:14px;line-height:1.35}
+/* H137: the row "With Breaker" of an armed rule is text, not a button. */
+.armedrow{cursor:default}
 .withbreaker:hover{background:var(--calm-bg)}
 .withbreaker:hover b{text-decoration:underline;text-underline-offset:3px}
 .withbreaker:active{background:var(--press-bg)}

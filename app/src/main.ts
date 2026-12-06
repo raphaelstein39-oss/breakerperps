@@ -39,6 +39,7 @@ import { confirmSignature, getLatestBlockhash, simulateTransaction } from "./rpc
 import { simulateThenSign } from "./simulate";
 import { buildArmTransaction, buildRevokeTransaction } from "./actions";
 import { gateRuleStatus, readActivity, revokeDecision, ruleView } from "./activity";
+import { ruleInput } from "./armed-rule";
 import { buildPermissionRevokeTransaction } from "./revoke";
 import { riskTierText } from "./wording";
 import { demoArm, demoArmedState, demoAttempt, demoRevoke, demoStatusLines, type DemoState, newestFirst } from "./demo-activity";
@@ -311,11 +312,13 @@ const sliderEnd = () => scenarioSlider(view.account, scenario(), view.kind === "
 const primaryFactor = () => scenario().factors[scenario().primary] ?? 1;
 const ruleOpts = () => (view.kind === "demo" ? DEMO_RULE_OPTIONS : {});
 
-/** The rule the chart and chip refer to: the armed rule on chain if there is one, else the draft. */
-function triggerPhase(): { phase: "proposed" | "armed"; threshold: number } {
+/**
+ * The rule the chart and chip refer to: the armed rule on chain if there is one, else the draft. H137 (SPEC 8b "With an
+ * armed rule", draft 43): with an armed rule its own values as read from chain, not only its trigger.
+ */
+function pageRule() {
   const r = chain.rule && chain.rule !== "error" ? chain.rule.rule : null;
-  if (r && ruleView(r, nowSec()) === "armed") return { phase: "armed", threshold: r.thresholdBps / 10_000 };
-  return { phase: "proposed", threshold: threshold() };
+  return ruleInput(r, nowSec(), view.legs, ruleSketch(), threshold());
 }
 
 /** Review H18: a loaded account without an open position. */
@@ -325,7 +328,7 @@ const noPosition = () => view.kind === "account" && view.legs.length === 0;
 const canArm = (): boolean => view.kind === "account" && deploymentStatus(deploymentRecord, chain.deployment).deployed;
 
 function stressInput(): StressPageInput {
-  const { phase, threshold: t } = triggerPhase();
+  const { phase, threshold: t, rule } = pageRule();
   return {
     kind: view.kind,
     canArm: canArm(),
@@ -340,7 +343,7 @@ function stressInput(): StressPageInput {
     max: sliderEnd(),
     shock,
     ruleOn: ruleLine,
-    rule: ruleSketch(),
+    rule,
     phase,
     threshold: t,
     opts: ruleOpts(),

@@ -40,7 +40,11 @@ export interface StressPageInput {
   ruleOn: boolean;
   /** The rule the effect assumes (the form's draft), or null if it has no position to reduce. */
   rule: RuleSketch | null;
-  /** The trigger line: the armed rule's on chain if there is one, else the proposed one. */
+  /**
+   * The trigger line: the armed rule's on chain if there is one, else the proposed one. H137 (SPEC 8b "With an armed
+   * rule", draft 43): with "armed", `rule` and `threshold` are the armed rule's own (src/armed-rule.ts) and the page
+   * speaks of "your armed rule".
+   */
   phase: "proposed" | "armed";
   threshold: number;
   opts: RuleOptions;
@@ -55,7 +59,32 @@ export interface StressPageInput {
 export const chartMaxHeight = (windowHeight: number) => Math.max(320, Math.round(windowHeight) - 440);
 
 export const finding = (i: StressPageInput): Finding =>
-  stressFinding({ account: i.account, scenario: i.scenario, legs: i.legs, max: i.max, rule: i.rule, ruleOn: i.ruleOn, opts: i.opts });
+  stressFinding({ account: i.account, scenario: i.scenario, legs: i.legs, max: i.max, rule: i.rule, ruleOn: i.ruleOn, opts: i.opts, armed: i.phase === "armed" });
+
+/**
+ * H137 (SPEC 8b "With an armed rule", draft 43): the way at the head. With an armed rule "View your rule", which opens
+ * the Activity page where the rule stands; else the way to the rule page in section 8's wording rule.
+ */
+function ruleWay(i: StressPageInput, cls: string): string {
+  return i.phase === "armed"
+    ? `<button class="${cls}" data-nav="activity">View your rule</button>`
+    : `<button class="${cls}" data-nav="rule">${ruleAction(i.kind === "account" && !!i.canArm)}</button>`;
+}
+
+/**
+ * H137, owner's answer of 6 December (Auftrag H29): with an armed rule the levels card ends with the row "With Breaker"
+ * as text, from the armed rule's own sale and liquidation level (the finding with the rule): where Breaker sells and
+ * what that does. It leads nowhere, since a loaded account has no comparison. Left out where the rule does not sell
+ * within the range or the line with the rule does not reach the liquidation level there.
+ */
+export function armedRow(i: StressPageInput): string {
+  if (i.phase !== "armed" || !i.rule) return "";
+  const on = finding({ ...i, ruleOn: true });
+  const sale = on.events.find((e) => e.kind === "sale");
+  const liqWith = on.events.find((e) => e.kind === "liqWith");
+  if (!sale || !liqWith) return "";
+  return `<div class="armedrow"><b>With Breaker</b><span>${keep(`${sale.name.replace(/^Breaker sells/, "Sells")} at ${sale.at}; the liquidation level moves to ${liqWith.at}.`)}</span></div>`;
+}
 
 const factor = (sc: Scenario) => sc.factors[sc.primary] ?? 1;
 
@@ -122,6 +151,11 @@ export function stressPageHtml(i: StressPageInput): string {
   const folds = i.folds ?? { scenario: false, stops: false };
   const f = finding({ ...i, ruleOn: false });
   const demo = i.kind === "demo";
+  const armed = i.phase === "armed";
+  // H137: with an armed rule the heading gives that rule's effect; the levels, the legend and the chart's numbers stay
+  // the stress test's without the rule.
+  const heading = armed ? finding({ ...i, ruleOn: true }).sentence : f.sentence;
+  const ruleName = armed ? "your armed rule" : "the proposed rule";
   const sc = i.scenario;
   const start = evaluate(i.account, sc, 0).buffer;
   const max = i.max;
@@ -130,8 +164,8 @@ export function stressPageHtml(i: StressPageInput): string {
   // breadcrumb.
   const head =
     `<div class="accthead"><div class="headtext">${demo ? '<p class="samplechip">Sample account, simulated</p>' : `<div class="trail">${i.trail}</div>`}` +
-    `<h1 id="finding" class="finding">${keep(f.sentence)}</h1>${demo ? `<p class="findingline" id="findingline">${MOTTO}</p>` : ""}</div>` +
-    `<button class="darkbtn torule headrule" data-nav="rule">${ruleAction(i.kind === "account" && !!i.canArm)}</button></div>`;
+    `<h1 id="finding" class="finding">${keep(heading)}</h1>${demo ? `<p class="findingline" id="findingline">${MOTTO}</p>` : ""}</div>` +
+    `${ruleWay(i, "darkbtn torule headrule")}</div>`;
   // The levels card (below 900 px): one row per event in the order the events are reached, each with its number,
   // name and move; on the sample the row "With Breaker" leads to the comparison. A stop's note (how many percentage
   // points after the liquidation level, SPEC 8.1) stands in the legend from 900 px; below 900 px it would push the
@@ -142,10 +176,10 @@ export function stressPageHtml(i: StressPageInput): string {
     (rows.length
       ? `<ol class="levellist">${rows.map((r) => `<li class="level ${r.kind}"><span class="evnum">${r.n}</span><span class="levelname">${esc(r.name)}</span><b class="levelat">${keep(r.at)}</b></li>`).join("")}</ol>`
       : "") +
-    (demo ? `<button type="button" class="withbreaker" data-nav="compare"><b>With Breaker</b><span>${keep(withBreakerLine())}</span></button>` : "") +
+    (demo ? `<button type="button" class="withbreaker" data-nav="compare"><b>With Breaker</b><span>${keep(withBreakerLine())}</span></button>` : armedRow(i)) +
     `</section>`;
   const side = `<div class="accside">${HOW_WORKS}${demo ? greenCard() : ""}</div>`;
-  const phoneActs = `<div class="phoneacts"><button class="darkbtn torule" data-nav="rule">${ruleAction(i.kind === "account" && !!i.canArm)}</button>${i.action}</div>`;
+  const phoneActs = `<div class="phoneacts">${ruleWay(i, "darkbtn torule")}${i.action}</div>`;
   // Below 900 px "Buffer now" as a dark card with a scale; from 900 px its value stands in the chart card's head.
   const now =
     `<section class="card buffernow" aria-labelledby="nowtitle"><h2 id="nowtitle">Buffer now</h2><div class="nowrow"><b class="valuefit" id="b0">${ratio(start)}</b></div>` +
@@ -155,9 +189,9 @@ export function stressPageHtml(i: StressPageInput): string {
     `<section class="card scenariocard fold${folds.scenario ? " open" : ""}" aria-labelledby="sctitle"><h2 id="sctitle">Try a fall</h2>${foldButton("foldscenario", "scfold", "scline", scenarioLine(sc, i.shock), folds.scenario)}<div class="foldbody" id="scfold"><label class="fieldlabel" for="mode">Direction</label><select id="mode">${i.scenarios.map((s) => `<option value="${esc(s.id)}" ${s.id === sc.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</select>${demo && sc.id === "paired" ? '<p class="dirnote note">In this sample NVDA falls 5/7 as far as SOL.</p>' : ""}` +
     `<div class="rangehead"><label for="shock" id="rangelabel"></label><output id="out" for="shock"></output></div><input id="shock" class="range" type="range" min="0" max="${max}" step=".1" value="${i.shock}"><div class="rangeends"><span>0%</span><span>${moveLabel(factor(sc) * max)}</span></div><p class="moves" id="moves"></p></div>` +
     `<div class="inscenario"><b class="valuefit" id="b1"></b><span class="inlabel" id="inlabel">${esc(tryLabel(sc, i.shock))}</span></div><p class="chip" id="chip"></p><p class="verdict" id="verdict"></p></section>`;
-  const legend = `<ul class="linelegend" aria-label="Lines in the chart"><li><i class="lg l-without" aria-hidden="true"></i>Without a rule</li><li><i class="lg l-with" aria-hidden="true"></i>With the proposed rule (trigger ${ratio(i.threshold)})</li></ul>`;
+  const legend = `<ul class="linelegend" aria-label="Lines in the chart"><li><i class="lg l-without" aria-hidden="true"></i>Without a rule</li><li><i class="lg l-with" aria-hidden="true"></i>With ${ruleName} (trigger ${ratio(i.threshold)})</li></ul>`;
   const chart =
-    `<section class="stresspanel chartcard" aria-labelledby="charttitle"><div class="charthead"><div class="charttitles"><h2 id="charttitle">${esc(chartTitle(sc))}</h2><p class="chartcap">Simulated, with and without the proposed rule</p></div>` +
+    `<section class="stresspanel chartcard" aria-labelledby="charttitle"><div class="charthead"><div class="charttitles"><h2 id="charttitle">${esc(chartTitle(sc))}</h2><p class="chartcap">Simulated, with and without ${ruleName}</p></div>` +
     `<div class="chartnow"><span class="cnlabel">Buffer now</span> <b>${ratio(start)}</b><small>collateral value ÷ maintenance margin</small></div>${infoButton("chartinfo", "About this scenario", scenarioInfo(sc, demo))}</div>` +
     `<p class="bufferline">The buffer is the collateral value divided by the maintenance margin.</p><div id="chart"></div>` +
     `<ol class="events" id="events" aria-label="Along this scenario">${legendHtml(f.events)}</ol>${i.rule ? legend : ""}` +
