@@ -2,22 +2,6 @@
 
 Stand 3. Dezember 2026. **Moss Light ist die gewählte Richtung.** Dieses Briefing ersetzt die gestalterischen Vorgaben aus dem früheren Claude-Startprompt. Es umfasst Desktop und Mobil für Stresstest, Regel und Aktivität.
 
-## Auftrag zum Einfügen in Claude Code
-
-> Lies diese Datei vollständig und sieh dir die verlinkte Desktop- und Handyvorschau an. Prüfe dann im bestehenden Projekt die Routen, UI-Komponenten, Datenadapter, Wallet-Anbindung und Tests. Setze Moss Light sowie den beschriebenen Desktop- und Mobilablauf in diesem Projekt um. Beginne beim lesenden Stresstest und dem Vergleich, danach folgen Regelfreigabe und Aktivität. Die Abschnitte „Zielzustand“ und „Abnahme“ sind für das Ergebnis maßgeblich. Die Vorschau liefert die visuelle Referenz und das Beispielmodell. Nutze für echte Zustände und Transaktionen die verifizierten Anbindungen des Projekts. Wenn die Ausführung noch offen ist, verwende den lesenden Shadow-Modus. Prüfe Desktop bei 1260 px, Mobil bei 390 und 320 px und den Ablauf mit Tastatur. Liefere die funktionierende Änderung mit einem kurzen Hinweis auf verifizierte und offene Integrationspunkte.
-
-## Referenzen
-
-| Referenz | Wofür sie dient |
-|---|---|
-| [Interaktiver Desktop-Stresstest](https://breaker-moss-risk-preview.raphaelstein39.chatgpt.site/) | Kontowahl, Typografie, Diagramm, Navigation und Regler |
-| [Vergleich mit und ohne Breaker](https://breaker-moss-risk-preview.raphaelstein39.chatgpt.site/#compare) | Derselbe Kursrückgang, zwei Pfade, drei Zeitpunkte |
-| [Interaktive Mobilvorschau](https://breaker-moss-risk-preview.raphaelstein39.chatgpt.site/mobile.html) | 390 px auf Desktop, Vollbild am Handy. Die untere Navigation öffnet alle drei Screens. |
-| [Regelvorschau](https://breaker-moss-risk-preview.raphaelstein39.chatgpt.site/#rule) und [simulierter Ausführungsbeleg](https://breaker-moss-risk-preview.raphaelstein39.chatgpt.site/#receipt) | Form, Freigabe und Aktivitätsansicht |
-| [B-Zeichen mit Negativraum](https://chatgpt.com/library?file_id=libfile_c279a8caf7bc819194dc9e00273ec99a&account_id=personal) | Geometrisches B mit sichtbarem Einschnitt. Kleine einfarbige Version wie in der Navigation der Vorschau. |
-
-Die Vorschauen gehören zum privaten Entwurf. Die Vorgaben und Testwerte unten reichen auch ohne Zugriff auf die Links zur Umsetzung.
-
 ## Produkt und Sprache
 
 Breaker zeigt, wie die Verluste mehrerer Positionen den gemeinsamen Sicherheitenpuffer eines Cross-Margin-Kontos verändern. Wer eine Regel scharf schaltet, legt vorab fest, unter welcher Schwelle Breaker welche Position einmalig reduzieren darf. Zielgruppe für den Einstieg sind Trader, die einen Stop-Loss kennen und den Zusammenhang mit Cross-Margin noch nicht intuitiv verstehen.
