@@ -20,19 +20,7 @@ test("H108: neither the header nor the foot carries the line", () => {
   expect(body).not.toContain("motto");
 });
 
-test("H108: the header carries How it works after the navigation, before the account indicator", () => {
-  const head = html.split('<header class="global">')[1]!.split("</header>")[0]!;
-  const nav = head.indexOf("</nav>");
-  const how = head.indexOf('<button type="button" class="howhead" data-howitworks>How it works</button>');
-  const env = head.indexOf('<span class="env">');
-  expect(nav).toBeGreaterThan(-1);
-  expect(how).toBeGreaterThan(nav);
-  expect(env).toBeGreaterThan(how);
-});
-
-test("H108: the header button shows from 1200 px only, with a 2 px focus ring in the light green", () => {
-  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-  expect(css).toContain(".howhead{display:none");
-  expect(css).toMatch(/@media \(min-width:1200px\)\{[^}]*\.head \.howhead\{display:inline-flex/);
-  expect(css).toContain(".head .howhead:focus-visible{outline:2px solid var(--with)");
-});
+// H25 ledger (SPEC 8b, draft 39, "Replaced in section 8 by this layout: the dark header bar from 900 px and the
+// header's 'How it works' button"): the two H108 tests of the header button (after the navigation, before the
+// account indicator; shown from 1200 px with a light green ring) are replaced by the navigation tests in
+// app-layout.test.ts.

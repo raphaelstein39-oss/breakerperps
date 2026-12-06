@@ -881,14 +881,15 @@ function envLabel(): string {
  * own cancel) and a click outside it. The focus goes back to the control that opened it; the link is looked
  * up again, since main may have been redrawn while the window was open.
  */
-let howOpener: "head" | "main" | null = null;
+let howOpener: HTMLElement | "main" | null = null;
 function initHowItWorks(): void {
   const d = $("howdialog") as HTMLDialogElement;
   d.innerHTML = howDialogHtml({ deployment: deploymentRecord, links: { video: DEMO_VIDEO_URL, source: SOURCE_CODE_URL, execution: MAINNET_EXECUTION_SIGNATURE } });
   document.addEventListener("click", (e) => {
     const t = (e.target as HTMLElement).closest<HTMLElement>("[data-howitworks]");
     if (!t || d.open) return;
-    howOpener = t.closest("header") ? "head" : "main";
+    // 8b: the sidebar's link and the top bar's button stay in the DOM across redraws; a control in main does not.
+    howOpener = t.closest("header") ? t : "main";
     d.showModal();
     d.scrollTop = 0;
     // H112: the focus at the top, on the title, and the window shows its start; Close is reached with Tab.
@@ -911,7 +912,7 @@ function initHowItWorks(): void {
     if (began && outside(e)) d.close();
   });
   d.addEventListener("close", () => {
-    const back = howOpener === "head" ? document.querySelector<HTMLElement>("header .howhead") : document.querySelector<HTMLElement>("#main [data-howitworks]");
+    const back = howOpener instanceof HTMLElement ? howOpener : document.querySelector<HTMLElement>("#main [data-howitworks]");
     howOpener = null;
     back?.focus();
   });
@@ -1020,6 +1021,8 @@ function boot(): void {
     if (t) navigate(t.dataset.nav as Page);
   });
   initHowItWorks();
+  // 8b: "Load your account" at the foot of the sidebar, on every page.
+  bind("navopenaccount", "click", openAccount);
   window.addEventListener("resize", () => {
     if (page === "stress") refreshStress();
     if (page === "compare") refreshCompare();

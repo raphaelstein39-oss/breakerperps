@@ -148,7 +148,9 @@ async function ruleScreenChecks(page, vp) {
     const btn = arm.getBoundingClientRect(), reason = reasonEl.getBoundingClientRect();
     // Before H12 the deployment rows sat inside "Limits enforced by Breaker": measure that block then, so the other checks still run.
     const depAt = dep ?? lim;
-    if (w >= 1024) {
+    // H25 (SPEC 8b): two columns where they fit, a content area of about 780 px; beside the 232 px sidebar that
+    // is a window of 1100 px (was 1024 px without the sidebar; ledger, REPORT-H25).
+    if (w >= 1100) {
       if (!(near(lim.top, exec.bottom) && near(lim.left, exec.left, 2))) out.push('"Limits enforced by Breaker" is not directly below "Execution limits"');
       if (!(cons.left >= exec.right && near(cons.top, exec.top))) out.push('"Consequence" is not to the right of "Execution limits"');
       if (!(near(worst.top, cons.bottom) && near(worst.left, cons.left, 2))) out.push('"Worst accepted fill" is not directly below "Consequence"');
@@ -221,7 +223,10 @@ async function stressLayout(page, w) {
     }
     // Content up to 1720 px with 56 px side padding (design/wide/README.md): from 1832 px it is exactly 1720 wide.
     const main = document.querySelector("main").getBoundingClientRect();
-    if (w >= 1832 && Math.abs(main.width - 1720) > 1) out.push(`the content is ${Math.round(main.width)} px wide, not 1720`);
+    // H25 (SPEC 8b): from 900 px the sidebar takes 232 px; the content keeps its 44 px margins beside it and is at
+    // most 1720 px wide, so at 1920 px it is 1600 px wide.
+    const wantW = Math.min(1720, w - 232 - 88);
+    if (w >= 1832 && Math.abs(main.width - wantW) > 1) out.push(`the content is ${Math.round(main.width)} px wide, not ${wantW}`);
     return out;
   }, w);
 }
@@ -278,10 +283,12 @@ async function compareLayout(page, w, step) {
     if (chosen && getComputedStyle(chosen).backgroundColor !== "rgb(23, 39, 29)") out.push(`the chosen step's fill is ${getComputedStyle(chosen).backgroundColor}, not dark`);
     const lines = steps.map((b) => vis(b.querySelector(".stepline")));
     const now = document.querySelector(".stepnow");
-    // REPORT-H12 task 8 (H68), SPEC 8.1 (draft 27): the short form below 900 px (was 700 px).
-    if (w < 900) {
-      if (lines.some(Boolean)) out.push("below 900 px a step button still shows its line");
-      if (!vis(now) || now.textContent.trim() !== chosen?.querySelector(".stepline")?.textContent.trim()) out.push("below 900 px the chosen step's line does not stand below the row");
+    // REPORT-H12 task 8 (H68), SPEC 8.1 (draft 27): the short form below 900 px (was 700 px). H25 (SPEC 8b): the
+    // sidebar takes 232 px from 900 px, so the three full buttons fit from a content area of about 780 px, a
+    // window of 1100 px; the short form stands below that (ledger, REPORT-H25).
+    if (w < 1100) {
+      if (lines.some(Boolean)) out.push("below 1100 px a step button still shows its line");
+      if (!vis(now) || now.textContent.trim() !== chosen?.querySelector(".stepline")?.textContent.trim()) out.push("below 1100 px the chosen step's line does not stand below the row");
       for (const b of steps) if (!vis(b.querySelector(".stepnum")) || !vis(b.querySelector(".stepname"))) out.push("a step button lacks its number or name");
     } else {
       if (lines.some((x) => !x)) out.push("a step button lacks its line");
@@ -312,7 +319,10 @@ async function compareLayout(page, w, step) {
     const listNums = [...document.querySelectorAll("#events li .evnum")].map((t) => t.textContent.trim()).sort().join(",");
     if (nums !== "1,2,3,4,5" || nums !== listNums) out.push(`chart numbers ${nums}, list numbers ${listNums}, want 1 to 5 in both`);
     const main = document.querySelector("main").getBoundingClientRect();
-    if (w >= 1832 && Math.abs(main.width - 1720) > 1) out.push(`the content is ${Math.round(main.width)} px wide, not 1720`);
+    // H25 (SPEC 8b): from 900 px the sidebar takes 232 px; the content keeps its 44 px margins beside it and is at
+    // most 1720 px wide, so at 1920 px it is 1600 px wide.
+    const wantW = Math.min(1720, w - 232 - 88);
+    if (w >= 1832 && Math.abs(main.width - wantW) > 1) out.push(`the content is ${Math.round(main.width)} px wide, not ${wantW}`);
     return out;
   }, [w, step]);
 }
@@ -636,8 +646,11 @@ async function compareFold(page, w, want) {
 async function plainChecks(page) {
   return page.evaluate(() => {
     const out = [];
+    // H25 (SPEC 8b Navigation, draft 39): from 900 px the sidebar in the navigation colour #EDF0E6; below 900 px
+    // the dark green top bar #17271D. Replaces the dark header bar at every width (ledger, REPORT-H25).
     const head = document.querySelector("header.global");
-    if (head && getComputedStyle(head).backgroundColor !== "rgb(23, 39, 29)") out.push(`the header bar is ${getComputedStyle(head).backgroundColor}, not #17271D`);
+    const bar = innerWidth >= 900 ? ["rgb(237, 240, 230)", "#EDF0E6"] : ["rgb(23, 39, 29)", "#17271D"];
+    if (head && getComputedStyle(head).backgroundColor !== bar[0]) out.push(`the header is ${getComputedStyle(head).backgroundColor}, not ${bar[1]}`);
     const logo = document.querySelector(".logo");
     if (logo && getComputedStyle(logo).color !== "rgb(143, 211, 168)") out.push(`the Breaker mark is ${getComputedStyle(logo).color}, not light green #8FD3A8`);
     for (const sel of ["main", "header .shell"]) {
@@ -717,6 +730,8 @@ async function plainChecks(page) {
       // The tabs carry icons on phones. Owner, REPORT-H5 item 5: the exception for the header covers
       // only the Breaker mark; the brand button may carry no other picture and no arrow.
       if (b.closest(".tabs")) continue;
+      // H25 (SPEC 8b Navigation): below 900 px the top bar's "How it works" is a 44x44 button with a question mark icon.
+      if (b.matches(".howtop") && b.getAttribute("aria-label") === "How it works" && !b.textContent.trim()) continue;
       if (b.matches(".brand")) {
         if (/[→←➜]/.test(b.textContent) || [...b.querySelectorAll("svg")].some((s) => !s.closest("#brandmark"))) out.push("the header's Breaker button carries more than the mark");
         continue;
@@ -870,6 +885,9 @@ const CONTROL_KINDS = [
   // H108 (SPEC 8 "First visit", line 150, draft 34): "How it works" in the header from 1200 px and as a
   // link below the stress test's buttons below that; visible hover, press and a 2 px focus ring.
   ["header help", "header .howhead"],
+  // H25 (SPEC 8b): the top bar's 44x44 help button below 900 px and the sidebar's "Load your account".
+  ["top bar help", "header .howtop"],
+  ["sidebar account", "header .navopen"],
   ["help link", "main .howlink"],
 ];
 const controlInventory = new Map();
@@ -986,29 +1004,53 @@ async function reducedMotion(page) {
  */
 const MOTTO = "Stops watch one price. Breaker watches the whole account.";
 async function headerChecks(page, w) {
+  // H25 (SPEC 8b Navigation, draft 39) replaces the H108 checks of the dark header bar and its "How it works"
+  // button (ledger, REPORT-H25). From 900 px: a left sidebar 232 px wide over the window's height, in the
+  // navigation colour with a 1 px line to the content: the brand, the navigation, and at its foot the account
+  // indicator, "Load your account" and "How it works", in this order; the current page on the pressed colour.
+  // Below 900 px: a top bar of 56 px on one line with the brand, the account indicator and a 44x44 button
+  // labelled "How it works"; the navigation fixed at the bottom. The line checks are unchanged (H108).
   return page.evaluate(([w, MOTTO]) => {
     const out = [];
     const vis = (e) => !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden";
-    const head = document.querySelector("header .head");
-    const how = document.querySelector("header .howhead");
-    const nav = document.querySelector("header .tabs");
-    const env = document.querySelector("header .env");
-    const kids = [...head.children].filter(vis).map((e) => e.getBoundingClientRect());
-    const fixedNav = getComputedStyle(nav).position === "fixed";
-    const row = kids.filter((r, i) => !(fixedNav && head.children[i] === nav));
-    const mid = (r) => (r.top + r.bottom) / 2;
-    if (row.some((r) => Math.abs(mid(r) - mid(row[0])) > 4)) out.push("the header is not on one line");
-    if (head.scrollWidth > head.clientWidth + 1) out.push("the header overflows");
-    if (w >= 1200) {
-      if (!vis(how) || how.textContent.trim() !== "How it works") out.push('from 1200 px no "How it works" in the header');
+    const head = document.querySelector("header.global");
+    const brand = head.querySelector(".brand");
+    const nav = head.querySelector(".tabs");
+    const env = head.querySelector(".env");
+    const open = head.querySelector(".navopen");
+    const how = head.querySelector(".howhead");
+    const top = head.querySelector(".howtop");
+    const r = head.getBoundingClientRect();
+    if (w >= 900) {
+      if (Math.round(r.width) !== 232 || Math.round(r.left) !== 0 || Math.round(r.top) !== 0 || Math.round(r.height) !== innerHeight) out.push(`the sidebar is ${Math.round(r.width)}x${Math.round(r.height)} at ${Math.round(r.left)},${Math.round(r.top)}, not 232 px wide over the window`);
+      if (getComputedStyle(head).borderRightWidth !== "1px") out.push(`the sidebar's line to the content is ${getComputedStyle(head).borderRightWidth}, not 1px`);
+      if (!vis(how) || how.textContent.trim() !== "How it works") out.push('the sidebar has no "How it works"');
+      if (!vis(open) || open.textContent.trim() !== "Load your account") out.push('the sidebar has no "Load your account"');
+      if (vis(top)) out.push("from 900 px the top bar's help button shows");
+      const tops = [brand, nav, env, open, how].map((e) => (vis(e) ? e.getBoundingClientRect().top : NaN));
+      if (tops.some((t, i) => i > 0 && !(t > tops[i - 1]))) out.push("the sidebar's order is not brand, navigation, account indicator, Load your account, How it works");
+      if (head.scrollWidth > head.clientWidth + 1) out.push("the sidebar overflows sideways");
+      const cur = nav.querySelector("[aria-current=page]");
+      if (cur && getComputedStyle(cur).backgroundColor !== "rgb(211, 220, 200)") out.push(`the current page is on ${getComputedStyle(cur).backgroundColor}, not the pressed colour #D3DCC8`);
+      const main = document.querySelector("main").getBoundingClientRect();
+      if (main.left < r.right) out.push("the content starts under the sidebar");
+    } else {
+      if (Math.round(r.height) !== 56 || Math.round(r.top) !== 0) out.push(`the top bar is ${Math.round(r.height)} px high at ${Math.round(r.top)}, not 56 px at the top`);
+      if (!vis(top)) out.push('below 900 px the top bar has no "How it works" button');
       else {
-        const h = how.getBoundingClientRect(), e = env.getBoundingClientRect();
-        if (h.left < nav.getBoundingClientRect().right - 1 || h.right > e.left + 1) out.push('"How it works" does not stand between the navigation and the account indicator');
-        if (e.left - h.right > 40) out.push(`"How it works" stands ${Math.round(e.left - h.right)} px before the account indicator`);
-        const cs = getComputedStyle(how);
-        if (cs.fontSize !== "14px" || cs.color !== getComputedStyle(env).color) out.push(`"How it works" is ${cs.fontSize} in ${cs.color}, not 14px in the header's secondary colour`);
+        const t = top.getBoundingClientRect();
+        if (Math.round(t.width) < 44 || Math.round(t.height) < 44) out.push(`the top bar's help button is ${Math.round(t.width)}x${Math.round(t.height)}, not 44x44`);
+        if (top.getAttribute("aria-label") !== "How it works") out.push(`the top bar's help button is labelled "${top.getAttribute("aria-label")}"`);
       }
-    } else if (vis(how)) out.push('below 1200 px "How it works" is in the header');
+      if (vis(how)) out.push('below 900 px the sidebar\'s "How it works" shows');
+      if (vis(open)) out.push('below 900 px the sidebar\'s "Load your account" shows');
+      const row = [brand, env, top].filter(vis).map((e) => e.getBoundingClientRect());
+      const mid = (b) => (b.top + b.bottom) / 2;
+      if (row.some((b) => Math.abs(mid(b) - mid(row[0])) > 4)) out.push("the top bar is not on one line");
+      if (row.some((b) => b.right > innerWidth + 0.5 || b.left < -0.5)) out.push("the top bar overflows");
+      const n = nav.getBoundingClientRect();
+      if (getComputedStyle(nav).position !== "fixed" || Math.abs(n.bottom - innerHeight) > 1) out.push("the navigation is not fixed at the bottom");
+    }
     if (document.querySelector(".motto, .motto-foot")) out.push("the header or the foot still carries the line");
     const shown = [...document.querySelectorAll("body *")].filter((e) => e.children.length === 0 && vis(e) && e.textContent.trim() === MOTTO);
     const want = document.body.classList.contains("sample") && document.querySelector("#findingline") ? 1 : 0;
@@ -1098,7 +1140,8 @@ async function collectActions(page, where) {
   const found = await page.evaluate(() =>
     [...document.querySelectorAll("main button[data-nav], #dialog button[data-nav], main #openaccount, main #openyouraccount, [data-howitworks]")]
       .filter((b) => b.getBoundingClientRect().width > 0)
-      .map((b) => [b.dataset.nav ? `go to ${b.dataset.nav}` : b.matches("[data-howitworks]") ? "open How it works" : "open an account", b.textContent.trim()]),
+      // H25 (SPEC 8b): the top bar's help button is an icon; its label is its aria-label ("How it works").
+      .map((b) => [b.dataset.nav ? `go to ${b.dataset.nav}` : b.matches("[data-howitworks]") ? "open How it works" : "open an account", b.textContent.trim() || (b.getAttribute("aria-label") ?? "")]),
   );
   for (const [action, label] of found) {
     if (!actionLabels.has(action)) actionLabels.set(action, new Map());
@@ -1543,9 +1586,10 @@ for (const vp of VIEWPORTS) {
   if (overErr > 0) fail(`${vp.name} rule`, `long error text scrolls sideways by ${overErr}px`);
   await page.screenshot({ path: join(screens, `${vp.name}-rule-long-error.png`), fullPage: true });
 
-  // REPORT-H6 H36: with a long account indicator the header stays on one line. H108: the line is no longer in
-  // the header (so it no longer goes first); "How it works" stays.
-  if (vp.width >= 1200) {
+  // REPORT-H6 H36: with a long account indicator the header stays on one line. H25 (SPEC 8b): at every width;
+  // from 900 px the sidebar does not scroll sideways and keeps "How it works", below that the top bar stays
+  // on one line and keeps its help button.
+  {
     await open(page, "");
     await page.evaluate(() => {
       document.getElementById("envlabel").textContent = "Account Cy2kRRYbLWnBN6bwgTbwk5xJ7tim8561xD8fAreMYETU";
@@ -1553,11 +1597,17 @@ for (const vp of VIEWPORTS) {
     });
     await page.waitForTimeout(150);
     const long = await page.evaluate(() => {
-      const head = document.querySelector("header .head");
-      const kids = [...head.children].filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none");
+      const head = document.querySelector("header.global");
+      const side = innerWidth >= 900;
+      const vis = (e) => !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== "none";
+      const kids = [head.querySelector(".brand"), head.querySelector(".env"), head.querySelector(".howtop")].filter(vis);
       const mids = kids.map((e) => (e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 2);
-      const how = document.querySelector("header .howhead");
-      return { oneLine: mids.every((m) => Math.abs(m - mids[0]) <= 4), overflow: head.scrollWidth > head.clientWidth + 1, how: !!how && getComputedStyle(how).display !== "none" };
+      const how = head.querySelector(side ? ".howhead" : ".howtop");
+      return {
+        oneLine: side || mids.every((m) => Math.abs(m - mids[0]) <= 4),
+        overflow: head.scrollWidth > head.clientWidth + 1 || kids.some((e) => e.getBoundingClientRect().right > innerWidth + 0.5),
+        how: vis(how),
+      };
     });
     if (!long.oneLine || long.overflow) fail(`${vp.name} header long account`, "the header does not stay on one line");
     if (!long.how) fail(`${vp.name} header long account`, '"How it works" is gone from the header');

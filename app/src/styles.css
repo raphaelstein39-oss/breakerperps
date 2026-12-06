@@ -334,8 +334,9 @@ a{color:inherit}
 @media (min-width:1200px){
   .cmpgrid{grid-template-columns:minmax(0,1fr) 480px;column-gap:32px}
 }
-/* REPORT-H12 task 8 (H68): below 900 px the row shows number and name only (700 px until H12). */
-@media (max-width:899px){
+/* REPORT-H12 task 8 (H68): below 900 px the row shows number and name only (700 px until H12). H25 (SPEC 8b):
+   with the sidebar from 900 px the three full buttons fit from a content area of about 780 px, a window of 1100 px. */
+@media (max-width:1099px){
   .step{flex:1 1 0;min-height:56px;padding:8px 10px;gap:8px}
   .stepline{display:none}
   .stepnow{display:block;font-size:14px;color:var(--text-2);margin-top:8px}
@@ -693,3 +694,68 @@ dialog/* H112: the title takes the focus when the window opens; it is not a cont
   .stopsfold>.foldbtn{font-weight:400}
 }
 @media (prefers-reduced-motion:reduce){.fold>.foldbtn{transition:none}}
+
+/* ---------------------------------------------------------------------------
+   App layout (SPEC 8b, owner decision 6 December; design/app-2026-12-06/).
+   Navigation: from 900 px a left sidebar, 232 px wide, in the navigation colour with a 1 px line to the content;
+   below 900 px a dark green top bar of 56 px and the fixed bottom navigation. The header holds both: the same
+   brand, tabs, account indicator and "How it works", placed by these rules. */
+.global .navfoot{display:contents}
+.global .navopen{display:none}
+.howtop{display:none}
+@media (min-width:900px){
+  body{padding-left:232px}
+  .global{position:fixed;left:0;top:0;bottom:0;z-index:20;width:232px;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:20px 16px 24px;background:var(--nav);color:var(--text);border-right:1px solid var(--line);overflow-y:auto}
+  .global :focus-visible{outline-color:var(--primary)}
+  .global .brand{gap:12px;font-size:20px;font-weight:650;letter-spacing:-.02em;padding:0 8px;margin-bottom:20px;color:var(--text)}
+  .global .logo{width:30px;height:30px;border-radius:8px;background:var(--dark-0);color:var(--logo)}
+  .global .logo svg{width:22px;height:22px}
+  .global .brand:hover{color:var(--link-hover)}
+  .global .brand:active{color:var(--diff-text)}
+  .global .tabs{flex-direction:column;align-self:stretch;gap:6px}
+  .global .tab{gap:14px;min-height:44px;padding:0 12px;border:0;border-radius:12px;font-size:16px;font-weight:550;color:var(--text-2)}
+  .global .tab svg{display:block;width:20px;height:20px;flex:none}
+  .global .tab[aria-current=page]{background:var(--tab-hover);color:var(--text)}
+  .global .tab:hover{background:var(--hover-bg);color:var(--text)}
+  .global .tab[aria-current=page]:hover{background:var(--tab-press)}
+  .global .tab:active{background:var(--tab-press);color:var(--text)}
+  .global .tab[aria-current=page]:active{background:var(--press-bg)}
+  .global .navfoot{display:flex;flex-direction:column;align-items:stretch;gap:12px;margin-top:auto;padding-top:24px}
+  .global .env{display:block;margin:0;padding:0 4px;font-size:14px;color:var(--text-2);overflow-wrap:anywhere}
+  .global .navopen{display:flex;width:100%;min-height:44px;border-radius:12px;font-size:16px;font-weight:600}
+  .global .howhead{display:inline-flex;align-items:center;align-self:flex-start;min-height:44px;margin:0;padding:0 4px;font:inherit;font-size:16px;font-weight:600;color:var(--diff-text);background:none;border:0;border-radius:6px;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px;cursor:pointer}
+  .global .howhead:hover{color:var(--link-hover);text-decoration-color:currentColor}
+  .global .howhead:active{background:var(--hover-bg)}
+  .global .howhead:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+  .shell{width:min(1720px,100% - 88px)}
+}
+/* H25 (SPEC 8b): two columns where they fit, a content area of about 780 px: with the sidebar a window of 1100 px.
+   The live activity's and the rule page's split columns stand one under the other below that. */
+@media (min-width:900px) and (max-width:1099px){
+  .split{grid-template-columns:1fr}
+  .rulegrid{grid-template-columns:1fr}
+}
+@media (max-width:899px){
+  body{padding-bottom:calc(var(--navh) + 16px + env(safe-area-inset-bottom))}
+  .global{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;height:56px;padding:0 4px 0 16px;background:var(--header);color:var(--on-dark)}
+  .global .brand{gap:10px;font-size:20px;font-weight:650;letter-spacing:-.02em}
+  .global .logo{width:28px;height:28px}
+  .global .logo svg{width:26px;height:26px}
+  .global .env{margin-left:auto;min-width:0;padding:4px 12px;border:1px solid var(--dark-line);border-radius:999px;font-size:14px;color:var(--on-dark-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .global .howhead{display:none}
+  .howtop{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:10px;color:var(--on-dark-2)}
+  .howtop svg{width:22px;height:22px}
+  .howtop:hover{color:var(--on-dark);background:var(--dark-line)}
+  .howtop:active{background:var(--primary-press)}
+  .howtop:focus-visible{outline:2px solid var(--with);outline-offset:-2px}
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--nav);border-top:1px solid var(--line);padding:6px 10px calc(6px + env(safe-area-inset-bottom))}
+  .tab{flex-direction:column;justify-content:center;gap:2px;min-height:calc(var(--navh) - 12px);border:0;border-radius:12px;font-size:14px;font-weight:600;color:var(--text-2)}
+  .tab svg{display:block;width:20px;height:20px}
+  .tab[aria-current=page]{background:var(--tab-hover);color:var(--text);border-color:transparent}
+  .tab:hover{background:var(--hover-bg);color:var(--text)}
+  .tab[aria-current=page]:hover{background:var(--tab-press)}
+  .tab:active{background:var(--tab-press)}
+  .tab[aria-current=page]:active{background:var(--press-bg)}
+  .tabs :focus-visible{outline-color:var(--primary)}
+  .shell{width:calc(100% - 32px)}
+}

@@ -23,15 +23,18 @@
   </head>
   <body>
     <header class="global">
-      <div class="shell head">
-        <button class="brand" data-nav="stress" aria-label="Breaker, stress test"><span class="logo" id="brandmark" aria-hidden="true"></span>Breaker</button>
-        <nav class="tabs" aria-label="Workspace">
-          <button class="tab" data-nav="stress"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 15l5-5 3 3 7-8"/><path d="M13 5h4v4"/></svg><span>Stress test</span></button>
-          <button class="tab" data-nav="rule"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h6m4 0h4M3 14h2m4 0h8"/><circle cx="11" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg><span>Rule</span></button>
-          <button class="tab" data-nav="activity"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2h7l4 4v12H5zM8 10h5m-5 3h5"/></svg><span>Activity</span></button>
-        </nav>
-        <span class="env"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="4" width="16" height="12" rx="3" /><path d="M5 8h4m-4 3h7" /></svg> <span id="envlabel"></span></span>
+      <button class="brand" data-nav="stress" aria-label="Breaker, account"><span class="logo" id="brandmark" aria-hidden="true"></span>Breaker</button>
+      <nav class="tabs" aria-label="Workspace">
+        <button class="tab" data-nav="stress"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 15l5-5 3 3 7-8"/><path d="M13 5h4v4"/></svg><span>Account</span></button>
+        <button class="tab" data-nav="rule"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h6m4 0h4M3 14h2m4 0h8"/><circle cx="11" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg><span>Rule</span></button>
+        <button class="tab" data-nav="activity"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2h7l4 4v12H5zM8 10h5m-5 3h5"/></svg><span>Activity</span></button>
+      </nav>
+      <div class="navfoot">
+        <span class="env"><span id="envlabel"></span></span>
+        <button type="button" class="lightbtn navopen" id="navopenaccount">Load your account</button>
+        <button type="button" class="howhead" data-howitworks>How it works</button>
       </div>
+      <button type="button" class="howtop" data-howitworks aria-label="How it works"><svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="9"/><path d="M8.6 8.4a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.6"/><path d="M11 15.8v.2"/></svg></button>
     </header>
     <main id="main" class="shell"></main>
     <dialog id="dialog" aria-labelledby="dialogtitle"></dialog>
