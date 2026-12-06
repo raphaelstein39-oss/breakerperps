@@ -12,10 +12,12 @@ import { readFileSync } from "node:fs";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const head = html.split('<header class="global">')[1]!.split("</header>")[0]!;
+// The navigation's block in styles.css, from its comment to the next block (the Account page's rules follow it).
+const nav = css.slice(css.indexOf("Navigation: from 900 px a left sidebar"), css.indexOf("App layout (SPEC 8b), the Account page"));
 const block = (media: string) => {
-  const at = css.lastIndexOf(media);
+  const at = nav.indexOf(media);
   expect(at).toBeGreaterThan(-1);
-  return css.slice(at);
+  return nav.slice(at);
 };
 
 test("8b: the navigation names the stress test Account, then Rule and Activity, with their icons", () => {

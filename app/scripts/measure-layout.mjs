@@ -171,56 +171,56 @@ async function ruleScreenChecks(page, vp) {
 }
 
 /**
- * REPORT-H5 H20 (SPEC 8.1, design/wide): the stress test's parts and their
- * order. From 1200 px two columns (left: finding, chart, events; right: buffer
- * now, scenario, positions and stops, actions), below that one column in the
- * same order. Returns failures.
+ * H25 ledger (SPEC 8b "Account page", replaces REPORT-H5 H20's two columns from 1200 px and H54's comparison
+ * button below the finding): the Account page's parts and their order. Below 900 px one column: the head, the
+ * levels card, "How Breaker works", the button to the rule page, Buffer now, Try a fall, the chart card,
+ * Positions and stops. From 900 px the head with the button at its right, the chart card with "Try a fall"
+ * joined below it, "How Breaker works" and (sample) the green card; from 1100 px those two stand right of the
+ * chart card, starting at its top; below 1100 px one column in the same order. The sample's way to the
+ * comparison is the levels card's row "With Breaker" below 900 px and the green card's link from 900 px; a
+ * loaded account has neither. Returns failures.
  */
 async function stressLayout(page, w) {
   return page.evaluate((w) => {
     const out = [];
-    const parts = [["the finding", "#finding"], ["the chart", "#chart"], ["the events", "#events"], ["Buffer now", ".buffernow"], ["Scenario", ".scenariocard"], ["Positions and stops", ".stopscard"], ["the actions", ".sideactions"]];
-    // An account whose path has no event in range has an empty, hidden list; the content check covers that case.
-    // Owner, REPORT-H5 item 5: only then. An empty list beside a chart with numbered markers or stop lines fails.
+    const sample = document.body.classList.contains("sample");
+    const box = (sel) => {
+      const e = [...document.querySelectorAll(sel)].find((x) => x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().height > 0);
+      return e ? e.getBoundingClientRect() : null;
+    };
     const noEvents = !document.querySelector("#events li");
     if (noEvents && document.querySelector("#chart svg .marker, #chart svg path.l-stop")) out.push("the events list is empty, but the chart shows events");
-    const rects = parts.filter(([, sel]) => !(sel === "#events" && noEvents)).map(([name, sel]) => {
-      const e = document.querySelector(sel);
-      return [name, e && e.offsetParent !== null ? e.getBoundingClientRect() : null];
-    });
+    const parts =
+      w < 900
+        ? [["the finding", "#finding"], ["the levels card", ".levels"], ["How Breaker works", ".howworks"], ["the button to the rule page", ".phoneacts .torule"], ["Buffer now", ".buffernow"], ["Try a fall", ".scenariocard"], ["the chart card", ".chartcard"], ["Positions and stops", ".stopscard"]]
+        : [["the finding", "#finding"], ["the chart card", ".chartcard"], ["Try a fall", ".scenariocard"], ["How Breaker works", ".howworks"], ...(sample ? [["the green card", ".greencard"]] : []), ["Positions and stops", ".stopscard"]];
+    const rects = parts.map(([name, sel]) => [name, box(sel)]);
     for (const [name, r] of rects) if (!r) out.push(`no ${name}`);
+    if (w < 900 && !noEvents && !document.querySelector(".levels .level")) out.push("the levels card has no rows");
+    for (const sel of [".levels", ".phoneacts", ".acct .buffernow"]) if (w >= 900 && box(sel)) out.push(`${sel} shows from 900 px`);
+    for (const sel of [".headrule", ".greencard", ".samplechip", ".chartnow"]) if (w < 900 && box(sel)) out.push(`${sel} shows below 900 px`);
     if (rects.some(([, r]) => !r)) return out;
+    const R = Object.fromEntries(rects);
     const below = ([an, a], [bn, b]) => (b.top >= a.bottom - 1 ? null : `${bn} is not below ${an}`);
     const chain = (list) => list.slice(1).map((x, k) => below(list[k], x)).filter(Boolean);
-    if (w >= 1200) {
-      const nLeft = noEvents ? 2 : 3;
-      out.push(...chain(rects.slice(0, nLeft)), ...chain(rects.slice(nLeft)));
-      const leftRight = Math.max(...rects.slice(0, nLeft).map(([, r]) => r.right));
-      if (rects[3][1].left < leftRight - 1) out.push("the right column (Buffer now) is not to the right of the chart");
-      if (rects[3][1].top > rects[1][1].top) out.push("the right column does not start beside the finding");
+    if (w >= 1100) {
+      const left = rects.filter(([n]) => ["the finding", "the chart card", "Try a fall", "Positions and stops"].includes(n));
+      const right = rects.filter(([n]) => ["How Breaker works", "the green card"].includes(n));
+      out.push(...chain(left), ...chain(right));
+      if (R["How Breaker works"].left < R["the chart card"].right - 1) out.push('"How Breaker works" is not to the right of the chart card');
+      if (Math.abs(R["How Breaker works"].top - R["the chart card"].top) > 1) out.push('"How Breaker works" does not start at the top of the chart card');
     } else out.push(...chain(rects));
-    // REPORT-H11 task 1 (H54), SPEC 8.1 (draft 25): for the sample account the button that opens the
-    // comparison stands directly below the finding (H108: and its line), before "Load your account", at every width, and is
-    // the page's main action; the right column no longer holds it. A real account has neither.
-    const sample = document.body.classList.contains("sample");
-    const cmp = document.querySelector("#comparebtn");
-    if (document.querySelector(".sideactions [data-nav=compare]")) out.push("the comparison button is still in the right column");
-    if (!sample && cmp) out.push("a real account shows the comparison button");
-    if (sample) {
-      if (!cmp || cmp.offsetParent === null) out.push("no visible comparison button below the finding");
-      else {
-        const c = cmp.getBoundingClientRect();
-        const lead = (document.querySelector("#findingline") ?? document.querySelector("#finding")).getBoundingClientRect();
-        const open = document.querySelector("#openyouraccount")?.getBoundingClientRect();
-        const chartTop = document.querySelector(".stresspanel").getBoundingClientRect().top;
-        if (!cmp.classList.contains("darkbtn")) out.push("the comparison button is not the main action (darkbtn)");
-        if (c.top < lead.bottom - 1) out.push("the comparison button is not below the finding");
-        if (c.bottom > chartTop + 1) out.push("the comparison button is not above the chart");
-        if (c.top - lead.bottom > 40) out.push(`the comparison button stands ${Math.round(c.top - lead.bottom)} px below the finding`);
-        if (!open) out.push('no "Load your account"');
-        else if (!(c.top < open.top - 1 || (Math.abs(c.top - open.top) <= 1 && c.left < open.left))) out.push('the comparison button does not come before "Load your account"');
-      }
+    if (w >= 900) {
+      if (Math.abs(R["Try a fall"].top - R["the chart card"].bottom) > 1) out.push('"Try a fall" is not joined to the chart card');
+      const btn = box(".headrule"), f = R["the finding"];
+      if (!btn) out.push("no button to the rule page in the head");
+      else if (btn.left < f.left + 200 || btn.bottom < f.top || btn.top > (box("#findingline") ?? f).bottom) out.push("the button to the rule page does not stand at the right of the head");
     }
+    const row = box(".levels .withbreaker"), link = box(".greencard #comparebtn");
+    if (!sample && (document.querySelector(".withbreaker") || document.querySelector("#comparebtn"))) out.push("a loaded account shows a way to the comparison");
+    if (sample && w < 900 && !row) out.push('no row "With Breaker" in the levels card');
+    if (sample && w >= 900 && !link) out.push('no link "Compare with and without Breaker" in the green card');
+    if (document.querySelector(".sideactions [data-nav=compare]")) out.push("the comparison button is still in the right column");
     // Content up to 1720 px with 56 px side padding (design/wide/README.md): from 1832 px it is exactly 1720 wide.
     const main = document.querySelector("main").getBoundingClientRect();
     // H25 (SPEC 8b): from 900 px the sidebar takes 232 px; the content keeps its 44 px margins beside it and is at
@@ -327,13 +327,20 @@ async function compareLayout(page, w, step) {
   }, [w, step]);
 }
 
-/** REPORT-H5 H20: the finding, the numbered events and the chart's numbers, with the rule's effect off or on. */
+/**
+ * REPORT-H5 H20: the finding, the numbered events and the chart's numbers. H25 ledger (SPEC 8b): each legend row
+ * reads number, name, move and note; the definition of the buffer is the line below 900 px and the chart head's
+ * "collateral value ÷ maintenance margin" from 900 px; the checkbox "Show the effect of the proposed rule" is
+ * gone, both lines are always drawn where the account has a rule to propose.
+ */
 async function stressContent(page, want) {
   return page.evaluate((want) => {
     const out = [];
     const finding = document.querySelector("#finding")?.textContent.trim();
     if (want.finding && finding !== want.finding) out.push(`finding "${finding}", want "${want.finding}"`);
-    const items = [...document.querySelectorAll("#events li")].map((li) => li.textContent.replace(/\s+/g, " ").trim());
+    const items = [...document.querySelectorAll("#events li")].map((li) =>
+      [".evnum", ".evbody b", ".evtext", ".evnote"].map((q) => li.querySelector(q)?.textContent.replace(/\s+/g, " ").trim()).filter(Boolean).join(" "),
+    );
     if (want.events && JSON.stringify(items) !== JSON.stringify(want.events)) out.push(`events ${JSON.stringify(items)}, want ${JSON.stringify(want.events)}`);
     const nums = [...document.querySelectorAll("#chart svg .evnum")].map((t) => t.textContent.trim()).sort();
     const listNums = [...document.querySelectorAll("#events li .evnum")].map((t) => t.textContent.trim()).sort();
@@ -341,11 +348,19 @@ async function stressContent(page, want) {
     // REPORT-H6 H26: a label that has no free place in the chart is named in the legend below it.
     const svgText = [...document.querySelectorAll("#chart svg text, #chart .chartlegend li")].map((t) => t.textContent).join(" | ");
     if (!svgText.includes("Below 1.00× Phoenix can liquidate the account")) out.push('the area below 1.00× is not labelled "Below 1.00× Phoenix can liquidate the account", in the chart or its legend');
-    const line = document.querySelector(".bufferline")?.textContent.trim();
-    if (line !== "The buffer is the collateral value divided by the maintenance margin.") out.push(`no line that says what the buffer is (found "${line}")`);
-    const box = document.querySelector("#ruleeffect");
-    const label = box ? (box.closest("label")?.textContent ?? "").trim() : "";
-    if (!box || box.type !== "checkbox" || label !== "Show the effect of the proposed rule") out.push('no checkbox "Show the effect of the proposed rule" at the chart');
+    for (const t of want.chart ?? []) if (!svgText.includes(t)) out.push(`the chart does not name "${t}", in the chart or its legend`);
+    const shown = (e) => !!e && e.getBoundingClientRect().width > 0;
+    const line = document.querySelector(".chartcard .bufferline");
+    const head = document.querySelector(".chartnow small");
+    if (innerWidth < 900) {
+      if (!shown(line) || line.textContent.trim() !== "The buffer is the collateral value divided by the maintenance margin.") out.push(`no line that says what the buffer is (found "${line?.textContent.trim()}")`);
+    } else if (!shown(head) || head.textContent.trim() !== "collateral value ÷ maintenance margin") out.push(`the chart head does not say what the buffer is (found "${head?.textContent.trim()}")`);
+    if (document.querySelector("#ruleeffect")) out.push('the checkbox "Show the effect of the proposed rule" is still there');
+    if (want.lines) {
+      for (const c of ["l-without", "l-with"]) if (!document.querySelector(`#chart svg path.${c}`)) out.push(`the chart has no line ${c}`);
+      const legend = [...document.querySelectorAll(".chartcard .linelegend li")].map((li) => li.textContent.trim());
+      if (JSON.stringify(legend) !== JSON.stringify(want.lines)) out.push(`the line legend reads ${JSON.stringify(legend)}`);
+    }
     if ([...document.querySelectorAll("main button")].some((b) => /rule.s effect/i.test(b.textContent))) out.push('a button "Show the rule’s effect" is still there');
     return out;
   }, want);
@@ -440,15 +455,10 @@ async function firstVisitChecks(page, vp, demo) {
         if (cs.color !== getComputedStyle(document.body).color) out.push("the line below the finding is not in the main text colour");
       }
     } else if (line) out.push("a loaded account shows the line below the finding");
-    const how = document.querySelector("#main .howbelow");
-    const acts = demo ? document.querySelector(".findactions") : document.querySelector(".headact #openyouraccount");
-    if (w < 1200) {
-      if (!vis(how)) out.push('below 1200 px no "How it works" below the buttons');
-      else if (acts) {
-        const a = acts.getBoundingClientRect(), b = how.getBoundingClientRect();
-        if (b.top < a.bottom - 1 || b.top - a.bottom > 24) out.push(`"How it works" stands ${Math.round(b.top - a.bottom)} px below the buttons`);
-      }
-    } else if (vis(how)) out.push('from 1200 px "How it works" also stands below the buttons');
+    // H25 ledger (SPEC 8b): "How Breaker works" stands on the sample and on a loaded account at every width; the
+    // link "How it works" below the buttons is gone (it was H108's, below 1200 px).
+    if (document.querySelector("#main .howbelow")) out.push('the link "How it works" below the buttons is still there');
+    if (!vis(document.querySelector("#main .howworks"))) out.push('no "How Breaker works"');
     if (w === 390 && h === 844) {
       const nav = document.querySelector(".tabs").getBoundingClientRect();
       const r = h1.getBoundingClientRect();
@@ -696,7 +706,11 @@ async function plainChecks(page) {
           ".note, .fieldhint, .reason, .stand, .moves, .bufferline, .trail, .foot, .choices, .about, .permission, .statements, .calc, .context, .rangeends, .thead, .env, .tab, .event, .tag, .legend, .pair span, .fielderror, .error, .addr, .txlink, .evtext, " +
           ".evnum, .stepnum, .stepname, .stepline, .collabel, .caption, .inlabel, " +
           // H50: block elements named by the owner.
-          ".legend li, .foot p",
+          ".legend li, .foot p, " +
+          // H25 (SPEC 8b): the Account page's labels, captions and legends: the digits in the steps of "How Breaker
+          // works", the line under each step's title below 900 px, the label of Buffer now in the chart head, the
+          // chart's caption, its line legend, the sample chip, the levels card's move label, the scale's labels.
+          ".hownum, .howworks .short, .cnlabel, .chartcap, .linelegend li, .samplechip, .levelsmove, .scaletop, .scaleends",
       },
     ];
     const narrowPage = window.innerWidth < 700;
@@ -732,6 +746,12 @@ async function plainChecks(page) {
       if (b.closest(".tabs")) continue;
       // H25 (SPEC 8b Navigation): below 900 px the top bar's "How it works" is a 44x44 button with a question mark icon.
       if (b.matches(".howtop") && b.getAttribute("aria-label") === "How it works" && !b.textContent.trim()) continue;
+      // H25 (SPEC 8b "Text rules"): a ⓘ button opens a longer explanation; it is an icon with its name in aria-label.
+      if (b.matches(".info") && b.getAttribute("aria-label") && !b.textContent.trim()) continue;
+      // H25 (SPEC 8b Navigation): the comparison's way back is "a link with a back arrow" from 900 px and "a back
+      // arrow labelled Back to account" below; the SPEC names the arrow, so it is the one arrow allowed in a button.
+      if (b.matches(".backlink") && b.textContent.trim() === "Account") continue;
+      if (b.matches(".backarrow") && b.getAttribute("aria-label") === "Back to account" && !b.textContent.trim()) continue;
       if (b.matches(".brand")) {
         if (/[→←➜]/.test(b.textContent) || [...b.querySelectorAll("svg")].some((s) => !s.closest("#brandmark"))) out.push("the header's Breaker button carries more than the mark");
         continue;
@@ -1140,6 +1160,9 @@ async function collectActions(page, where) {
   const found = await page.evaluate(() =>
     [...document.querySelectorAll("main button[data-nav], #dialog button[data-nav], main #openaccount, main #openyouraccount, [data-howitworks]")]
       .filter((b) => b.getBoundingClientRect().width > 0)
+      // H25 (SPEC 8b "Account page"): the levels card's row "With Breaker" leads to the comparison as a row of
+      // values (where Breaker sells and what that does), not as a labelled action; the action is the green card's link.
+      .filter((b) => !b.matches(".levels .withbreaker"))
       // H25 (SPEC 8b): the top bar's help button is an icon; its label is its aria-label ("How it works").
       .map((b) => [b.dataset.nav ? `go to ${b.dataset.nav}` : b.matches("[data-howitworks]") ? "open How it works" : "open an account", b.textContent.trim() || (b.getAttribute("aria-label") ?? "")]),
   );
@@ -1330,8 +1353,9 @@ for (const vp of VIEWPORTS) {
     if (pg.name === "stress") {
       // Review H9: a visible button in the page head opens the account dialog; the account name link stays.
       // H108 (draft 34): the button reads "Load your account" and the window it opens has the same title.
-      const btn = page.locator(".heading button", { hasText: "Load your account" });
-      if (!(await btn.count()) || !(await btn.first().isVisible())) fail(where, 'no visible "Load your account" button in the page head');
+      // H25 ledger (SPEC 8b): below 900 px on the page after the button to the rule page, from 900 px at the sidebar's foot.
+      const btn = page.locator(vp.width < 900 ? ".phoneacts button:visible" : "header .navopen:visible", { hasText: "Load your account" });
+      if (!(await btn.count()) || !(await btn.first().isVisible())) fail(where, `no visible "Load your account" button ${vp.width < 900 ? "on the page" : "in the sidebar"}`);
       else {
         await btn.first().click();
         const open = await page.evaluate(() => {
@@ -1373,9 +1397,13 @@ for (const vp of VIEWPORTS) {
       }
       for (const f of await stressLayout(page, vp.width)) fail(where, f);
       for (const f of await valueFit(page)) fail(where, f);
+      // H25 ledger (SPEC 8b): the legend's rows carry the stops' notes; the chart always draws both lines with the
+      // sale's label and the liquidation level with the rule (in the chart or its legend).
       for (const f of await stressContent(page, {
         finding: "This account can be liquidated before either stop triggers.",
-        events: ["1 SOL −6.2% Liquidation level. The buffer reaches 1.00×.", "2 SOL −7.0% NVDA stop at $143.30, 0.8 percentage points after the liquidation level.", "3 SOL −8.0% SOL stop at $66.30, 1.8 percentage points after the liquidation level."],
+        events: ["1 Liquidation level SOL −6.2%", "2 NVDA stop $143.30 SOL −7.0% 0.8 percentage points after the liquidation level", "3 SOL stop $66.30 SOL −8.0% 1.8 percentage points after the liquidation level"],
+        chart: ["Breaker sells 200 SOL at SOL −2.8%", "With the rule: SOL −7.6%"],
+        lines: ["Without a rule", "With the proposed rule (trigger 2.20×)"],
       }))
         fail(where, f);
     }
@@ -1386,31 +1414,8 @@ for (const vp of VIEWPORTS) {
       if (!t.includes("Permission you grant on Phoenix")) fail(where, 'no heading "Permission you grant on Phoenix"');
     }
     await page.screenshot({ path: join(screens, `${vp.name}-${pg.name}.png`), fullPage: true });
-    if (pg.name === "stress") {
-      // The rule's effect switched on (REPORT-H5 H20).
-      const where2 = `${vp.name} stress rule effect`;
-      const box = page.locator("#ruleeffect");
-      if (!(await box.count())) fail(where2, 'no checkbox "Show the effect of the proposed rule"');
-      else {
-        await box.check();
-        await page.waitForTimeout(100);
-        for (const f of await stressContent(page, {
-          finding: "With the rule, the liquidation level moves from SOL −6.2% to SOL −7.6%.",
-          events: [
-            "1 SOL −2.8% Breaker sells 200 SOL: buffer 2.18× to 2.54×.",
-            "2 SOL −6.2% Liquidation level without the rule. The buffer reaches 1.00×.",
-            "3 SOL −7.0% NVDA stop at $143.30 is reached.",
-            "4 SOL −7.6% Liquidation level with the rule, instead of SOL −6.2%.",
-            "5 SOL −8.0% SOL stop at $66.30, 0.4 percentage points after the liquidation level with the rule.",
-          ],
-        }))
-          fail(where2, f);
-        for (const f of await stressLayout(page, vp.width)) fail(where2, f);
-        for (const f of await plainChecks(page)) fail(where2, f);
-        await stateChecks(where2);
-        await page.screenshot({ path: join(screens, `${vp.name}-stress-rule.png`), fullPage: true });
-      }
-    }
+    // H25 ledger (SPEC 8b): the run with the checkbox "Show the effect of the proposed rule" switched on is gone
+    // with the checkbox; the chart always shows both lines (checked above).
   }
 
   // REPORT-H6 H33: the comparison in all three steps, at every width.
@@ -1522,7 +1527,7 @@ for (const vp of VIEWPORTS) {
   // The full flow: sample -> rule -> "Arm demo rule" (local, no wallet) -> activity.
   {
     await open(page, "");
-    await page.click("[data-nav=rule] >> nth=-1");
+    await page.click(".torule:visible >> nth=0"); // H25: the head's button from 900 px, the page's below
     await page.click("#arm");
     const dlg = await page.evaluate(() => document.querySelector("#dialog")?.textContent ?? "");
     if (!/Nothing is signed or sent, and no wallet is asked/.test(dlg)) fail(`${vp.name} flow`, "the demo confirm step does not say it is local");
@@ -1562,8 +1567,8 @@ for (const vp of VIEWPORTS) {
     for (const f of await plainChecks(page)) fail(`${vp.name} flow executed`, f);
     await page.screenshot({ path: join(screens, `${vp.name}-flow-activity.png`), fullPage: true });
 
-    // Arm again, then revoke locally.
-    await page.click("[data-nav=rule] >> nth=-1");
+    // Arm again, then revoke locally (the executed activity page has no button to the rule page: through the navigation).
+    await page.click("[data-nav=rule]:visible >> nth=-1");
     await page.click("#arm");
     await page.click("#confirmDemo");
     await page.waitForTimeout(100);
@@ -1710,14 +1715,17 @@ for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", wi
     // REPORT-H15 task 2 (H78): below 700 px the sample hides the breadcrumb with the account link on the
     // stress test and the comparison. The stress test opens the dialog with "Load your account"; the
     // comparison has no control for it below 700 px, so that case is not run there (REPORT-H15).
-    const opener = (await page.locator("#accountlink").isVisible()) ? "#accountlink" : (await page.locator("#openyouraccount").isVisible()) ? "#openyouraccount" : null;
+    // H25 (SPEC 8b Navigation): from 900 px "Load your account" stands at the sidebar's foot on every page.
+    const opener = (await page.locator("#accountlink").isVisible()) ? "#accountlink" : (await page.locator("#openyouraccount").isVisible()) ? "#openyouraccount" : (await page.locator("#navopenaccount").isVisible()) ? "#navopenaccount" : null;
     // H99 (SPEC 8 "Said once", draft 33): below 700 px the rule and activity pages carry "Load your account"
     // where the breadcrumb is not shown, so the check applies to the stress test, the rule page and the
     // activity page again. The comparison gets no control below 700 px (owner, Nachtrag 24; SPEC draft 34,
     // line 158, names three pages): it is opened from the stress test and leads back there by "Back to stress
     // test" and the bottom navigation, where the button stands.
     if (!opener) {
-      if (vp.width < 700 && hash === "#compare") continue;
+      // H25 (SPEC 8b "Comparison"): the comparison's head carries the way back, no breadcrumb; below 900 px it has
+      // no control for the dialog (from 900 px the sidebar's), as it had none below 700 px before.
+      if (vp.width < 900 && hash === "#compare") continue;
       fail(where, "no control opens the account dialog");
       continue;
     }

@@ -35,6 +35,13 @@ export interface StressEvent {
   /** The slider value as shown: "SOL −6.2%". */
   at: string;
   text: string;
+  /**
+   * H25 (SPEC 8b): the event's name for the levels card and the legend below the chart ("Liquidation level",
+   * "NVDA stop $143.30") and, for a stop, what the list says beside it (SPEC 8.1): how many percentage points
+   * after the liquidation level, or "at about the same point as the liquidation level". The same values as `text`.
+   */
+  name: string;
+  note?: string;
   symbol?: string;
 }
 
@@ -89,7 +96,15 @@ export function stressFinding(i: FindingInput): Finding {
   const liqWith = effect && acts ? crossing(account, scenario, 1, max, rule, opts) : null;
 
   const events: Omit<StressEvent, "n">[] = [];
-  if (liq !== null) events.push({ kind: "liq", s: liq, b: 1, at: at(liq), text: effect && acts ? "Liquidation level without the rule. The buffer reaches 1.00×." : "Liquidation level. The buffer reaches 1.00×." });
+  if (liq !== null)
+    events.push({
+      kind: "liq",
+      s: liq,
+      b: 1,
+      at: at(liq),
+      text: effect && acts ? "Liquidation level without the rule. The buffer reaches 1.00×." : "Liquidation level. The buffer reaches 1.00×.",
+      name: effect && acts ? "Liquidation level without the rule" : "Liquidation level",
+    });
   // The liquidation level the shown line reaches: with the rule's effect, the one with the rule.
   const ref = effect && acts ? liqWith : liq;
   for (const { l, s } of stops.filter((x) => x.s <= max + 1e-9).slice(0, 3)) {
@@ -100,19 +115,18 @@ export function stressFinding(i: FindingInput): Finding {
     // H52: no difference of 0.0 points. REPORT-H12 task 4 (H65), SPEC 8.1 (draft 27): the same shown
     // value as the liquidation level, on either side of it, reads "at about the same point".
     const same = ref !== null && at(s) === at(ref);
-    const text = same
-      ? `${l.symbol} stop at ${dollar(stop.triggerPrice)}, at about the same point as the liquidation level${withTheRule}.`
-      : beyond
-        ? `${l.symbol} stop at ${dollar(stop.triggerPrice)}, ${points} percentage points after the liquidation level${withTheRule}.`
-        : `${l.symbol} stop at ${dollar(stop.triggerPrice)} is reached.`;
-    events.push({ kind: "stop", s, b: 0, at: at(s), text, symbol: l.symbol });
+    const note = same ? `at about the same point as the liquidation level${withTheRule}` : beyond ? `${points} percentage points after the liquidation level${withTheRule}` : undefined;
+    const text = note ? `${l.symbol} stop at ${dollar(stop.triggerPrice)}, ${note}.` : `${l.symbol} stop at ${dollar(stop.triggerPrice)} is reached.`;
+    events.push({ kind: "stop", s, b: 0, at: at(s), text, name: `${l.symbol} stop ${dollar(stop.triggerPrice)}`, ...(note ? { note } : {}), symbol: l.symbol });
   }
   if (effect && acts) {
     const w = withRule(account, scenario, tp, rule, tp, opts)!;
     const before = evaluate(account, scenario, tp).buffer;
     const decimals = legs.find((l) => l.symbol === rule.symbol)?.baseLotsDecimals ?? 4;
-    events.push({ kind: "sale", s: tp, b: w.bufferAfterTrip, at: at(tp), text: `Breaker sells ${fmtUnits(w.soldUnits, decimals)} ${rule.symbol}: buffer ${ratio(before)} to ${ratio(w.bufferAfterTrip)}.`, symbol: rule.symbol });
-    if (liqWith !== null) events.push({ kind: "liqWith", s: liqWith, b: 1, at: at(liqWith), text: `Liquidation level with the rule${liq !== null ? `, instead of ${at(liq)}` : ""}.` });
+    const sells = `Breaker sells ${fmtUnits(w.soldUnits, decimals)} ${rule.symbol}`;
+    events.push({ kind: "sale", s: tp, b: w.bufferAfterTrip, at: at(tp), text: `${sells}: buffer ${ratio(before)} to ${ratio(w.bufferAfterTrip)}.`, name: sells, symbol: rule.symbol });
+    if (liqWith !== null)
+      events.push({ kind: "liqWith", s: liqWith, b: 1, at: at(liqWith), text: `Liquidation level with the rule${liq !== null ? `, instead of ${at(liq)}` : ""}.`, name: "Liquidation level with the rule" });
   }
   const numbered = events.sort((a, b) => a.s - b.s || ORDER[a.kind] - ORDER[b.kind]).map((e, k) => ({ ...e, n: k + 1 }));
 

@@ -32,12 +32,18 @@ test("H90: only from 1200 px, and the same with the rule's effect on or off", ()
   expect(spec(input({ viewport: { width: 1920, height: 945 }, ruleOn: true })).maxH).toBe(505);
 });
 
-test("H93: the line on what the buffer is is hidden from 1200 px only", () => {
+// H25 ledger (SPEC 8b "Account page"; "Replaced ... 'First screen' (... the chart's height follows its card, not the
+// window)"): the Account page draws accountChart, whose height is 0.40 of its card's width (account-page.test.ts);
+// the H90 tests above now hold for stressChart only, which the comparison uses without a window height. H93
+// ("Said once": the chart does not repeat what the buffer is where Buffer now stands beside it): from 900 px the
+// chart card's head carries "Buffer now" with "collateral value ÷ maintenance margin", so the line on what the
+// buffer is shows below 900 px only (it was hidden from 1200 px, where the card with the buffer now stood beside
+// the chart).
+test("H93, H25: the line on what the buffer is is hidden from 900 px, where the chart card's head defines the buffer", () => {
   const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-  // H108: the band's rules are gone; the block now opens with the H90 comment.
-  const at = css.indexOf("@media (min-width:1200px){" + String.fromCharCode(10) + "  /* H90: the finding uses its column");
-  const wide = css.slice(at, css.indexOf(String.fromCharCode(10) + "}", at));
-  expect(at).toBeGreaterThan(0);
-  expect(wide).toContain(".stresspanel .bufferline{display:none}");
-  expect(css.match(/\.bufferline\{display:none\}/g)?.length).toBe(1);
+  const acct = css.slice(css.indexOf("App layout (SPEC 8b), the Account page"));
+  const wide = acct.slice(acct.indexOf("@media (min-width:900px){"));
+  expect(wide).toContain(".chartcard .bufferline{display:none}");
+  expect(acct.slice(0, acct.indexOf("@media (min-width:900px){"))).not.toContain(".bufferline{display:none}");
+  expect(wide).toContain(".chartnow{display:grid");
 });

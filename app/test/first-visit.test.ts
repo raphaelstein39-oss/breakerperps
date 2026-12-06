@@ -21,20 +21,24 @@ const input = (over: Partial<StressPageInput> = {}): StressPageInput => ({
 });
 const HOWLINK = '<p class="howbelow"><button type="button" class="howlink" data-howitworks>How it works</button></p>';
 
-test("H108: for the sample the line stands directly below the finding, then the buttons, then the link", () => {
+// H25 ledger (SPEC 8b): the head is the finding, the line directly below it on the sample, and the way to the rule
+// page; "How it works" is in the sidebar from 900 px and in the top bar below that, on every page, so the link
+// below the buttons (H108, "where the header has no room") is gone. "Load your account" stands in the sidebar from
+// 900 px and after the rule button below 900 px. The comparison's ways: stress-page.test.ts (H54, H25).
+test("H108, H25: for the sample the line stands directly below the finding; no link below the buttons", () => {
   const html = stressPageHtml(input());
-  expect(html).toMatch(
-    new RegExp(`<div class="heading stresshead"><div><h1 id="finding" class="finding">[\\s\\S]*?</h1><p class="findingline" id="findingline">${MOTTO}</p><div class="findactions"><button class="darkbtn" id="comparebtn" data-nav="compare">Compare with and without Breaker</button>${OPEN_ACCOUNT}</div>${HOWLINK}</div></div>`),
-  );
+  expect(html).toMatch(new RegExp(`<h1 id="finding" class="finding">[\\s\\S]*?</h1><p class="findingline" id="findingline">${MOTTO}</p></div><button class="darkbtn torule headrule" data-nav="rule">`));
   expect(html.split(MOTTO).length - 1).toBe(1);
+  expect(html).not.toContain(HOWLINK);
+  expect(html).toContain(`<div class="phoneacts"><button class="darkbtn torule" data-nav="rule">Preview a rule</button>${OPEN_ACCOUNT}</div>`);
 });
 
-test("H108: a loaded account has no line, keeps its breadcrumb, and the link stands below its button", () => {
+test("H108, H25: a loaded account has no line and keeps its breadcrumb; no link below the buttons", () => {
   const html = stressPageHtml(input({ kind: "account" }));
   expect(html).not.toContain(MOTTO);
   expect(html).toContain('<div class="trail">Phoenix / Account</div><h1 id="finding" class="finding">');
-  expect(html).toMatch(/<\/h1><\/div><div class="headact">([^]*?)<\/div><\/div>/);
-  expect(html).toContain(`<div class="headact">${OPEN_ACCOUNT}${HOWLINK}</div>`);
+  expect(html).not.toContain(HOWLINK);
+  expect(html).toContain(`<div class="phoneacts"><button class="darkbtn torule" data-nav="rule">Preview a rule</button>${OPEN_ACCOUNT}</div>`);
 });
 
 test("H108: no band, no sample line, no sentence on places, no note beside the button, for every account", () => {

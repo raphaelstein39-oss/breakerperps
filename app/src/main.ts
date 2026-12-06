@@ -16,7 +16,7 @@ import { lotsFromUnits, unitsFromLots } from "../../packages/core/src/units";
 import { legsFromTraderState, traderIdentity, type Leg, type MarketInfo } from "./account";
 import { clampShock, DEMO_OPENING_SHOCK, DEMO_SLIDER_MAX, demoLegs, moveLabel, scenarioSlider, type StopRow } from "./stress-view";
 import { drawChart, type ChartSpec } from "./chart";
-import { refreshStressPage, stressPageHtml, type StressPageInput, OPEN_ACCOUNT, HOW_BELOW, headingHtml } from "./stress-page";
+import { refreshStressPage, stressPageHtml, type StressPageInput, OPEN_ACCOUNT, headingHtml } from "./stress-page";
 import { howDialogHtml } from "./intro";
 import { compareChart, comparePageHtml, type CompareStepId } from "./compare-view";
 import { fetchMarkets, fetchTraderState } from "./api";
@@ -352,7 +352,7 @@ function stressInput(): StressPageInput {
 function stress(): string {
   if (showsLoading(loadingFor, view)) return loadingPageHtml("stress", loadingFor!);
   if (noPosition())
-    return heading("Account stress test", `<div class="headact">${OPEN_ACCOUNT}${HOW_BELOW}</div>`) + snapshotBar() + noPositionHtml("stress", view.skipped) + footer();
+    return heading("Account stress test", `<div class="headact">${OPEN_ACCOUNT}</div>`) + snapshotBar() + noPositionHtml("stress", view.skipped) + footer();
   return stressPageHtml(stressInput());
 }
 
@@ -962,11 +962,6 @@ function render(): void {
       shock = clampShock(shock, sliderEnd());
       render();
       $("mode")?.focus();
-    });
-    bind("ruleeffect", "change", (e) => {
-      ruleLine = (e.target as HTMLInputElement).checked;
-      render();
-      $("ruleeffect")?.focus();
     });
   }
   if (page === "compare") {

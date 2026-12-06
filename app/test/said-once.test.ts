@@ -18,9 +18,12 @@ const input = (over: Partial<StressPageInput> = {}): StressPageInput => ({
 });
 const card = (html: string) => html.split('<section class="card buffernow"')[1]!.split("</section>")[0]!;
 
+// H25 ledger (SPEC 8b "Try a fall": its buffer labelled "buffer at SOL −4.2%, without a rule"): the label of the
+// simulated single value is the 8b label and keeps "(simulated)" (section 8 "Said once": labels on single values
+// that are simulated stay), replacing "Buffer in this scenario (simulated)".
 test("H78: without a source note the buffer now card has no empty note", () => {
   expect(card(stressPageHtml(input()))).not.toContain('class="note"');
-  expect(stressPageHtml(input())).toContain("Buffer in this scenario (simulated)");
+  expect(stressPageHtml(input())).toContain("buffer at SOL −4.2%, without a rule (simulated)");
 });
 
 test("H78: a loaded account keeps the note on where the buffer comes from", () => {

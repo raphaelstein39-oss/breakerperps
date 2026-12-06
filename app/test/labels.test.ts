@@ -22,16 +22,19 @@ const input = (over: Partial<StressPageInput> = {}): StressPageInput => ({
 });
 const ruleLabels = (html: string) => [...html.matchAll(/<button[^>]*data-nav="rule"[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
 
+// H25 ledger (SPEC 8b, draft 39, "Replaced in section 8 by this layout: ... the way to the rule page reading
+// 'Set up a rule'"): where the account can be armed the way reads "Protect with a rule". The Account page carries
+// the button twice in its markup (at the head from 900 px, below "How Breaker works" below 900 px; CSS shows one).
 test("task 1: the label follows whether the account on screen can be armed", () => {
   expect(ruleAction(false)).toBe("Preview a rule");
-  expect(ruleAction(true)).toBe("Set up a rule");
+  expect(ruleAction(true)).toBe("Protect with a rule");
 });
 
 test("task 1: stress test: the sample always previews; an account previews until the program is deployed", () => {
-  expect(ruleLabels(stressPageHtml(input()))).toEqual(["Preview a rule"]);
-  expect(ruleLabels(stressPageHtml(input({ canArm: true })))).toEqual(["Preview a rule"]);
-  expect(ruleLabels(stressPageHtml(input({ kind: "account" })))).toEqual(["Preview a rule"]);
-  expect(ruleLabels(stressPageHtml(input({ kind: "account", canArm: true })))).toEqual(["Set up a rule"]);
+  expect(ruleLabels(stressPageHtml(input()))).toEqual(["Preview a rule", "Preview a rule"]);
+  expect(ruleLabels(stressPageHtml(input({ canArm: true })))).toEqual(["Preview a rule", "Preview a rule"]);
+  expect(ruleLabels(stressPageHtml(input({ kind: "account" })))).toEqual(["Preview a rule", "Preview a rule"]);
+  expect(ruleLabels(stressPageHtml(input({ kind: "account", canArm: true })))).toEqual(["Protect with a rule", "Protect with a rule"]);
 });
 
 test("task 1: the comparison is the sample's: it previews", () => {

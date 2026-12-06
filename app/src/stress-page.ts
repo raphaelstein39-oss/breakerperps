@@ -13,6 +13,7 @@ import { drawChart, sample, type ChartSpec } from "./chart";
 import { stressFinding, type Finding, type StressEvent } from "./findings";
 import { MOTTO } from "./intro";
 import { esc, fmtUnits, keep, money, ratio, ruleAction, usd } from "./html";
+import { bufferScale, greenCard, HOW_WORKS, infoButton, levelRows, levelsTitle, moveName, scenarioInfo, tryLabel, withBreakerLine } from "./account-page";
 import { moveLabel, moveSubject, movesLine, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
 
 export interface StressPageInput {
@@ -97,8 +98,6 @@ export function foldButton(id: string, controls: string, lineId: string, line: s
  */
 export const OPEN_ACCOUNT = '<button class="lightbtn" id="openyouraccount">Load your account</button>';
 
-/** H108 (SPEC 8 "First visit", line 150): below 1200 px a plain link directly below the stress test's buttons (CSS hides it from 1200 px). */
-export const HOW_BELOW = '<p class="howbelow"><button type="button" class="howlink" data-howitworks>How it works</button></p>';
 
 /**
  * The page head of the rule and activity pages (main.ts). H99 (SPEC 8 "Said once", line 158, draft 33): for
@@ -110,38 +109,71 @@ export function headingHtml(name: string, accountLabel: string, demo: boolean, a
   return `<div class="heading"><div><div class="trail">Phoenix <span>/</span> <button class="accountlink" id="accountlink">${accountLabel}</button></div><h1>${name}</h1>${lede ? `<p class="lede">${esc(lede)}</p>` : ""}</div>${act}</div>`;
 }
 
+/**
+ * The Account page (Auftrag H25, SPEC 8b "Account page", draft 39; design/app-2026-12-06/). One order in the
+ * markup, placed by CSS: below 900 px one column (head; the levels card; "How Breaker works"; the button to the
+ * rule page and "Load your account"; "Buffer now" with its scale; "Try a fall"; the chart; "Positions and stops");
+ * from 900 px the head with the rule button at its right, the chart card with "Try a fall" in it, "How Breaker
+ * works" and, on the sample, the card on the pale green beside it where two columns fit (a content area of about
+ * 780 px), else one under the other. The finding and its events are the stress test's without the rule; the chart
+ * draws both lines.
+ */
 export function stressPageHtml(i: StressPageInput): string {
   const folds = i.folds ?? { scenario: false, stops: false };
-  const f = finding(i);
+  const f = finding({ ...i, ruleOn: false });
   const demo = i.kind === "demo";
-  const start = evaluate(i.account, i.scenario, 0).buffer;
+  const sc = i.scenario;
+  const start = evaluate(i.account, sc, 0).buffer;
   const max = i.max;
-  // H108 (SPEC 8 "First visit", draft 34): no introduction, no sample line, no sentence on places. For the
-  // sample no breadcrumb at any width (H89) and the line directly below the finding; then the buttons and,
-  // below 1200 px, the link "How it works". A loaded account keeps its breadcrumb; its button stands beside
-  // the heading as before, with the link below it.
-  const left =
-    `<div class="stressmain"><div class="heading stresshead"><div>${demo ? "" : `<div class="trail">${i.trail}</div>`}<h1 id="finding" class="finding">${keep(f.sentence)}</h1>` +
-    // REPORT-H11 task 1 (H54), SPEC 8.1 (draft 25): for the sample account the comparison is the page's
-    // main action, directly below the finding and its line, before "Load your account", at every width.
-    (demo
-      ? `<p class="findingline" id="findingline">${MOTTO}</p><div class="findactions"><button class="darkbtn" id="comparebtn" data-nav="compare">Compare with and without Breaker</button>${i.action}</div>${HOW_BELOW}</div>`
-      : `</div><div class="headact">${i.action}${HOW_BELOW}</div>`) +
-    `</div>` +
-    `<section class="stresspanel" aria-labelledby="charttitle"><div class="charthead"><h2 id="charttitle">${esc(chartTitle(i.scenario))}</h2><label class="effecttoggle"><input type="checkbox" id="ruleeffect" ${i.ruleOn ? "checked" : ""}> Show the effect of the proposed rule</label></div>` +
+  // Head: the finding as the page heading, the line below it while the sample is on screen; from 900 px the chip
+  // "Sample account, simulated" above it and the way to the rule page at its right. A loaded account keeps its
+  // breadcrumb.
+  const head =
+    `<div class="accthead"><div class="headtext">${demo ? '<p class="samplechip">Sample account, simulated</p>' : `<div class="trail">${i.trail}</div>`}` +
+    `<h1 id="finding" class="finding">${keep(f.sentence)}</h1>${demo ? `<p class="findingline" id="findingline">${MOTTO}</p>` : ""}</div>` +
+    `<button class="darkbtn torule headrule" data-nav="rule">${ruleAction(i.kind === "account" && !!i.canArm)}</button></div>`;
+  // The levels card (below 900 px): one row per event in the order the events are reached, each with its number,
+  // name and move; on the sample the row "With Breaker" leads to the comparison. A stop's note (how many percentage
+  // points after the liquidation level, SPEC 8.1) stands in the legend from 900 px; below 900 px it would push the
+  // button to the rule page out of the first screen at 390x844 (SPEC 8b "Goal"; REPORT-H25 names the conflict).
+  const rows = levelRows(f.events);
+  const levels =
+    `<section class="levels" aria-labelledby="levelstitle"><div class="levelshead"><h2 id="levelstitle">${esc(levelsTitle(sc, demo))}</h2>${infoButton("levelsinfo", "About this scenario", scenarioInfo(sc, demo))}<span class="levelsmove">${esc(moveName(sc))}</span></div>` +
+    (rows.length
+      ? `<ol class="levellist">${rows.map((r) => `<li class="level ${r.kind}"><span class="evnum">${r.n}</span><span class="levelname">${esc(r.name)}</span><b class="levelat">${keep(r.at)}</b></li>`).join("")}</ol>`
+      : "") +
+    (demo ? `<button type="button" class="withbreaker" data-nav="compare"><b>With Breaker</b><span>${keep(withBreakerLine())}</span></button>` : "") +
+    `</section>`;
+  const side = `<div class="accside">${HOW_WORKS}${demo ? greenCard() : ""}</div>`;
+  const phoneActs = `<div class="phoneacts"><button class="darkbtn torule" data-nav="rule">${ruleAction(i.kind === "account" && !!i.canArm)}</button>${i.action}</div>`;
+  // Below 900 px "Buffer now" as a dark card with a scale; from 900 px its value stands in the chart card's head.
+  const now =
+    `<section class="card buffernow" aria-labelledby="nowtitle"><h2 id="nowtitle">Buffer now</h2><div class="nowrow"><b class="valuefit" id="b0">${ratio(start)}</b></div>` +
+    `<p class="nowtext"><span class="nowdef">The collateral value is ${ratio(start).replace("×", "")} times the maintenance margin.</span> <span class="nowliq">At 1.00× the account can be liquidated.</span></p>` +
+    `${bufferScale(Number(start.toFixed(2)), i.threshold, i.phase)}${i.nowSource ? `<p class="note">${esc(i.nowSource)}</p>` : ""}</section>`;
+  const tryCard =
+    `<section class="card scenariocard fold${folds.scenario ? " open" : ""}" aria-labelledby="sctitle"><h2 id="sctitle">Try a fall</h2>${foldButton("foldscenario", "scfold", "scline", scenarioLine(sc, i.shock), folds.scenario)}<div class="foldbody" id="scfold"><label class="fieldlabel" for="mode">Direction</label><select id="mode">${i.scenarios.map((s) => `<option value="${esc(s.id)}" ${s.id === sc.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</select>${demo && sc.id === "paired" ? '<p class="dirnote note">In this sample NVDA falls 5/7 as far as SOL.</p>' : ""}` +
+    `<div class="rangehead"><label for="shock" id="rangelabel"></label><output id="out" for="shock"></output></div><input id="shock" class="range" type="range" min="0" max="${max}" step=".1" value="${i.shock}"><div class="rangeends"><span>0%</span><span>${moveLabel(factor(sc) * max)}</span></div><p class="moves" id="moves"></p></div>` +
+    `<div class="inscenario"><b class="valuefit" id="b1"></b><span class="inlabel" id="inlabel">${esc(tryLabel(sc, i.shock))}</span></div><p class="chip" id="chip"></p><p class="verdict" id="verdict"></p></section>`;
+  const legend = `<ul class="linelegend" aria-label="Lines in the chart"><li><i class="lg l-without" aria-hidden="true"></i>Without a rule</li><li><i class="lg l-with" aria-hidden="true"></i>With the proposed rule (trigger ${ratio(i.threshold)})</li></ul>`;
+  const chart =
+    `<section class="stresspanel chartcard" aria-labelledby="charttitle"><div class="charthead"><div class="charttitles"><h2 id="charttitle">${esc(chartTitle(sc))}</h2><p class="chartcap">Simulated, with and without the proposed rule</p></div>` +
+    `<div class="chartnow"><span class="cnlabel">Buffer now</span> <b>${ratio(start)}</b><small>collateral value ÷ maintenance margin</small></div>${infoButton("chartinfo", "About this scenario", scenarioInfo(sc, demo))}</div>` +
     `<p class="bufferline">The buffer is the collateral value divided by the maintenance margin.</p><div id="chart"></div>` +
-    `<ol class="events" id="events" aria-label="Along this scenario">${eventsHtml(f.events)}</ol>` +
-    // REPORT-H6 H28: the line on the dashed part stands below the chart, as on the comparison.
+    `<ol class="events" id="events" aria-label="Along this scenario">${legendHtml(f.events)}</ol>${i.rule ? legend : ""}` +
     (f.liq !== null ? `<p class="contline note">The dashed part below 1.00× is a calculated continuation with unchanged positions.</p>` : "") +
-    `</section></div>`;
-  const now = `<section class="card buffernow" aria-labelledby="nowtitle"><h2 id="nowtitle">Buffer now</h2><div class="nowrow"><b class="valuefit" id="b0">${ratio(start)}</b><p class="nowtext"><span class="nowdef">The collateral value is ${ratio(start).replace("×", "")} times the maintenance margin.</span> <span class="nowliq">At 1.00× the account can be liquidated.</span></p></div>${i.nowSource ? `<p class="note">${esc(i.nowSource)}</p>` : ""}</section>`;
-  const scenario =
-    `<section class="card scenariocard fold${folds.scenario ? " open" : ""}" aria-labelledby="sctitle"><h2 id="sctitle">Scenario</h2>${foldButton("foldscenario", "scfold", "scline", scenarioLine(i.scenario, i.shock), folds.scenario)}<div class="foldbody" id="scfold"><label class="fieldlabel" for="mode">Direction</label><select id="mode">${i.scenarios.map((s) => `<option value="${esc(s.id)}" ${s.id === i.scenario.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</select>${i.kind === "demo" && i.scenario.id === "paired" ? '<p class="dirnote note">In this sample NVDA falls 5/7 as far as SOL.</p>' : ""}` +
-    `<div class="rangehead"><label for="shock" id="rangelabel"></label><output id="out" for="shock"></output></div><input id="shock" class="range" type="range" min="0" max="${max}" step=".1" value="${i.shock}"><div class="rangeends"><span>0%</span><span>${moveLabel(factor(i.scenario) * max)}</span></div><p class="moves" id="moves"></p></div>` +
-    `<div class="inscenario"><span class="inlabel">Buffer in this scenario (simulated)</span><b class="valuefit" id="b1"></b></div><p class="chip" id="chip"></p><p class="verdict" id="verdict"></p><p class="ruleout" id="ruleout" role="status"></p></section>`;
-  const stops = `<section class="card stopscard fold${folds.stops ? " open" : ""}" aria-labelledby="stoptitle"><div class="cardhead"><h2 id="stoptitle">Positions and stops</h2><p class="stand" id="stopcount"></p></div>${foldButton("foldstops", "stfold", "stline", stopsLine(stopRows(i.legs, i.scenario, i.shock)), folds.stops)}<div class="foldbody" id="stfold"><div class="tablewrap" role="table" aria-label="Positions and stops"><div class="row thead" role="row"><div role="columnheader">Position</div><div class="mark" role="columnheader">Mark</div><div role="columnheader">In scenario</div><div role="columnheader">Stop</div></div><div id="rows" role="rowgroup"></div></div></div></section>`;
-  const actions = `<div class="sideactions"><button class="${demo ? "lightbtn" : "darkbtn"}" data-nav="rule">${ruleAction(i.kind === "account" && !!i.canArm)}</button></div><details class="metrics"><summary>Margin breakdown</summary><dl id="margins"></dl></details>`;
-  return `${i.snapshot}<div class="stressgrid${demo ? " sampleopen" : ""}">${left}<aside class="stressside" aria-label="Buffer, scenario and positions">${now}${scenario}${stops}${actions}</aside></div>${i.footer}`;
+    (i.nowSource ? `<p class="note nowsource">${esc(i.nowSource)}</p>` : "") +
+    `</section>`;
+  const stops = `<section class="card stopscard fold${folds.stops ? " open" : ""}" aria-labelledby="stoptitle"><div class="cardhead"><h2 id="stoptitle">Positions and stops</h2><p class="stand" id="stopcount"></p></div>${foldButton("foldstops", "stfold", "stline", stopsLine(stopRows(i.legs, sc, i.shock)), folds.stops)}<div class="foldbody" id="stfold"><div class="tablewrap" role="table" aria-label="Positions and stops"><div class="row thead" role="row"><div role="columnheader">Position</div><div class="mark" role="columnheader">Mark</div><div role="columnheader">In scenario</div><div role="columnheader">Stop</div></div><div id="rows" role="rowgroup"></div></div></div></section>`;
+  const metrics = `<details class="metrics"><summary>Margin breakdown</summary><dl id="margins"></dl></details>`;
+  return `${i.snapshot}<div class="acct${demo ? " sampleopen" : ""}">${head}${levels}${side}${phoneActs}<div class="acctmain">${now}${tryCard}${chart}</div><div class="acctmore">${stops}${metrics}</div></div>${i.footer}`;
+}
+
+/** H25 (SPEC 8b): the numbered legend under the chart from 900 px: each event's number, name and move, and a stop's note. */
+export function legendHtml(events: StressEvent[]): string {
+  return levelRows(events)
+    .map((r) => `<li class="ev ${r.kind}"><span class="evnum">${r.n}</span> <span class="evbody"><b>${esc(r.name)}</b> <span class="evtext">${keep(r.at)}</span>${r.note ? `<small class="evnote">${keep(r.note)}</small>` : ""}</span></li>`)
+    .join("");
 }
 
 export function stopRowHtml(r: StopRow): string {
@@ -162,25 +194,16 @@ export function refreshStressPage(i: StressPageInput, $: (id: string) => HTMLEle
   const now = evaluate(acct, sc, i.shock);
   const start = evaluate(acct, sc, 0).buffer;
   $("b1")!.textContent = ratio(now.buffer);
+  const inl = $("inlabel");
+  if (inl) inl.textContent = tryLabel(sc, i.shock);
   const rows = stopRows(i.legs, sc, i.shock);
   // H85 (SPEC 8.1, draft 31): the lines beside the chart keep a market with its value too.
   $("verdict")!.innerHTML = keep(stopSentence(rows));
   const chip = triggerChip(now.buffer, i.threshold, i.phase);
   $("chip")!.className = `chip ${chip.tone}`;
   $("chip")!.textContent = chip.text;
-  const sketch = i.ruleOn ? i.rule : null;
-  const tp = sketch ? tripPoint(acct, sc, sketch, i.opts.step) : null;
-  const q = sketch && tp !== null ? withRule(acct, sc, i.shock, sketch, tp, i.opts) : null;
-  const decimals = (sym: string) => i.legs.find((l) => l.symbol === sym)?.baseLotsDecimals ?? 4;
-  $("ruleout")!.innerHTML = keep(!i.ruleOn
-    ? ""
-    : !sketch
-      ? "With the rule: no position the rule can reduce."
-      : q
-        ? `With the rule: ${ratio(q.buffer)}, after selling ${fmtUnits(q.soldUnits, decimals(sketch.symbol))} ${sketch.symbol} at ${at(q.tripAt)} (simulated).`
-        : tp === null
-          ? "With the rule: the buffer does not fall below the trigger in this scenario."
-          : `With the rule: Breaker sells at ${at(tp)}; not reached at this point.`);
+  // H25 (SPEC 8b): the line with the rule is always drawn; the sentence on it beside the slider is gone (the chart
+  // labels the sale and the liquidation level with the rule).
   $("moves")!.innerHTML = keep(movesLine(i.legs, sc, i.shock));
   const subject = moveSubject(sc);
   $("rangelabel")!.textContent = `${subject === "markets" ? "Markets" : subject} price move`;
@@ -202,7 +225,38 @@ export function refreshStressPage(i: StressPageInput, $: (id: string) => HTMLEle
   ]
     .map(([k, v]) => `<div class="pair"><dt>${k}${sim}</dt><dd>${v}</dd></div>`)
     .join("");
-  drawChart($("chart"), stressChart(i, finding(i), start, now.buffer, q?.buffer ?? null, tp));
+  drawChart($("chart"), accountChart(i));
+}
+
+/**
+ * H25 (SPEC 8b): the Account page's chart. The stress test's chart with both lines at every visit (the line
+ * without a rule and the line with the proposed rule), the numbered events of the finding without the rule, no
+ * label on the scenario's point, and two labelled points without a number: where Breaker sells, with its quantity
+ * and move, and the liquidation level with the rule. Its height is 0.40 of the card's width (the chart's width and
+ * the card's 24 px padding on each side). The comparison's chart (compareChart) is not this one.
+ */
+export function accountChart(i: StressPageInput): ChartSpec {
+  const sc = i.scenario, acct = i.account;
+  const off = finding({ ...i, ruleOn: false });
+  const on = finding({ ...i, ruleOn: true });
+  const start = evaluate(acct, sc, 0).buffer;
+  const now = evaluate(acct, sc, i.shock).buffer;
+  const tp = i.rule ? tripPoint(acct, sc, i.rule, i.opts.step) : null;
+  const q = i.rule && tp !== null ? withRule(acct, sc, i.shock, i.rule, tp, i.opts) : null;
+  const base = stressChart({ ...i, ruleOn: true }, off, start, now, q?.buffer ?? null, tp);
+  const sale = on.events.find((e) => e.kind === "sale");
+  const liqWith = on.events.find((e) => e.kind === "liqWith");
+  const notes: NonNullable<ChartSpec["notes"]> = [];
+  if (sale) notes.push({ s: sale.s, b: sale.b, text: `${sale.name} at ${sale.at}`, cls: "with" });
+  if (liqWith) notes.push({ s: liqWith.s, b: 1, text: `With the rule: ${liqWith.at}`, cls: "with", open: true });
+  return {
+    ...base,
+    lines: base.lines.map(({ label: _label, ...l }) => l),
+    vline: undefined,
+    notes,
+    maxH: undefined,
+    heightOf: (W) => Math.round(0.4 * (W + 48)),
+  };
 }
 
 /** The chart: the line without the rule (dashed past 1.00×), with the effect the line with the rule, and the events' numbers. */

@@ -759,3 +759,180 @@ dialog/* H112: the title takes the focus when the window opens; it is not a cont
   .tabs :focus-visible{outline-color:var(--primary)}
   .shell{width:calc(100% - 32px)}
 }
+
+/* App layout (SPEC 8b), the Account page. One order in the markup (see stressPageHtml); below 900 px one column:
+   head, levels card, "How Breaker works" (the first screen's dark area), the button to the rule page, "Buffer now"
+   as a dark card with its scale, "Try a fall", the chart, "Positions and stops". From 900 px the head with the rule
+   button at its right, the chart card with "Try a fall" as the page's dark area, "How Breaker works" as a light card
+   and the card on the pale green; two columns from a content area of about 780 px (a window of 1100 px). Sizes:
+   section 8 (16 px body, 14 px secondary, 44 px targets); cards 18 to 22 px radius with 1 px lines. */
+.acct{display:flex;flex-direction:column;gap:12px;margin:14px 0 20px}
+.acct :is(h1,h2,p){margin:0}
+.accthead .headrule,.samplechip,.chartnow{display:none}
+.acct .finding{font-size:22px;line-height:1.22;letter-spacing:-.02em;max-width:none;text-wrap:balance}
+.acct .findingline{margin-top:6px}
+.acct .card{border-radius:18px}
+
+/* ⓘ: a 44x44 button; its text opens as a popover (a sheet at the bottom below 900 px). */
+.info{display:inline-grid;place-items:center;flex:none;width:44px;height:44px;margin:0 -6px;padding:0;border:0;border-radius:10px;background:none;color:var(--text-2);cursor:pointer}
+.info svg{width:20px;height:20px}
+.info:hover{background:var(--hover-bg);color:var(--text)}
+.info:active{background:var(--press-bg)}
+.info:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
+.stresspanel .info{color:var(--on-dark-2)}
+.stresspanel .info:hover{background:var(--dark-line);color:var(--on-dark)}
+.stresspanel .info:active{background:var(--primary-press)}
+.stresspanel .info:focus-visible{outline-color:var(--with)}
+.infopop{max-width:min(420px,calc(100vw - 32px));margin:auto;padding:16px 18px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--text);font-size:16px;line-height:1.45}
+.infopop::backdrop{background:rgb(23 39 29 / .3)}
+
+/* Levels card (below 900 px). */
+.levels{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:2px 12px 12px}
+.levelshead{display:flex;align-items:center;gap:4px;min-height:44px}
+.levelshead h2{font-size:16px;font-weight:650;letter-spacing:-.01em}
+.levelsmove{margin-left:auto;font-size:14px;color:var(--text-2)}
+.levellist{list-style:none;margin:0;padding:0}
+.level{display:flex;align-items:center;gap:10px;min-height:44px;padding:5px 0;border-top:1px solid var(--hover-bg)}
+.level .evnum{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--text);font-size:14px;font-weight:650;font-variant-numeric:tabular-nums}
+.level.liq .evnum{background:var(--liq);border-color:var(--liq);color:var(--dark-0)}
+.levelname{flex:1;min-width:0;font-size:16px;line-height:1.3}
+.level.liq .levelname{font-weight:650}
+.levelat{font-size:16px;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}
+.withbreaker{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;min-height:44px;margin-top:4px;padding:9px 12px;border:0;border-radius:14px;background:var(--diff-bg);color:var(--diff-text);font:inherit;text-align:left;cursor:pointer}
+.withbreaker b{font-size:16px;font-weight:650}
+.withbreaker span{font-size:14px;line-height:1.35}
+.withbreaker:hover{background:var(--calm-bg)}
+.withbreaker:hover b{text-decoration:underline;text-underline-offset:3px}
+.withbreaker:active{background:var(--press-bg)}
+.withbreaker:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+
+/* How Breaker works: below 900 px the first screen's dark area with the short lines. */
+.howworks{background:var(--dark-0);color:var(--on-dark);border-radius:18px;padding:12px 16px 12px}
+.howworks h2{font-size:16px;font-weight:650;letter-spacing:-.01em;margin-bottom:6px}
+.howworks ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.howworks li{display:flex;gap:12px;align-items:flex-start}
+.hownum{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;margin-top:1px;border-radius:50%;background:var(--dark-line);color:var(--on-dark);font-size:14px;font-weight:650}
+.howworks li b{display:block;font-size:16px;font-weight:600;line-height:1.3}
+.howworks .short{display:block;font-size:14px;line-height:1.35;color:var(--on-dark-2)}
+.howworks .long{display:none}
+.cannot{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--dark-line);font-size:16px;font-weight:600}
+.cannot svg{width:18px;height:18px;flex:none}
+.greencard{display:none}
+
+.phoneacts{display:flex;flex-direction:column;gap:10px}
+.phoneacts .torule{width:100%;min-height:52px;border-radius:16px;font-size:17px}
+.phoneacts .lightbtn{width:100%;min-height:48px;border-radius:16px}
+
+/* Buffer now below 900 px: a dark card with the value, its sentence and the scale. */
+.acctmain{display:flex;flex-direction:column;gap:12px}
+.acct .buffernow{background:var(--dark-0);color:var(--on-dark);border:0;padding:16px 18px 18px}
+.acct .buffernow h2{font-size:16px;font-weight:600;color:var(--on-dark-2)}
+.acct .buffernow .nowrow b{font-size:64px;color:var(--on-dark)}
+.acct .buffernow .nowtext{margin-top:8px;color:var(--on-dark-2)}
+.acct .buffernow .note{color:var(--on-dark-2)}
+.scale{margin-top:12px}
+.scaletop{position:relative;height:22px;font-size:14px;font-weight:600}
+.scaletop .scaletriglabel{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap;color:var(--trigger)}
+.scaletrack{position:relative;height:10px;margin-top:6px;border-radius:5px;background:var(--dark-line)}
+.scalezone{position:absolute;left:0;top:0;bottom:0;border-radius:5px 0 0 5px;background:var(--liq)}
+.scaletrig{position:absolute;top:-7px;bottom:-7px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--trigger)}
+.scaledot{position:absolute;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:var(--with);border:2px solid var(--dark-0)}
+.scaleends{display:flex;justify-content:space-between;margin-top:8px;font-size:14px;color:var(--on-dark-2)}
+.scaleends span:first-child{color:var(--liq-text)}
+
+/* Try a fall. */
+.acct .scenariocard h2{font-size:18px}
+.acct .inscenario b{font-size:36px}
+.acct .inscenario{align-items:baseline;gap:6px 12px}
+.inlabel{font-size:14px;color:var(--text-2)}
+
+/* The chart card. */
+.acct .chartcard{border-radius:18px;padding:16px 14px 18px}
+.chartcard .charthead{flex-wrap:nowrap;align-items:flex-start}
+.charttitles{flex:1;min-width:0}
+.chartcard .charthead h2{font-size:18px}
+.chartcap{margin-top:2px;font-size:14px;color:var(--on-dark-2)}
+.chartcard .events{display:none}
+.linelegend{list-style:none;display:flex;flex-wrap:wrap;gap:4px 24px;margin:12px 0 0;padding:0;font-size:14px;color:var(--on-dark-2)}
+.linelegend li{display:flex;align-items:center;gap:8px}
+.linelegend i.lg{display:inline-block;width:22px;height:0}
+.linelegend i.l-without{border-top:2px solid var(--on-dark-2)}
+.linelegend i.l-with{border-top:3px solid var(--with)}
+.chartcard .nowsource{display:none}
+.evnote{display:block;font-size:14px;color:var(--on-dark-2)}
+.chartcard .events{gap:12px 20px}
+.chartcard .evbody b{font-size:16px;font-weight:600}
+.chartcard .evtext{font-size:16px;color:var(--on-dark)}
+.t-note{font-size:14px;font-weight:600}
+.t-note.with{fill:var(--with)}
+.notedot{stroke:var(--dark-0);stroke-width:2}
+.notedot.with{fill:var(--with)}
+.notedot.with.open{fill:var(--dark-0);stroke:var(--with)}
+.acctmore{display:flex;flex-direction:column;gap:12px}
+
+@media (max-width:899px){
+  .infopop{position:fixed;inset:auto 0 0 0;width:100%;max-width:none;margin:0;border-radius:18px 18px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom))}
+}
+
+@media (min-width:900px){
+  .acct{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "main" "side" "more";gap:20px;margin:28px 0 24px}
+  .accthead{grid-area:head;display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+  .acctmain{grid-area:main;gap:0}
+  .accside{grid-area:side;display:flex;flex-direction:column;gap:20px}
+  .acctmore{grid-area:more;gap:16px}
+  .levels,.phoneacts,.acct .buffernow{display:none}
+  .accthead .headrule{display:inline-flex;flex:none;min-height:52px;padding:0 24px;border-radius:14px;font-size:17px}
+  .samplechip{display:inline-block;margin-bottom:10px;padding:3px 12px;border-radius:999px;background:var(--diff-bg);color:var(--diff-text);font-size:14px;font-weight:600}
+  .acct .finding{font-size:clamp(28px,2.3vw,38px);line-height:1.15;letter-spacing:-.03em}
+  .acct .findingline{margin-top:10px}
+
+  /* The chart card and "Try a fall" in it: the page's dark area. */
+  .acctmain .chartcard{order:1;border-radius:20px 20px 0 0;padding:20px 24px 16px}
+  .chartcard .charthead{gap:12px}
+  .chartnow{display:grid;justify-items:end;flex:none;text-align:right}
+  .chartnow .cnlabel{font-size:14px;color:var(--on-dark-2)}
+  .chartnow b{font-size:28px;font-weight:650;line-height:1.1;letter-spacing:-.02em;color:var(--on-dark);font-variant-numeric:tabular-nums}
+  .chartnow small{font-size:14px;color:var(--on-dark-2)}
+  .chartcard .bufferline{display:none}
+  .chartcard .events{display:grid}
+  .chartcard .nowsource{display:block;margin-top:8px;color:var(--on-dark-2)}
+  .acctmain .scenariocard{order:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto 1fr;column-gap:32px;align-items:start;background:var(--dark-0);color:var(--on-dark);border:0;border-top:1px solid var(--dark-line);border-radius:0 0 20px 20px;padding:16px 24px 22px}
+  .acctmain .scenariocard :focus-visible{outline-color:var(--with)}
+  .acctmain .scenariocard #sctitle{grid-column:1;grid-row:1;font-size:16px;font-weight:650;color:var(--on-dark)}
+  .acctmain .scenariocard .foldbody{grid-column:1;grid-row:2 / 5}
+  .acctmain .scenariocard .inscenario{grid-column:2;grid-row:1;margin:0;padding:0;border:0;color:var(--on-dark-2)}
+  .acctmain .scenariocard .inscenario b{font-size:16px;font-weight:700;color:var(--on-dark)}
+  .acctmain .scenariocard .inlabel{color:var(--on-dark-2)}
+  .acctmain .scenariocard .chip{grid-column:2;grid-row:2;margin-top:6px;color:var(--on-dark)}
+  .acctmain .scenariocard .chip.trigger{color:var(--trigger)}
+  .acctmain .scenariocard .chip.liq{color:var(--liq-text)}
+  .acctmain .scenariocard .chip.with{color:var(--with)}
+  .acctmain .scenariocard .verdict{grid-column:2;grid-row:3;color:var(--on-dark)}
+  .acctmain .scenariocard :is(.fieldlabel,.rangehead,.rangeends,.moves,.dirnote){color:var(--on-dark-2)}
+  .acctmain .scenariocard .rangehead output{color:var(--on-dark)}
+  .acctmain .scenariocard select{background:var(--dark-0);color:var(--on-dark);border-color:var(--input-line)}
+  .acctmain .scenariocard select:hover{background:var(--dark-line)}
+  .acctmain .scenariocard .range{accent-color:var(--with)}
+
+  /* How Breaker works: a light card with the long lines; the card on the pale green. */
+  .howworks{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:20px;padding:20px 24px}
+  .howworks h2{font-size:18px;margin-bottom:12px}
+  .howworks ol{gap:14px}
+  .hownum{background:var(--hover-bg);color:var(--text)}
+  .howworks .short{display:none}
+  .howworks .long{display:block;font-size:16px;line-height:1.45;color:var(--text-2)}
+  .cannot{margin-top:16px;padding-top:14px;border-top-color:var(--hover-bg)}
+  .greencard{display:block;background:var(--diff-bg);color:var(--text);border:1px solid var(--line);border-radius:20px;padding:20px 24px}
+  .greencard h2{font-size:16px;font-weight:650;color:var(--diff-text)}
+  .greendiff{margin:6px 0 4px;font-size:40px;font-weight:700;letter-spacing:-.03em;line-height:1.1;color:var(--diff-text);font-variant-numeric:tabular-nums}
+  .greentext{font-size:16px;line-height:1.45}
+  .linkbtn{display:inline-flex;align-items:center;min-height:44px;margin-top:6px;padding:0;border:0;background:none;font:inherit;font-weight:650;color:var(--diff-text);text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px;cursor:pointer}
+  .linkbtn:hover{color:var(--link-hover);text-decoration-color:currentColor}
+  .linkbtn:active{color:var(--text)}
+  .linkbtn:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:4px}
+}
+
+@media (min-width:1100px){
+  .acct{grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);grid-template-rows:auto auto 1fr;grid-template-areas:"head head" "main side" "more side";align-items:start}
+  .accside{grid-row:2 / 4}
+}

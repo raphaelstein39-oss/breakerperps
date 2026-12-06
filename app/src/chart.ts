@@ -3,7 +3,7 @@
 // The SVG is drawn at its container's width, so 14 units are 14 px on every
 // screen.
 
-import { esc } from "./html";
+import { esc, keep } from "./html";
 
 export interface Pt {
   s: number;
@@ -32,13 +32,24 @@ export interface ChartSpec {
   tall?: boolean;
   /** An upper limit for the height (the stress test from 1200 px, H90). */
   maxH?: number;
+  /**
+   * H25 (SPEC 8b): the Account page's chart height from its width (0.40 of the card's width) from 520 px; below
+   * that 300 px as the tall chart. Left out by the comparison, whose chart keeps its rules.
+   */
+  heightOf?: (W: number) => number;
+  /**
+   * H25 (SPEC 8b): labelled points without a number: where Breaker sells ("Breaker sells 200 SOL at SOL −2.8%") and
+   * the liquidation level with the rule. Each label is placed where it touches no other label, marker or line,
+   * or named in the legend below the chart, as the other labels inside the plot.
+   */
+  notes?: { s: number; b: number; text: string; cls: string; open?: boolean }[];
 }
 
 export function drawChart(el: HTMLElement | null, c: ChartSpec): void {
   if (!el) return;
   // The stress chart (tall) may be narrower than the comparison's 260 px minimum: at 320 px it is 244 px wide.
   const W = Math.max(c.tall ? 200 : 260, Math.round(el.clientWidth || 600));
-  const drawn = c.tall ? (W < 520 ? 300 : Math.round(Math.min(420, Math.max(320, W * 0.36)))) : W < 520 ? 220 : 250;
+  const drawn = c.heightOf ? (W < 520 ? 300 : c.heightOf(W)) : c.tall ? (W < 520 ? 300 : Math.round(Math.min(420, Math.max(320, W * 0.36)))) : W < 520 ? 220 : 250;
   const H = c.maxH ? Math.min(drawn, c.maxH) : drawn;
   // REPORT-H6 H26: the axis labels stand far enough below the axis that a marker on it (radius 11) clears them.
   const L = 40, R = W - 8, T = c.tall ? 44 : 30, B = H - (c.xLabel ? 48 : 34);
@@ -97,6 +108,15 @@ export function drawChart(el: HTMLElement | null, c: ChartSpec): void {
     }
   }
   for (const p of c.dots) svg += `<circle cx="${x(p.s).toFixed(1)}" cy="${y(p.b).toFixed(1)}" r="5.5" class="dot ${p.cls}"/>`;
+  for (const n of c.notes ?? []) {
+    const nx = x(n.s), ny = y(n.b);
+    // Candidates around the point: above right, above left, below right, below left, then further up.
+    const cand = [[nx + 10, ny - 12, "start"], [nx - 10, ny - 12, "end"], [nx + 10, ny + 24, "start"], [nx - 10, ny + 24, "end"], [nx + 10, ny - 30, "start"], [nx - 10, ny - 30, "end"]]
+      .map(([a, b, k]) => `${Number(a).toFixed(1)},${Number(b).toFixed(1)},${k}`)
+      .join(";");
+    svg += `<circle cx="${nx.toFixed(1)}" cy="${ny.toFixed(1)}" r="5" class="notedot ${n.cls}${n.open ? " open" : ""}"/>`;
+    svg += text(nx + 10, ny - 12, n.text, `t-note ${n.cls}`, "start", ` data-place="note" data-cand="${cand}" data-legend="lg-${n.cls}"`);
+  }
   for (const m of c.markers ?? [])
     svg += `<g class="marker ${m.cls}"><circle cx="${x(m.s).toFixed(1)}" cy="${y(m.b).toFixed(1)}" r="11"/><text x="${x(m.s).toFixed(1)}" y="${(y(m.b) + 5).toFixed(1)}" text-anchor="middle" class="evnum">${m.n}</text></g>`;
   if (c.pill) {
@@ -113,7 +133,7 @@ export function drawChart(el: HTMLElement | null, c: ChartSpec): void {
   const node = el.querySelector("svg");
   if (node && typeof (node as SVGSVGElement).getBBox === "function") placeLabels(node as SVGSVGElement, { L, R, T, B, W, H }, legend);
   if (legend.length)
-    el.insertAdjacentHTML("beforeend", `<ul class="legend chartlegend" aria-label="Lines in the chart">${legend.map((g) => `<li><i class="lg ${g.cls}" aria-hidden="true"></i>${esc(g.text)}</li>`).join("")}</ul>`);
+    el.insertAdjacentHTML("beforeend", `<ul class="legend chartlegend" aria-label="Lines in the chart">${legend.map((g) => `<li><i class="lg ${g.cls}" aria-hidden="true"></i><span>${keep(g.text)}</span></li>`).join("")}</ul>`);
 }
 
 interface Box {
@@ -151,7 +171,7 @@ function placeLabels(svg: SVGSVGElement, f: { L: number; R: number; T: number; B
   const placed: Box[] = [...svg.querySelectorAll<SVGTextElement>("text:not([data-place]):not([data-tick])")].filter((t) => !t.closest(".marker")).map(box);
   const free = (b: Box) =>
     b.x0 >= 0 && b.x1 <= f.W && b.y0 >= 0 && b.y1 <= f.H && !points.some((p) => p.x > b.x0 && p.x < b.x1 && p.y > b.y0 && p.y < b.y1) && !marks.some((m) => hit(b, m)) && !placed.some((o) => hit(b, o));
-  const order = ["zone", "hline", "line", "cut"];
+  const order = ["zone", "hline", "note", "line", "cut"];
   const labels = [...svg.querySelectorAll<SVGTextElement>("text[data-place]")].sort((a, b) => order.indexOf(a.dataset.place!) - order.indexOf(b.dataset.place!));
   for (const t of labels) {
     const kind = t.dataset.place!;
@@ -175,6 +195,11 @@ function placeLabels(svg: SVGSVGElement, f: { L: number; R: number; T: number; B
                 const [xx, yy] = p.split(",").map(Number) as [number, number];
                 return { x: xx, y: yy, anchor: "start" };
               })
+            : kind === "note"
+              ? (t.dataset.cand ?? "").split(";").map((p) => {
+                  const [xx, yy, anchor] = p.split(",");
+                  return { x: Number(xx), y: Number(yy), anchor: anchor ?? "start" };
+                })
             : [{ x: f.L + 4, y: f.T + 16, anchor: "start" }, { x: f.R - 4, y: f.T + 16, anchor: "end" }];
     let ok = false;
     for (const c of cands) {

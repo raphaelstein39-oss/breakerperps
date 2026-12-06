@@ -51,6 +51,7 @@ export const usd = (n: number): string => (n < 0 ? "−$" : "$") + Math.abs(n).t
 /**
  * The way to the rule page, on every page (SPEC 8 draft 19, REPORT-H7 task 1): "Preview a rule"
  * while the account on screen cannot be armed (the sample account, or the program is not
- * deployed), "Set up a rule" where it can.
+ * deployed). H25 (SPEC 8b, draft 39): where it can be armed it reads "Protect with a rule", which
+ * replaces "Set up a rule".
  */
-export const ruleAction = (canArm: boolean): string => (canArm ? "Set up a rule" : "Preview a rule");
+export const ruleAction = (canArm: boolean): string => (canArm ? "Protect with a rule" : "Preview a rule");

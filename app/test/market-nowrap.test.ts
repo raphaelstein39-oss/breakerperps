@@ -27,13 +27,22 @@ const allKept = (html: string) => {
 };
 
 // H108 (draft 34): no sentence on places any more; the finding and the events as before.
+// H25 ledger (SPEC 8b "Account page"): the heading is the finding without the rule at every visit (sample: "This
+// account can be liquidated before either stop triggers."); the line with the rule is always drawn and the page
+// names where the liquidation level moves in the row "With Breaker" and the card beside the chart. Those, the
+// levels and the legend keep market and value together. The rule-on finding stays kept (findings, comparison).
 test("H75: the finding and the events keep market and value together", () => {
   const html = stressPageHtml(input());
   const h1 = between(html, '<h1 id="finding" class="finding">', "</h1>");
-  expect(bare(h1)).toBe("With the rule, the liquidation level moves from SOL −6.2% to SOL −7.6%.");
-  expect(h1).toContain(nw("SOL −7.6%"));
+  expect(bare(h1)).toBe("This account can be liquidated before either stop triggers.");
   allKept(h1);
-  allKept(between(html, '<ol class="events" id="events"', "</ol>"));
+  expect(allKept(between(html, '<ol class="events" id="events"', "</ol>"))).toBe(3);
+  // Each level's move is one kept pair (the name and the move stand in separate elements).
+  expect(between(html, '<ol class="levellist">', "</ol>").match(/<b class="levelat"><span class="nw">SOL −\d\.\d%<\/span><\/b>/g)?.length).toBe(3);
+  const row = between(html, '<button type="button" class="withbreaker"', "</button>");
+  expect(row).toContain(nw("SOL −7.6%"));
+  expect(allKept(row)).toBe(2);
+  expect(allKept(between(html, '<p class="greentext">', "</p>"))).toBe(3);
 });
 
 test("H75: the comparison's headline and cells keep market and value together", () => {
