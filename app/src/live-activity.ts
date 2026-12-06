@@ -183,6 +183,14 @@ export interface LiveInput {
   revokeNotice: string;
 }
 
+/**
+ * H138 (SPEC 8.1, last paragraph, draft 46): the rule is being read until the activity read (readActivity: the rule,
+ * its transactions, its permission) has been applied. main.ts clears the events to read again: it starts over with an
+ * empty state after loading and after "Refresh", and clears them after arming, disarming and revoking while it still
+ * holds the rule of the read before. A read that ended with an error is not being read (the log says it failed).
+ */
+export const ruleBeingRead = (c: { events?: unknown; loadingActivity?: boolean }): boolean => c.events === undefined || !!c.loadingActivity;
+
 export function liveActivityHtml(i: LiveInput): string {
   const nowText = i.bufferNow === null ? "No open position" : ratio(i.bufferNow);
   const rr = i.rule;
@@ -204,7 +212,10 @@ export function liveActivityHtml(i: LiveInput): string {
   const kept = !executed && last ? receipt(last.event, armingOf(last.event), last.earlier ? earlierTag(last.event) : "") : "";
   // H25 (SPEC 8b): the receipt of the current execution is the page's dark area (activityLayoutHtml).
   let main = "";
-  if (executed) main = "";
+  // H138: while the rule is read, "Reading the rule…" in place of its state, and no way to the rule page; the rule
+  // main.ts may still hold is the one of the read before.
+  if (i.ruleReading) main = `<section class="panel" aria-busy="true"><div class="phead">${icon("doc")}<h2>Reading the rule…</h2></div></section>`;
+  else if (executed) main = "";
   else if (rr) {
     const head = i.state === "armed" ? "Rule armed" : i.state === "expired" ? "Rule expired" : ruleLine("tripped");
     const expiredNote =

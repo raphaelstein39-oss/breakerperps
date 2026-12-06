@@ -53,7 +53,7 @@ import { connectFailureText, createConnections, createWaitLine, DIALOG_WAITLINE,
 /** H131: the main pointer is a touch screen (a phone or tablet). */
 const coarsePointer = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 import { esc, fmtUnits, icon, keep, money, pair, ratio, short, statusLines, ruleAction } from "./html";
-import { liveActivityHtml } from "./live-activity";
+import { liveActivityHtml, ruleBeingRead } from "./live-activity";
 import { decimalField } from "./decimal";
 import { blockerWhileLoading, loadingPageHtml, pageWhenOpening, showsLoading } from "./loading";
 import { layoutEvents } from "./events-layout";
@@ -703,7 +703,7 @@ function activityPage(): string {
     footer: footer(),
     rule: rr,
     state: ruleView(rr, nowSec()),
-    ruleReading: !!chain.loadingActivity && !r,
+    ruleReading: ruleBeingRead(chain),
     events: Array.isArray(chain.events) ? chain.events : [],
     eventsStatus: chain.events === "error" ? "error" : chain.loadingActivity ? "loading" : "ok",
     permission: chain.permission,
