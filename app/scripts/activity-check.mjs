@@ -22,6 +22,13 @@
 // H23 (Nachtrag 29, SPEC 8.3 draft 36): the receipt carries its log row's tag (H124); "Position (recorded)" (H127);
 // both values of a dollar row with the same precision (H126); tags flush with their entry's title (H128).
 //
+// H32 (Auftrag H32 point 3, Nachtrag 42): the demo wallet's third execution, 6 December 2026, 20:52:40 UTC, of a rule
+// on ETH (asset 2). Three executions instead of two; the newest, which the receipt stands for, is now 5USM…27ye, so
+// 4UKf…KoyJ is an earlier arming's and carries its tag. Each execution's market (symbol, lot decimals) and side come
+// from its own arming's log (asset_id, side) and the Phoenix API's markets, no longer from SOL for all. The new
+// execution's title and buffers below are the ones its logs give (read from chain, not from the order); the page's
+// receipt and log row are checked against them. The RPC reads of the expectations are 1.1 s apart (were 0.3 s).
+//
 // Usage: node activity-check.mjs <dist> <out dir> <screens dir>   (EXPECT_WRONG=1: one expected value made
 // wrong on purpose, to show the check can fail)
 import { createServer } from "node:http";
@@ -45,10 +52,11 @@ const API = "https://perp-api.phoenix.trade";
 const WALLET = "Cy2kRRYbLWnBN6bwgTbwk5xJ7tim8561xD8fAreMYETU";
 const PHOENIX = "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih";
 const BREAKER = "FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro";
-// The two executions named in the order (Nachtrag 27).
+// The executions named in the orders: two of Nachtrag 27; the third (H32) with the title and buffers of its logs.
 const TRIPS = [
   { sig: "4rhx2UXKBXVcbnUykJBzG9TauC9pph9mhMTQ5m9a9htmHARwnipVWZMn7Ph5eP3KZe4vraKxeWSiMcs3fNH1xUVK", title: "Sold 0.04 of 0.26 SOL", buffers: "2.20× → 2.53×" },
   { sig: "4UKfRp7MgAeWyzyB8hFW5M1WAC1Su1qbPHj611pAa24iX6fDf9Ck4rhr4ydRm82he4FUrsE7M3dNHJuxPjMqKoyJ", title: "Sold 0.11 of 0.22 SOL", buffers: "2.13× → 3.64×" },
+  { sig: "5USM3MDtfdpJtJg2K4YJFjS8o6QFjw3YxZizVJ5ydvxCcJkkR91fsjnjrfW9rK4AbjXNFpv2bzA47RfQr68a27ye", title: "Sold 0.005 of 0.011 ETH", buffers: "2.27× → 4.14×" },
 ];
 const failures = [];
 const passes = [];
@@ -69,7 +77,8 @@ async function rpc(method, params) {
   if (r.status !== 200) throw new Error(`not run: RPC ${method} answered ${r.status}`);
   const j = JSON.parse(text);
   if (j.error) throw new Error(`not run: RPC ${method} error ${JSON.stringify(j.error)}`);
-  await sleep(300);
+  // H32: 1.1 s apart (was 0.3 s): with the third execution the public RPC answered 429 to the rule's transactions.
+  await sleep(1100);
   return j.result;
 }
 async function api(path) {
@@ -94,9 +103,9 @@ const utcMin = (t) => new Date(t * 1000).toISOString().replace("T", " ").slice(0
 let expected;
 try {
   const markets = await api("/v1/view/exchange/markets");
-  const sol = markets.find((m) => m.symbol === "SOL");
-  const dec = sol.baseLotsDecimals;
-  const units = (lots) => (Number(lots) / 10 ** dec).toFixed(dec).replace(/\.?0+$/, "");
+  // H32: each execution in its own arming's market (asset_id in the arming's log), not SOL for all.
+  const marketOf = (assetId) => markets.find((m) => m.assetId === Number(assetId));
+  const unitsIn = (dec) => (lots) => (Number(lots) / 10 ** dec).toFixed(dec).replace(/\.?0+$/, "");
   const sigs = await rpc("getSignaturesForAddress", [RULE, { limit: 25 }]);
   const txs = [];
   for (const s of sigs) {
@@ -119,15 +128,19 @@ try {
     if (!beforeLine || !afterLine) throw new Error(`not run: ${T.sig.slice(0, 8)}… has no before/after log line`);
     const b = kv(beforeLine), a = kv(afterLine.replace(/.*tripped (after )?/, ""));
     const bound = arms.filter((x) => t.keys.includes(x.delegate));
+    if (bound.length !== 1) throw new Error(`not run: ${T.sig.slice(0, 8)}… names ${bound.length} armings' delegates, so its market is not known`);
+    const mk = marketOf(bound[0].asset_id);
+    if (!mk) throw new Error(`not run: the Phoenix API names no market with asset id ${bound[0].asset_id}`);
+    const sym = mk.symbol, side = String(bound[0].side).toLowerCase(), units = unitsIn(mk.baseLotsDecimals);
     trips.push({
-      sig: t.sig, err: t.err, blockTime: t.blockTime, slot: t.slot,
+      sig: t.sig, err: t.err, blockTime: t.blockTime, slot: t.slot, market: `${sym} (asset ${bound[0].asset_id}, ${mk.baseLotsDecimals} lot decimals), ${side}`,
       before: { ec: b.ec, mm: b.mm, lots: b.base_lots }, after: { ec: a.ec, mm: a.mm, lots: a.base_lots },
-      title: `Sold ${units(BigInt(b.base_lots) - BigInt(a.base_lots))} of ${units(b.base_lots)} SOL`,
-      fill: `${units(BigInt(b.base_lots) - BigInt(a.base_lots))} SOL / ${bound.length === 1 ? `${units(bound[0].min_base_lots)}–${units(bound[0].max_base_lots)} SOL` : "?"}`,
-      position: `${units(b.base_lots)} SOL long → ${units(a.base_lots)} SOL long`,
+      title: `Sold ${units(BigInt(b.base_lots) - BigInt(a.base_lots))} of ${units(b.base_lots)} ${sym}`,
+      fill: `${units(BigInt(b.base_lots) - BigInt(a.base_lots))} ${sym} / ${units(bound[0].min_base_lots)}–${units(bound[0].max_base_lots)} ${sym}`,
+      position: `${units(b.base_lots)} ${sym} ${side} → ${units(a.base_lots)} ${sym} ${side}`,
       dollars: { ec: [Number(b.ec) / 1e6, Number(a.ec) / 1e6], mm: [Number(b.mm) / 1e6, Number(a.mm) / 1e6], buf: [(Number(b.ec) - Number(b.mm)) / 1e6, (Number(a.ec) - Number(a.mm)) / 1e6] },
       buffers: `${ratio2(b.ec, b.mm)} → ${ratio2(a.ec, a.mm)}`,
-      detail: `${units(b.base_lots)} SOL long → ${units(a.base_lots)} SOL long. Buffer ${ratio2(b.ec, b.mm)} → ${ratio2(a.ec, a.mm)}, recorded at execution.`,
+      detail: `${units(b.base_lots)} ${sym} ${side} → ${units(a.base_lots)} ${sym} ${side}. Buffer ${ratio2(b.ec, b.mm)} → ${ratio2(a.ec, a.mm)}, recorded at execution.`,
       time: utcMin(t.blockTime),
       href: `https://explorer.solana.com/tx/${t.sig}`,
       text: `${t.sig.slice(0, 4)}…${t.sig.slice(-4)}`,
@@ -136,10 +149,12 @@ try {
     });
   }
   const latestArm = arms.sort((x, y) => y.blockTime - x.blockTime)[0];
-  expected = { trader: TRADER, rule: RULE, decimals: dec, trips, latestArmNonce: latestArm?.nonce, order: txs.filter((t) => t.err === null).sort((x, y) => y.slot - x.slot).map((t) => t.sig) };
+  expected = { trader: TRADER, rule: RULE, trips, latestArmNonce: latestArm?.nonce, order: txs.filter((t) => t.err === null).sort((x, y) => y.slot - x.slot).map((t) => t.sig) };
   if (process.env.EXPECT_WRONG === "1") {
-    expected.trips[0].buffers = "2.21× → 2.53×";
-    expected.trips[0].detail = expected.trips[0].detail.replace("2.20×", "2.21×");
+    // H32: on the newest execution (was the first, 4rhx…xUVK), whose receipt the page shows.
+    const t = expected.trips.find((x) => x.sig.startsWith("5USM"));
+    t.buffers = "2.28× → 4.14×";
+    t.detail = t.detail.replace("2.27×", "2.28×");
   }
 } catch (e) {
   notRun.push(`expectations: ${e.message}`);
