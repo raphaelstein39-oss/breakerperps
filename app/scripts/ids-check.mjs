@@ -55,6 +55,7 @@ const notRun = [];
 const fail = (where, what) => failures.push(`${where}: ${what}`);
 const pass = (where, what) => passes.push(`${where}: ${what}`);
 let phoenixChain = Promise.resolve();
+let rpcChain = Promise.resolve();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function context(browser, where, w, h, touch) {
@@ -73,8 +74,11 @@ async function context(browser, where, w, h, touch) {
         await log({ where, refused: methods, request: JSON.parse(body) });
         return route.abort();
       }
-      const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body });
-      const text = await r.text();
+      // One at a time, 1.1 s apart (the page asks for every transaction of the rule at once; the public RPC answers 429).
+      const mine = rpcChain.then(async () => { const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body }); const text = await r.text(); await sleep(1100); return { status: r.status, text }; });
+      rpcChain = mine.catch(() => {});
+      const { status, text } = await mine;
+      const r = { status };
       await log({ where, rpc: methods, request: JSON.parse(body), status: r.status, answer: text });
       if (r.status !== 200) notRun.push(`${where}: RPC answered ${r.status} to ${methods.join(",")}`);
       return route.fulfill({ status: r.status, contentType: "application/json", headers: cors, body: text });

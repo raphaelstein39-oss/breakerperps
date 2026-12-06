@@ -27,7 +27,14 @@
 // 4UKf…KoyJ is an earlier arming's and carries its tag. Each execution's market (symbol, lot decimals) and side come
 // from its own arming's log (asset_id, side) and the Phoenix API's markets, no longer from SOL for all. The new
 // execution's title and buffers below are the ones its logs give (read from chain, not from the order); the page's
-// receipt and log row are checked against them. The RPC reads of the expectations are 1.1 s apart (were 0.3 s).
+// receipt and log row are checked against them. The RPC reads of the expectations are 1.1 s apart (were 0.3 s), and
+// so are the page's RPC requests, one at a time (the public RPC answered 429 to the page's burst of getTransaction).
+//
+// H32, Nachtrag 43 (state read from the page on 6 December 22:19 UTC): a rule armed from the phone at 21:49 UTC was
+// disarmed and its permission revoked at 21:53 UTC; the rule account is closed. So the account has no rule and no
+// permission: "Rule" and "Trading permission" read "None" (were "Executed once", "Used up"); the panel says "No rule
+// armed" with its way to the rule page, and the sentence on the used-up rule stands nowhere (was once, beside the
+// receipt); the receipt of 5USM…27ye is headed "Execution receipt, earlier rule" and carries the tag of its arming.
 //
 // Usage: node activity-check.mjs <dist> <out dir> <screens dir>   (EXPECT_WRONG=1: one expected value made
 // wrong on purpose, to show the check can fail)
@@ -189,6 +196,7 @@ const READS = new Set(["getAccountInfo", "getMultipleAccounts", "getSignaturesFo
 const out = {};
 const browser = await pw.chromium.launch();
 let chainP = Promise.resolve();
+let rpcP = Promise.resolve();
 try {
   if (expected)
     // Auftrag H26: ACTIVITY_SIZES (e.g. "390x844" or "1800x880") runs only those sizes, so that 1800x880 can run
@@ -208,8 +216,12 @@ try {
           const body = req.postData() || "";
           const methods = [].concat(JSON.parse(body)).map((m) => m.method);
           if (methods.some((m) => !READS.has(m))) { fail(where, `refused ${methods.join(",")}`); await appendFile(LOG, JSON.stringify({ refused: methods }) + "\n"); return route.abort(); }
-          const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body });
-          const text = await r.text();
+          // H32: one at a time, 1.1 s apart, as the Phoenix API requests: the page asks for every transaction of the
+          // rule at once, and the public RPC answered 429 from the 7th getTransaction on (0.35 s apart: from the 14th).
+          const mine = rpcP.then(async () => { const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body }); const text = await r.text(); await sleep(1100); return { status: r.status, text }; });
+          rpcP = mine.catch(() => {});
+          const { status, text } = await mine;
+          const r = { status };
           statuses.push(r.status);
           await appendFile(LOG, JSON.stringify({ at: new Date().toISOString(), rpc: methods, request: JSON.parse(body), status: r.status, answer: text }) + "\n");
           return route.fulfill({ status: r.status, contentType: "application/json", headers: cors, body: text });
@@ -243,21 +255,25 @@ try {
           title: t(e.querySelector("b")), tag: t(e.querySelector(".tag")), detail: t(e.querySelector("small:not(.tag):not(.mono)")),
           href: e.querySelector("a.txlink")?.getAttribute("href") ?? null, text: t(e.querySelector("a.txlink")), time: t(e.querySelector(".txtime")),
         }));
-        const receipts = [...document.querySelectorAll("#main .receipt")].map((r) => ({ title: t(r.querySelector("h2")), vals: [...r.querySelectorAll(".receiptvals b")].map(t), pairs: Object.fromEntries([...r.querySelectorAll(".pair")].map((p) => [t(p.querySelector("span")), t(p.querySelector("b"))])), href: r.querySelector("a.txlink")?.getAttribute("href") ?? null, time: t(r.querySelector(".txtime")), tag: t(r.querySelector(".tag")), text: t(r) }));
+        const receipts = [...document.querySelectorAll("#main .receipt")].map((r) => ({ title: t(r.querySelector("h2")), vals: [...r.querySelectorAll(".receiptvals b")].map(t), pairs: Object.fromEntries([...r.querySelectorAll(".pair")].map((p) => [t(p.querySelector("span")), t(p.querySelector("b"))])), href: r.querySelector("a.txlink")?.getAttribute("href") ?? null, time: t(r.querySelector(".txtime")), tag: t(r.querySelector(".tag")), caption: t(r.querySelector(".caption")), text: t(r) }));
         // H128: each tag's left edge against its entry's title (the receipt's against its h2).
         const tagOffsets = [...document.querySelectorAll("#main .event, #main .receipt")].filter((e) => e.querySelector(".tag")).map((e) => ({ tag: t(e.querySelector(".tag")), dx: Math.round(e.querySelector(".tag").getBoundingClientRect().left - e.querySelector("b, h2").getBoundingClientRect().left) }));
         const statuslines = [...document.querySelectorAll("#main .statusline")].map((l) => ({ label: t(l.querySelector("span")), value: t(l.querySelector("b")), hint: t(l.querySelector(".hint")) }));
         const snapshot = t(document.querySelector("#main .snapshot .note"));
         // H25 (SPEC 8b "Activity page"): the sentence on the used-up rule stands beside the receipt, with its button.
         const usedUp = { text: t(document.querySelector("#main .usedup p")), button: t(document.querySelector("#main .usedup button")), state: t(document.querySelector("#main .lastreceipt .statechip")) };
-        return { main: document.querySelector("#main").innerText, events, receipts, statuslines, snapshot, tagOffsets, usedUp };
+        // H32, Nachtrag 43: the rule panel when the account has no rule.
+        const np = [...document.querySelectorAll("#main section.panel")].find((s) => s.querySelector(".phead h2"));
+        const noRule = { title: t(np?.querySelector(".phead h2")), text: t(np?.querySelector("p.bodycopy")), button: t(np?.querySelector('button[data-nav="rule"]')) };
+        return { main: document.querySelector("#main").innerText, events, receipts, statuslines, snapshot, tagOffsets, usedUp, noRule };
       });
       out[where] = { events: got.events, receipts: got.receipts.map(({ text, ...r }) => r), statuslines: got.statuslines, snapshot: got.snapshot };
       await writeFile(join(outDir, `page-text-${where}.txt`), got.main);
       if (statuses.some((s) => s !== 200)) { notRun.push(`${where}: an answer was not 200 (${[...new Set(statuses)].join(",")}); the page's values are not checked`); await ctx.close(); continue; }
       const main = got.main;
       // Rule and permission state.
-      for (const [label, value] of [["Rule", "Executed once"], ["Trading permission", "Used up"]]) {
+      // H32, Nachtrag 43: no rule and no permission (were "Executed once" and "Used up").
+      for (const [label, value] of [["Rule", "None"], ["Trading permission", "None"]]) {
         if (!new RegExp(`${label}\\s*\\n\\s*${value}`).test(main)) fail(where, `"${label}" is not "${value}"`);
         else pass(where, `${label}: ${value}`);
       }
@@ -345,16 +361,22 @@ try {
         else pass(where, `"${want}" (API riskTier "${apiTier}")`);
         if (/Risk tier|_/.test(got.snapshot ?? "")) fail(where, `the snapshot still shows the raw form: ${JSON.stringify(got.snapshot)}`);
       }
-      // H121; H25 ledger (SPEC 8b "Activity page"): the Rule line reads "Executed once"; the sentence on the used-up
-      // rule stands beside the receipt's state "Executed once", with the button to the rule page (was the Rule line's hint).
+      // H32, Nachtrag 43 (was H121/H25: "Executed once" and, beside the receipt, the sentence on the used-up rule):
+      // the rule account is closed, so the Rule line reads "None", the panel "No rule armed" with its way to the rule
+      // page ("Protect with a rule": the program is deployed, the account can be armed), the used-up sentence stands
+      // nowhere, and the receipt is the one of an earlier rule.
       const USED_UP = "The rule is used up. To stay protected, arm a new rule.";
       const ruleLineGot = got.statuslines.find((l) => l.label === "Rule");
-      if (ruleLineGot?.value !== "Executed once" || ruleLineGot?.hint) fail(where, `the Rule line is ${JSON.stringify(ruleLineGot)}, expected "Executed once" without a hint`);
-      // The program is deployed on mainnet, so this account can be armed: the button reads "Arm a new rule".
-      else if (got.usedUp.text !== USED_UP || got.usedUp.state !== "Executed once" || got.usedUp.button !== "Arm a new rule")
-        fail(where, `beside the receipt: ${JSON.stringify(got.usedUp)}, expected the state "Executed once", "${USED_UP}" and "Arm a new rule"`);
-      else pass(where, `Rule: Executed once; beside the receipt's state "Executed once": "${USED_UP}" with "${got.usedUp.button}"`);
-      if (main.split(USED_UP).length - 1 !== 1) fail(where, `"${USED_UP}" appears ${main.split(USED_UP).length - 1} times, expected once`);
+      if (ruleLineGot?.value !== "None" || ruleLineGot?.hint) fail(where, `the Rule line is ${JSON.stringify(ruleLineGot)}, expected "None" without a hint`);
+      else pass(where, "Rule line: None");
+      if (got.noRule.title !== "No rule armed" || got.noRule.text !== "There is no Breaker rule for this account on chain." || got.noRule.button !== "Protect with a rule")
+        fail(where, `the rule panel is ${JSON.stringify(got.noRule)}, expected "No rule armed", "There is no Breaker rule for this account on chain." and "Protect with a rule"`);
+      else pass(where, `"No rule armed" with "${got.noRule.button}"`);
+      if (main.includes(USED_UP) || got.usedUp.text) fail(where, `"${USED_UP}" stands on the page; the account has no rule`);
+      else pass(where, "no sentence on a used-up rule");
+      const caption = got.receipts[0]?.caption;
+      if (caption !== "Execution receipt, earlier rule") fail(where, `the receipt is headed ${JSON.stringify(caption)}, expected "Execution receipt, earlier rule"`);
+      else pass(where, `the receipt is headed "${caption}"`);
       // Newest first: the page's linked rows in the order of the chain (by slot, newest first).
       const pageOrder = got.events.map((e) => e.href?.split("/").pop()).filter(Boolean);
       const chainOrder = expected.order.filter((s) => pageOrder.includes(s));
