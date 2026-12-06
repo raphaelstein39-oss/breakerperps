@@ -179,7 +179,8 @@ try {
         if (kind === "loaded" && p === "activity") await waitFor(page, () => !/Reading/.test(document.querySelector("#main")?.innerText ?? ""), 60000);
       }
       const shown = await page.evaluate(() => location.hash);
-      pass(where, `page ${shown || "#stress"}`);
+      if (shown !== `#${p}`) { fail(where, `the page is ${JSON.stringify(shown)}, expected #${p}; not counted`); continue; }
+      pass(where, `page ${shown}`);
       await countIds(page, where);
       await windows(page, where);
     }
