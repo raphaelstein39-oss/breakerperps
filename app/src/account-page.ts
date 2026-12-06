@@ -78,7 +78,7 @@ const LOCK = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-
  * long one from 900 px, CSS), and under a thin line, with a lock icon, "It cannot withdraw or open positions."
  */
 export const HOW_WORKS =
-  `<section class="howworks" aria-labelledby="howtitle"><h2 id="howtitle">How Breaker works</h2><ol>` +
+  `<section class="howworks" aria-labelledby="howworkstitle"><h2 id="howworkstitle">How Breaker works</h2><ol>` +
   STEPS.map(([t, s, l], k) => `<li><span class="hownum" aria-hidden="true">${k + 1}</span><div><b>${t}</b><span class="short">${s}</span><span class="long">${l}</span></div></li>`).join("") +
   `</ol><p class="cannot">${LOCK}It cannot withdraw or open positions.</p></section>`;
 
