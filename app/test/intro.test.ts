@@ -93,16 +93,18 @@ test("H77, H108: set links appear in order, after the program line; only https a
 
 // H116 (Auftrag H21, Nachtrag 27): the owner set the execution to the first execution on mainnet (5 December,
 // 10:31:35 UTC); the video and the source code stay empty. Before H21 this test asked for all three empty.
-const FIRST_EXECUTION = "4rhx2UXKBXVcbnUykJBzG9TauC9pph9mhMTQ5m9a9htmHARwnipVWZMn7Ph5eP3KZe4vraKxeWSiMcs3fNH1xUVK";
-test("H77/H116: app/src/links.ts holds three constants; only the execution is set, to the first one on mainnet", () => {
+// H32 (Auftrag H32 point 5, Nachtrag 42): the owner set it to the third execution on mainnet, the recorded one
+// (6 December, 20:52:40 UTC; signature read from chain); the video and the source code stay empty.
+const RECORDED_EXECUTION = "5USM3MDtfdpJtJg2K4YJFjS8o6QFjw3YxZizVJ5ydvxCcJkkR91fsjnjrfW9rK4AbjXNFpv2bzA47RfQr68a27ye";
+test("H77/H116/H32: app/src/links.ts holds three constants; only the execution is set, to the recorded one on mainnet", () => {
   const src = readFileSync(new URL("../src/links.ts", import.meta.url), "utf8");
   const values = [...src.matchAll(/^export const (\w+) = "([^"]*)";$/gm)].map((m) => [m[1], m[2]]);
-  expect(values).toEqual([["DEMO_VIDEO_URL", ""], ["SOURCE_CODE_URL", ""], ["MAINNET_EXECUTION_SIGNATURE", FIRST_EXECUTION]]);
+  expect(values).toEqual([["DEMO_VIDEO_URL", ""], ["SOURCE_CODE_URL", ""], ["MAINNET_EXECUTION_SIGNATURE", RECORDED_EXECUTION]]);
 });
 
-test("H116: the window links that execution to its page on the explorer", () => {
-  const html = howDialogHtml({ deployment: null, links: { video: "", source: "", execution: FIRST_EXECUTION } });
-  expect(html).toContain(`href="https://explorer.solana.com/tx/${FIRST_EXECUTION}"`);
+test("H116/H32: the window links that execution to its page on the explorer", () => {
+  const html = howDialogHtml({ deployment: null, links: { video: "", source: "", execution: RECORDED_EXECUTION } });
+  expect(html).toContain(`href="https://explorer.solana.com/tx/${RECORDED_EXECUTION}"`);
   expect(html).toContain(">A real execution on mainnet</a>");
 });
 

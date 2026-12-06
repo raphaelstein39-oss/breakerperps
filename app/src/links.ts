@@ -5,5 +5,6 @@
 
 export const DEMO_VIDEO_URL = "";
 export const SOURCE_CODE_URL = "";
-// H116 (Auftrag H21): the first execution on mainnet, 5 December 2026, 10:31:35 UTC; released by the owner.
-export const MAINNET_EXECUTION_SIGNATURE = "4rhx2UXKBXVcbnUykJBzG9TauC9pph9mhMTQ5m9a9htmHARwnipVWZMn7Ph5eP3KZe4vraKxeWSiMcs3fNH1xUVK";
+// H32 (Auftrag H32 point 5, set by the owner): the third execution on mainnet and the one in the recording,
+// 6 December 2026, 20:52:40 UTC (signature read from chain). Before: the first one, 5 December, 10:31:35 UTC (H116).
+export const MAINNET_EXECUTION_SIGNATURE = "5USM3MDtfdpJtJg2K4YJFjS8o6QFjw3YxZizVJ5ydvxCcJkkR91fsjnjrfW9rK4AbjXNFpv2bzA47RfQr68a27ye";
