@@ -5,13 +5,14 @@
 import { defaultPriceLimitBps, highestAcceptedBps, MAX_MAINTENANCE_FACTOR_BPS, TAKER_FEE_MICRO } from "../../packages/core/src/cap";
 import type { DeploymentRecord } from "../../packages/core/src/deployment";
 import { BREAKER_PROGRAM_ID } from "../../packages/core/src/program-id";
-import { tripPoint, withRule, type RuleOptions, type Scenario, type StressAccount } from "../../packages/core/src/stress";
+import { evaluate, tripPoint, withRule, type RuleOptions, type Scenario, type StressAccount } from "../../packages/core/src/stress";
 import { lotsFromUnits, unitsFromLots } from "../../packages/core/src/units";
 import type { Leg } from "./account";
 import type { Deployment, MarketRisk } from "./chain";
 import { deploymentStatus, lotUnits, type Draft, type Parsed } from "./rule-form";
 import { breakerLimits, consequence, PHOENIX_GRANTS, priceLimitLine, utc, worstOutcome, type Field } from "./rule-view";
-import { esc, icon, keep, pair } from "./html";
+import { bufferScale } from "./account-page";
+import { esc, icon, keep, pair, ratio } from "./html";
 
 export const expiryUnix = (days: number) => Math.floor(Date.now() / 1000) + days * 86_400;
 
@@ -21,7 +22,33 @@ export function summaryHtml(p: Parsed | null, days: number, legs: Leg[]): string
     p,
     legs.filter((l) => l.symbol !== p.leg.symbol),
   );
-  return `<p class="phrase">${keep(first!)}</p><p class="consequence">${rest.map((s) => (s.startsWith("This rule can close") ? `<b>${keep(s)}</b>` : keep(s))).join(" ")}</p><p class="consequence"><b>${esc(priceLimitLine(p.leg.side, p.limitBps))}</b> Until ${esc(utc(expiryUnix(days)))}.</p>`;
+  // SPEC 8b: the sentence on liquidation stands once in the dark area, after the scale (CANNOT_PREVENT).
+  const others = rest.filter((s) => s !== "An armed rule cannot prevent liquidation in every price path.");
+  return `<p class="phrase">${keep(first!)}</p><p class="consequence">${others.map((s) => (s.startsWith("This rule can close") ? `<b>${keep(s)}</b>` : keep(s))).join(" ")}</p><p class="consequence"><b>${esc(priceLimitLine(p.leg.side, p.limitBps))}</b> Until ${esc(utc(expiryUnix(days)))}.</p>`;
+}
+
+/** SPEC 8b "Rule page": the last line of the page's dark area. */
+export const CANNOT_PREVENT = "A rule cannot prevent liquidation in every price path.";
+
+/** SPEC 8b: the scale of the dark area, as under "Buffer now", with "Your trigger" at the form's trigger and "Now" at the buffer now. */
+export function ruleScaleHtml(p: Parsed | null, account: StressAccount, opening: Scenario): string {
+  if (!p) return "";
+  return bufferScale(evaluate(account, opening, 0).buffer, p.thresholdBps / 10_000, "armed", true);
+}
+
+/**
+ * SPEC 8b card "After a sale": the buffer right after a sale at the trigger in the opening scenario, and from what
+ * value: the same model as the position's line (choicesHtml) and the stress test's rule line, for the form's
+ * maximum. Simulated; on a loaded account the scenario is named, as at the worst accepted fill.
+ */
+export function afterSaleHtml(p: Parsed | null, account: StressAccount, opening: Scenario, opts: RuleOptions, kind: "demo" | "account"): string {
+  if (!p) return "";
+  const rule = { symbol: p.leg.symbol, maxUnits: p.maxUnits, threshold: p.thresholdBps / 10_000 };
+  const at = tripPoint(account, opening, rule, opts.step);
+  if (at === null) return `<p>The scenario does not reach the trigger (simulated).</p>`;
+  const after = withRule(account, opening, at, rule, at, opts)!.bufferAfterTrip;
+  const before = evaluate(account, opening, at).buffer;
+  return `<p class="big">${after.toFixed(2)}×</p><p>from ${before.toFixed(2)}× at the trigger (simulated)${kind === "demo" ? "" : `. Scenario: “${esc(opening.label)}”.`}</p>`;
 }
 
 export function worstHtml(p: Parsed | null, account: StressAccount, scenario: Scenario, opts: RuleOptions, kind: "demo" | "account"): string {
@@ -88,18 +115,27 @@ export function limitsHtml(p: Parsed | null, accountName: string, days: number, 
     .join("");
 }
 
-const permission = (symbol: string | undefined) =>
-  `<section class="panel permission"><div class="phead">${icon("key")}<h2>Permission you grant on Phoenix</h2></div>` +
-  // REPORT-H11 task 7 (H60), SPEC 8.2 (draft 25): one plain sentence first, then Phoenix's own terms; body text.
-  `<p class="permtext">You allow an address that only the Breaker program can sign for to place one order for this wallet, until the rule expires.</p>` +
-  `<ul>${PHOENIX_GRANTS(symbol ?? "this market").map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p class="permtext">Phoenix calls this position authority.</p></section>`;
-const signedLimits = (limits: string) => `<section class="panel permission"><div class="phead">${icon("check")}<h2>Limits enforced by Breaker</h2></div><div id="limits">${limits}</div></section>`;
+const CHECK = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>';
+const CAUTION = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 6v5"/><path d="M10 13.8v.2"/></svg>';
+/**
+ * REPORT-H11 task 7 (H60), SPEC 8.2 (draft 25): one plain sentence first, then Phoenix's own terms; body text.
+ * SPEC 8b: the same words split into lines, protections with a check mark (the permission cannot withdraw) and
+ * limits with a caution mark. Shared by "What you sign" on the page and the confirm step before the wallet.
+ */
+export function permissionLinesHtml(symbol: string | undefined): string {
+  return (
+    `<p class="permtext">You allow an address that only the Breaker program can sign for to place one order for this wallet, until the rule expires.</p>` +
+    `<ul class="signlines">${PHOENIX_GRANTS(symbol ?? "this market")
+      .map((s) => (s === "The permission cannot withdraw." ? `<li class="yes">${CHECK}<span>${esc(s)}</span></li>` : `<li class="caution">${CAUTION}<span>${esc(s)}</span></li>`))
+      .join("")}</ul><p class="permtext">Phoenix calls this position authority.</p>`
+  );
+}
 // H94 (SPEC 8.2, draft 31): the block opens with this sentence, verbatim. The page never asks the trader to
 // set aside what a wallet shows (checked in test/rule-costs.test.ts).
 export const DEPLOYMENT_LEAD =
   "This site and this program are new, so your wallet may show a warning before you sign. Below is what you can check yourself: the program, the recorded build and who can change the code.";
-const deploymentBlock = (rows: string) =>
-  `<section class="panel permission"><div class="phead">${icon("doc")}<h2>Deployment</h2></div><p class="permtext">${esc(DEPLOYMENT_LEAD)}</p>${rows}</section>`;
+/** SPEC 8b: the deployment block is a row in "What you sign" that opens today's block. */
+export const deploymentRowHtml = (rows: string) => `<details class="deployrow"><summary>Deployment</summary><p class="permtext">${esc(DEPLOYMENT_LEAD)}</p>${rows}</details>`;
 
 // H97 (SPEC 8.2, draft 32): what arming costs besides the transaction fee. Rents measured on chain on
 // 4 December 2026 (review/REPORT-FIRST-RULE.md): rule account 1,422,400 lamports, returned by disarm;
@@ -178,17 +214,35 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
     `<input id="${key}" name="${key}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" required value="${esc(String(draft[key]))}" aria-describedby="${described(key)}">`;
   const limitText = l?.side === "short" ? "Price limit (% above the mark)" : "Price limit (% below the mark)";
   const demo = kind === "demo";
+  // SPEC 8b: on the sample the main button reads "Load your account to arm" and opens the address form; the local
+  // example ("Arm demo rule", screen 2's sample action) stays beside it (REPORT-H25 names the open question).
   const action = demo
-    ? `<button class="darkbtn" id="arm" ${error ? "disabled" : ""}>Arm demo rule</button>`
+    ? `<button type="button" class="darkbtn" id="loadtoarm">Load your account to arm</button><button class="lightbtn" id="arm" ${error ? "disabled" : ""}>Arm demo rule</button>`
     : `<button class="darkbtn" id="arm" ${blocker || error || i.busy ? "disabled" : ""}>Review rule</button>`;
   const hint = ruleHint(kind);
+  // SPEC 8b: the trigger with − and + beside its field (steps of 0.05×; main.ts writes the step into the field).
+  const stepper =
+    `<div class="stepper"><button type="button" class="stepbtn" data-threshold-step="-1" aria-label="Lower the trigger by 0.05">−</button>` +
+    `${num("threshold")}<button type="button" class="stepbtn" data-threshold-step="1" aria-label="Raise the trigger by 0.05">+</button></div>`;
+  // SPEC 8b: the expiry as three segments; radio buttons named "days" in a group with the field's id.
+  const days =
+    `<div class="segments" id="days" role="radiogroup" aria-labelledby="dayslabel">` +
+    [1, 3, 7].map((n) => `<label class="segment"><input type="radio" name="days" id="days-${n}" value="${n}"${n === draft.days ? " checked" : ""}><span>${n}${n === 1 ? " day" : " days"}</span></label>`).join("") +
+    `</div>`;
   return (
-    i.heading("Configure rule", "", demo ? "A preview with the sample account. Load your own account to arm a rule on chain." : "") +
+    i.heading("Your rule", demo ? `<p class="samplechip">Preview with the sample</p>` : "") +
     i.snapshot +
-    // Review H12, REPORT-H6 H31: limits with the signed values below; beside them the consequence,
-    // the worst case, then permission and deployment; last the reason and the button across both.
-    `<div class="rulegrid"><div class="rulecol"><section class="panel"><div class="phead">${icon("sliders")}<h2>Execution limits</h2></div><form id="ruleform" novalidate><div class="fields">` +
-    label("threshold", "Trigger (buffer below, × maintenance)", num("threshold")) +
+    // SPEC 8b: the dark area (consequence, scale, the sentence on liquidation), the form, the two cards, "What you
+    // sign" (on the page from 900 px, a row that opens it as a sheet below), the reason and the buttons.
+    `<div class="rulepage"><div class="ruleright"><section class="rulesum" aria-label="Consequence"><div id="summary">${summaryHtml(ok, draft.days, i.legs)}</div>` +
+    `<div id="rulescale">${ruleScaleHtml(ok, i.account, i.opening)}</div><p class="cannotprevent">${CANNOT_PREVENT}</p></section>` +
+    `<div class="rulecards"><section class="card aftersale"><h2>After a sale</h2><div id="aftersale">${afterSaleHtml(ok, i.account, i.opening, i.opts, kind)}</div></section>` +
+    `<section class="card worstcard"><h2>Worst accepted fill</h2><div id="worst">${worstHtml(ok, i.account, i.opening, i.opts, kind)}</div></section></div>` +
+    `<section class="whatsign" aria-labelledby="signtitle"><h2 id="signtitle">What you sign</h2><h3>Limits enforced by Breaker</h3><div id="limits">${limitsHtml(ok, i.accountName, draft.days, kind)}</div>` +
+    `<h3>Permission you grant on Phoenix</h3>${permissionLinesHtml(l?.symbol)}${deploymentRowHtml(i.deployment)}</section>` +
+    `<button type="button" class="signrowbtn" id="whatyousign">What you sign</button></div>` +
+    `<div class="ruleleft"><section class="ruleformcard" aria-label="Execution limits"><form id="ruleform" novalidate><div class="fields">` +
+    label("threshold", "Trigger (buffer below, × maintenance)", stepper) +
     label(
       "symbol",
       "Position to reduce",
@@ -201,17 +255,12 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
     label("min", `Minimum fill${symbolUnit ? ` (${symbolUnit})` : ""}`, num("min")) +
     label("limit", limitText, num("limit")) +
     wide("limit") +
-    label("days", "Expires after", `<select name="days" id="days">${[1, 3, 7].map((n) => `<option value="${n}" ${n === draft.days ? "selected" : ""}>${n}${n === 1 ? " day" : " days"}</option>`).join("")}</select>`) +
+    `<div class="field"><div class="daysfield"><span class="dayslabel" id="dayslabel">Expires after</span>${days}</div></div>` +
     `</div>${notes.rest ? `<details class="about"><summary>About these limits</summary><p>${notes.rest}</p>${notes.why ? `<p>${notes.why}</p>` : ""}</details>` : ""}</form></section>` +
-    signedLimits(limitsHtml(ok, i.accountName, draft.days, kind)) +
-    `</div><div class="rulecol"><section class="summary"><div class="caption">Consequence</div><div id="summary">${summaryHtml(ok, draft.days, i.legs)}</div></section>` +
-    `<div class="warning"><b>Worst accepted fill</b><div id="worst">${worstHtml(ok, i.account, i.opening, i.opts, kind)}</div></div>` +
-    permission(l?.symbol) +
-    deploymentBlock(i.deployment) +
-    `</div><div class="signrow signbar"><small class="reason" id="reason">${esc(error || blocker || i.busy || hint)}</small><div class="btnrow">${action}</div>` +
+    `<div class="signrow signbar"><small class="reason" id="reason">${esc(error || blocker || i.busy || hint)}</small><div class="btnrow">${action}</div>` +
     // H97: on the account page only; the demo button signs and spends nothing.
     (demo ? "" : `<p class="note armcost">${esc(ARM_COST)}</p>`) +
-    `</div><div id="error" class="error" role="status"></div></div>` +
+    `</div><div id="error" class="error" role="status"></div></div></div>` +
     i.footer
   );
 }

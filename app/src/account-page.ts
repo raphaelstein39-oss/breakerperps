@@ -106,12 +106,17 @@ const at = (v: number) => `${Math.round(Math.min(100, Math.max(0, (v / SCALE_TOP
  * label and value ("Proposed trigger" or, for an armed rule, "Your trigger"), the buffer now as a dot (at its end
  * above 4x).
  */
-export function bufferScale(now: number, trigger: number, phase: "proposed" | "armed"): string {
+export function bufferScale(now: number, trigger: number, phase: "proposed" | "armed", nowLabel = false): string {
   const labelAt = `${Math.min(80, Math.max(20, (trigger / SCALE_TOP) * 100))}%`;
+  // The rule page (SPEC 8b) names the dot "Now" with its value, below the track at the dot (kept clear of the left end's label).
+  const nowAt = `${Math.min(88, Math.max(55, (now / SCALE_TOP) * 100))}%`;
+  const ends = nowLabel
+    ? `<p class="scaleends"><span>Liquidation level 1.00×</span><span class="scalenow" style="left:${nowAt}">Now ${ratio(now)}</span></p>`
+    : `<p class="scaleends"><span>Liquidation level 1.00×</span><span>${SCALE_TOP}×</span></p>`;
   return (
     `<div class="scale"><p class="scaletop"><span class="scaletriglabel" style="left:${labelAt}">${phase === "armed" ? "Your" : "Proposed"} trigger ${ratio(trigger)}</span></p>` +
     `<div class="scaletrack"><i class="scalezone" style="width:${at(1)}"></i><i class="scaletrig" style="left:${at(trigger)}"></i><i class="scaledot" style="left:${at(now)}"></i></div>` +
-    `<p class="scaleends"><span>Liquidation level 1.00×</span><span>${SCALE_TOP}×</span></p></div>`
+    `${ends}</div>`
   );
 }
 

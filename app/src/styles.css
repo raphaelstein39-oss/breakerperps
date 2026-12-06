@@ -1049,3 +1049,105 @@ dialog/* H112: the title takes the focus when the window opens; it is not a cont
   .cmp>.stepnow{grid-column:2;grid-row:2}
   .cmp>.colat,.cmp>.cmpcards,.cmp>.cmpgrid{grid-column:1 / -1}
 }
+
+/* App layout (SPEC 8b), the rule page. The dark area (consequence, scale, the sentence on liquidation), the form as
+   one card of rows (label left, control right), the cards "After a sale" (pale green) and "Worst accepted fill"
+   (critical background), "What you sign" (on the page from 900 px; below that a row that opens it as a sheet), the
+   reason and the buttons. Two columns from 1100 px: the form left, the dark area, the cards and "What you sign"
+   right. Every field, hint and check of screen 2 stays. */
+.rulepage{display:flex;flex-direction:column;gap:12px;margin:12px 0 20px}
+.ruleleft,.ruleright{display:contents}
+.rulesum{order:1}.ruleformcard{order:2}.rulecards{order:3}.whatsign,.signrowbtn{order:4}.rulepage .signbar{order:5}.rulepage .error{order:6}
+main:has(.rulepage) .heading h1{font-size:clamp(26px,3vw,34px);letter-spacing:-.03em}
+.rulepage :is(h2,h3,p){margin:0}
+.heading .samplechip{display:inline-block;align-self:center;padding:3px 12px;border-radius:999px;background:var(--diff-bg);color:var(--diff-text);font-size:14px;font-weight:600;white-space:nowrap}
+.rulesum{background:var(--dark-0);color:var(--on-dark);border-radius:18px;padding:18px 18px 16px}
+.rulesum :focus-visible{outline-color:var(--with)}
+.rulesum .phrase{margin:0 0 8px;font-size:22px;line-height:1.25;letter-spacing:-.02em}
+.rulesum .consequence{margin:0 0 6px;font-size:16px;color:var(--on-dark-2)}
+.rulesum .consequence b{color:var(--on-dark)}
+.rulesum .scale{margin-top:14px}
+.rulesum .scaleends{position:relative;min-height:22px}
+.scaleends .scalenow{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap;color:var(--with)}
+.cannotprevent{margin-top:12px;font-size:16px;color:var(--on-dark-2)}
+
+.ruleformcard{background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.ruleformcard .fields{display:block}
+.ruleformcard .fields .field{display:block;border-top:1px solid var(--hover-bg)}
+.ruleformcard .fields .field:first-child{border-top:0}
+.ruleformcard .fields .field>label,.daysfield{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;min-height:60px;padding:8px 16px;font-size:16px;color:var(--text)}
+.ruleformcard .fields .field>label>input,.ruleformcard .fields .field>label>select{margin:0;width:128px;text-align:right}
+.ruleformcard .fields .field>label>select{width:auto;min-width:128px;max-width:min(52vw,260px);text-align:left}
+.ruleformcard .fields .fielderror{grid-column:1 / -1}
+.ruleformcard .fields .fielderror:empty{display:none}
+.ruleformcard .fieldwide{margin:0;padding:0 16px 12px}
+.stepper{display:flex;align-items:center;gap:6px}
+.ruleformcard .stepper input{width:84px;margin:0;text-align:center}
+.stepbtn{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--btn-line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;font-size:20px;font-weight:500;cursor:pointer}
+.stepbtn:hover{background:var(--hover-bg)}
+.stepbtn:active{background:var(--press-bg)}
+.stepbtn:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.dayslabel{font-size:16px}
+.segments{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:12px;background:var(--press-bg)}
+.segment{position:relative;display:block}
+.segment input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.segment span{display:grid;place-items:center;min-height:44px;padding:0 10px;border-radius:9px;font-size:16px;font-weight:600;white-space:nowrap;color:var(--text)}
+.segment input:hover+span{background:var(--tab-hover)}
+.segment input:active+span{background:var(--tab-press)}
+.segment input:checked+span{background:var(--primary);color:var(--on-primary)}
+.segment input:focus-visible+span{outline:2px solid var(--primary);outline-offset:2px}
+.ruleformcard .about{margin:0;padding:0 16px;border-top:1px solid var(--hover-bg)}
+.ruleformcard .about summary{display:flex;align-items:center;min-height:48px;line-height:1.3;font-size:16px;font-weight:650;color:var(--diff-text);list-style:none}
+.ruleformcard .about summary::-webkit-details-marker{display:none}
+.ruleformcard .about summary:hover{color:var(--link-hover)}
+.ruleformcard .about p{padding-bottom:12px}
+
+.rulecards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+.rulecards .card{border-radius:18px;padding:14px 16px;border:0}
+.rulecards h2{font-size:16px;font-weight:650}
+.rulecards .big{font-size:30px;font-weight:700;letter-spacing:-.03em;line-height:1.15;font-variant-numeric:tabular-nums}
+.rulecards p:not(.big){font-size:16px}
+.aftersale{background:var(--diff-bg);color:var(--diff-text)}
+.worstcard{background:var(--critical-bg);color:var(--critical)}
+
+.whatsign{display:none}
+.whatsign h2{font-size:18px}
+.whatsign h3,#dialog h3{margin:16px 0 6px;font-size:16px;font-weight:650}
+.signlines{list-style:none;margin:8px 0;padding:0}
+.signlines li{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--hover-bg);font-size:16px;line-height:1.4}
+.signlines li svg{flex:none;width:20px;height:20px;margin-top:1px}
+.signlines li.yes svg{color:var(--diff-text)}
+.signlines li.caution svg{color:var(--trigger-light)}
+.deployrow{border-top:1px solid var(--hover-bg)}
+.deployrow summary{display:flex;align-items:center;min-height:48px;font-weight:650;color:var(--diff-text);cursor:pointer}
+.deployrow summary:hover{color:var(--link-hover)}
+.deployrow summary:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:4px}
+.signrowbtn{display:flex;align-items:center;width:100%;min-height:52px;padding:0 18px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--text);font:inherit;font-size:16px;font-weight:650;text-align:left;cursor:pointer}
+.signrowbtn:hover{background:var(--hover-bg)}
+.signrowbtn:active{background:var(--press-bg)}
+.signrowbtn:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.rulepage .signbar{margin:0;padding:12px 16px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
+.rulepage .error:empty{display:none}
+
+@media (max-width:899px){
+  /* "What you sign" as a sheet from the bottom: the confirm step before the wallet and the row's view. */
+  #dialog{position:fixed;inset:auto 0 0 0;width:100%;max-width:none;max-height:88vh;margin:0;border-radius:18px 18px 0 0;overflow:auto;padding:20px 20px calc(20px + env(safe-area-inset-bottom))}
+  #dialog.howdialog{inset:auto;margin:auto;border-radius:14px;max-height:calc(100vh - 24px)}
+}
+
+@media (min-width:900px){
+  .rulepage{gap:16px;margin:20px 0 24px}
+  .rulesum{border-radius:20px;padding:22px 24px 20px}
+  .rulesum .phrase{font-size:26px}
+  .rulecards{gap:16px}
+  .rulecards .card{padding:18px 20px}
+  .whatsign{display:block;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:20px 24px 8px}
+  .signrowbtn{display:none}
+}
+
+@media (min-width:1100px){
+  .rulepage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px;align-items:start}
+  .ruleleft,.ruleright{display:flex;flex-direction:column;gap:16px;min-width:0}
+  .ruleleft{grid-column:1;grid-row:1}
+  .ruleright{grid-column:2;grid-row:1}
+}

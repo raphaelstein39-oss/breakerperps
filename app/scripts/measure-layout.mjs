@@ -89,14 +89,30 @@ const PAGES = [
 async function ruleScreenChecks(page, vp) {
   return page.evaluate((w) => {
     const out = [];
-    const block = (title) => {
-      const h = [...document.querySelectorAll("main h2, main .caption, main .warning > b")].find((e) => e.textContent.trim() === title);
-      const b = h?.closest(".panel, .summary, .warning");
-      if (!b) out.push(`no block "${title}"`);
-      return b ? b.getBoundingClientRect() : null;
+    // H25 ledger (SPEC 8b "Rule page", replaces the panels "Execution limits", "Consequence", "Limits enforced by
+    // Breaker", "Permission", "Deployment" of screen 2): the dark area, the form card, the cards "After a sale" and
+    // "Worst accepted fill", "What you sign" (on the page from 900 px, a row below), the bar with reason and buttons.
+    const box = (sel, name) => {
+      const el = document.querySelector(sel);
+      const r = el && el.offsetParent !== null ? el.getBoundingClientRect() : null;
+      if (!r) out.push(`no visible ${name}`);
+      return r;
     };
-    const exec = block("Execution limits"), lim = block("Limits enforced by Breaker"), cons = block("Consequence"), worst = block("Worst accepted fill");
-    const perm = block("Permission you grant on Phoenix"), dep = block("Deployment");
+    const h1 = document.querySelector("main h1")?.textContent.trim();
+    if (h1 !== "Your rule") out.push(`the title is ${JSON.stringify(h1)}, not "Your rule"`);
+    const sum = box("main .rulesum", "dark area"), exec = box("#ruleform", "form");
+    const after = box("main .aftersale", 'card "After a sale"'), worst = box("main .worstcard", 'card "Worst accepted fill"');
+    const sign = w >= 900 ? box("main .whatsign", '"What you sign"') : box("#whatyousign", 'row "What you sign"');
+    if (w >= 900 && document.querySelector("#whatyousign")?.offsetParent) out.push('the row "What you sign" shows beside the block from 900 px');
+    if (w < 900 && document.querySelector("main .whatsign")?.offsetParent) out.push('"What you sign" stands on the page below 900 px (it opens as a sheet)');
+    const sumText = document.querySelector("main .rulesum")?.textContent ?? "";
+    if (!sumText.trim().endsWith("A rule cannot prevent liquidation in every price path.")) out.push('the dark area does not end with "A rule cannot prevent liquidation in every price path."');
+    for (const want of ["Your trigger", "Now ", "Liquidation level 1.00×"]) if (!sumText.includes(want)) out.push(`the dark area's scale lacks "${want}"`);
+    if ((document.querySelector("main")?.textContent ?? "").includes("An armed rule cannot prevent")) out.push('the sentence on liquidation stands twice ("An armed rule cannot prevent")');
+    const steps = [...document.querySelectorAll("[data-threshold-step]")].map((b) => b.getBoundingClientRect());
+    if (steps.length !== 2 || steps.some((r) => r.width < 44 || r.height < 44)) out.push("the trigger has no − and + buttons of 44 px");
+    const segs = [...document.querySelectorAll("#days .segment")].map((l) => l.textContent.trim());
+    if (segs.join("|") !== "1 day|3 days|7 days") out.push(`the expiry is not three segments 1 day, 3 days, 7 days: ${segs.join("|")}`);
     const reasonEl = document.querySelector("#reason"), arm = document.querySelector("#arm");
     const bar = reasonEl?.parentElement?.getBoundingClientRect();
     if (!reasonEl?.textContent || !arm || !bar) out.push("no reason line with the button");
@@ -143,28 +159,22 @@ async function ruleScreenChecks(page, vp) {
         else if (t && sy && mx && !(o.r.top >= Math.max(t.r.bottom, sy.r.bottom) - 1 && o.r.bottom <= mx.r.top + 1)) out.push(`${what} is not between the row with Trigger and Position to reduce and the next row`);
       }
     }
-    if (!exec || !lim || !cons || !worst || !perm || !bar || !arm) return out;
+    if (!exec || !sum || !after || !worst || !sign || !bar || !arm) return out;
     const near = (a, b, tol = 26) => Math.abs(a - b) <= tol;
     const btn = arm.getBoundingClientRect(), reason = reasonEl.getBoundingClientRect();
-    // Before H12 the deployment rows sat inside "Limits enforced by Breaker": measure that block then, so the other checks still run.
-    const depAt = dep ?? lim;
+    if (!(near(after.top, worst.top, 2) && after.right <= worst.left)) out.push('"After a sale" and "Worst accepted fill" do not stand side by side');
+    if (!(reason.bottom <= btn.top + 1 || reason.right <= btn.left)) out.push("the reason does not stand before the buttons");
     // H25 (SPEC 8b): two columns where they fit, a content area of about 780 px; beside the 232 px sidebar that
-    // is a window of 1100 px (was 1024 px without the sidebar; ledger, REPORT-H25).
+    // is a window of 1100 px (was 1024 px without the sidebar; ledger, REPORT-H25). Left the form and the bar;
+    // right the dark area, the cards and "What you sign".
     if (w >= 1100) {
-      if (!(near(lim.top, exec.bottom) && near(lim.left, exec.left, 2))) out.push('"Limits enforced by Breaker" is not directly below "Execution limits"');
-      if (!(cons.left >= exec.right && near(cons.top, exec.top))) out.push('"Consequence" is not to the right of "Execution limits"');
-      if (!(near(worst.top, cons.bottom) && near(worst.left, cons.left, 2))) out.push('"Worst accepted fill" is not directly below "Consequence"');
-      // REPORT-H6 H31 (SPEC 8.2 draft 17) replaces H12's row of two: Permission and Deployment stand in the
-      // right column under "Worst accepted fill", one below the other.
-      for (const [name, r] of [["Permission", perm], ["Deployment", depAt]])
-        if (!(near(r.left, worst.left, 1) && near(r.right, worst.right, 1))) out.push(`${name} is not in the right column under "Worst accepted fill"`);
-      if (!(perm.top >= worst.bottom - 1 && depAt.top >= perm.bottom - 1)) out.push('Permission and Deployment do not stand below "Worst accepted fill", in that order');
-      if (!(near(bar.left, exec.left, 2) && near(bar.right, cons.right, 2) && bar.top >= Math.max(lim.bottom, depAt.bottom))) out.push("the reason and button bar does not span the page below both columns");
-      if (!(reason.left < btn.left && near(btn.right, bar.right, 24))) out.push("the bar does not have the reason on the left and the button on the right");
-    }
-    if (w <= 650) {
-      const order = [["Execution limits", exec], ["Limits enforced by Breaker", lim], ["Consequence", cons], ["Worst accepted fill", worst], ["Permission you grant on Phoenix", perm], ["Deployment", depAt], ["the button", btn]];
-      for (let k = 1; k < order.length; k++) if (order[k][1].top < order[k - 1][1].bottom - 1) out.push(`on a phone, ${order[k][0]} is not below ${order[k - 1][0]}`);
+      if (!(sum.left >= exec.right && near(sum.top, exec.top, 30))) out.push("the dark area is not to the right of the form, at its top");
+      if (!(after.top >= sum.bottom - 1 && near(after.left, sum.left, 2) && near(worst.right, sum.right, 2))) out.push("the cards do not stand under the dark area in the right column");
+      if (!(sign.top >= worst.bottom - 1 && near(sign.left, sum.left, 2) && near(sign.right, sum.right, 2))) out.push('"What you sign" is not under the cards in the right column');
+      if (!(bar.top >= exec.bottom - 1 && near(bar.left, exec.left, 20) && bar.right <= sum.left)) out.push("the reason and buttons do not stand under the form in the left column");
+    } else {
+      const order = [["the dark area", sum], ["the form", exec], ["the cards", after], ['"What you sign"', sign], ["the buttons", btn]];
+      for (let k = 1; k < order.length; k++) if (order[k][1].top < order[k - 1][1].bottom - 1) out.push(`${order[k][0]} is not below ${order[k - 1][0]}`);
     }
     return out;
   }, vp.width);
@@ -1130,7 +1140,8 @@ async function chartOverlaps(page) {
 /** REPORT-H6 H31 (SPEC 8.2 draft 17): the worst accepted outcome has no red left edge. Returns failures. */
 async function worstEdge(page) {
   return page.evaluate(() => {
-    const worst = [...document.querySelectorAll("main .warning > b")].find((e) => e.textContent.trim() === "Worst accepted fill")?.parentElement;
+    // H25 ledger (SPEC 8b): the card "Worst accepted fill" (was the warning block with a bold caption).
+    const worst = document.querySelector("main .worstcard");
     if (!worst) return ['no block "Worst accepted fill"'];
     const cs = getComputedStyle(worst);
     return parseFloat(cs.borderLeftWidth) > 0 && cs.borderLeftStyle !== "none" ? [`"Worst accepted fill" has a ${cs.borderLeftWidth} left edge`] : [];
@@ -1429,6 +1440,42 @@ for (const vp of VIEWPORTS) {
       const t = await page.evaluate(() => document.querySelector("main")?.textContent ?? "");
       if (!t.includes("mainnet values, read from chain on 2 December 2026")) fail(where, 'price cap source is not "mainnet values, read from chain on 2 December 2026"');
       if (!t.includes("Permission you grant on Phoenix")) fail(where, 'no heading "Permission you grant on Phoenix"');
+      // SPEC 8b: on the sample the main button is "Load your account to arm" and opens the address form.
+      const main = await page.evaluate(() => document.querySelector("#loadtoarm")?.textContent.trim() ?? null);
+      if (main !== "Load your account to arm") fail(where, `the sample's main button is ${JSON.stringify(main)}`);
+      // SPEC 8b: − and + move the trigger by 0.05 and the dark area follows.
+      await page.click('[data-threshold-step="1"]');
+      const up = await page.evaluate(() => ({ v: document.querySelector("#threshold").value, s: document.querySelector("#summary").textContent }));
+      if (up.v !== "2.25" || !up.s.includes("below 2.25×")) fail(where, `+ gives ${JSON.stringify(up.v)}, the dark area ${up.s.includes("below 2.25×") ? "follows" : "does not follow"}`);
+      await page.click('[data-threshold-step="-1"]');
+      const down = await page.evaluate(() => document.querySelector("#threshold").value);
+      if (down !== "2.20") fail(where, `− after + gives ${JSON.stringify(down)}, not "2.20"`);
+      // SPEC 8b: a segment of the expiry changes the date the page shows.
+      await page.click("label[for=days-1], #days .segment:first-child");
+      const until = await page.evaluate(() => document.querySelector("#summary").textContent.match(/Until (\S+)/)?.[1] ?? "");
+      const today = new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
+      if (until !== today) fail(where, `after "1 day" the dark area says until ${until}, not ${today}`);
+      // SPEC 8b: below 900 px the row "What you sign" opens a sheet that asks nothing; closing changes nothing.
+      if (vp.width < 900) {
+        await page.click("#whatyousign");
+        const sheet = await page.evaluate(() => {
+          const d = document.querySelector("#dialog");
+          const r = d.getBoundingClientRect();
+          return { open: d.open, title: d.querySelector("h2")?.textContent.trim(), bottom: Math.round(r.bottom), width: Math.round(r.width), vh: innerHeight, vw: document.documentElement.clientWidth,
+            asks: !!d.querySelector("[data-sign], #confirmDemo"), perm: d.textContent.includes("Permission you grant on Phoenix"), dep: !!d.querySelector(".deployrow") };
+        });
+        if (!sheet.open || sheet.title !== "What you sign") fail(where, 'the row "What you sign" does not open it');
+        else {
+          if (!(Math.abs(sheet.bottom - sheet.vh) <= 1 && Math.abs(sheet.width - sheet.vw) <= 1)) fail(where, `"What you sign" is not a sheet at the bottom (${sheet.width}×… ending at ${sheet.bottom} of ${sheet.vh})`);
+          if (sheet.asks) fail(where, 'the sheet opened from the row has a button that arms or asks the wallet');
+          if (!sheet.perm || !sheet.dep) fail(where, "the sheet lacks the permission or the deployment row");
+          for (const f of await plainChecks(page)) fail(`${where} sheet`, f);
+          await page.click("#cancelDialog");
+          const after = await page.evaluate(() => ({ open: document.querySelector("#dialog").open, hash: location.hash }));
+          if (after.open || after.hash !== "#rule") fail(where, `closing the sheet leaves ${after.open ? "it open" : after.hash}`);
+        }
+      }
+      await open(page, "#rule");
     }
     await page.screenshot({ path: join(screens, `${vp.name}-${pg.name}.png`), fullPage: true });
     // H25 ledger (SPEC 8b): the run with the checkbox "Show the effect of the proposed rule" switched on is gone
@@ -1550,6 +1597,13 @@ for (const vp of VIEWPORTS) {
     const dlg = await page.evaluate(() => document.querySelector("#dialog")?.textContent ?? "");
     if (!/Nothing is signed or sent, and no wallet is asked/.test(dlg)) fail(`${vp.name} flow`, "the demo confirm step does not say it is local");
     if (!dlg.includes("Permission you grant on Phoenix")) fail(`${vp.name} flow`, 'the confirm step has no heading "Permission you grant on Phoenix"');
+    // SPEC 8b: at every arming "What you sign" opens before the wallet; below 900 px as a sheet from the bottom.
+    const confirm = await page.evaluate(() => {
+      const d = document.querySelector("#dialog"), r = d.getBoundingClientRect();
+      return { title: d.querySelector("h2")?.textContent.trim(), bottom: Math.round(r.bottom), width: Math.round(r.width), vh: innerHeight, vw: document.documentElement.clientWidth };
+    });
+    if (confirm.title !== "What you sign") fail(`${vp.name} flow`, `the confirm step is titled ${JSON.stringify(confirm.title)}, not "What you sign"`);
+    if (vp.width < 900 && !(Math.abs(confirm.bottom - confirm.vh) <= 1 && Math.abs(confirm.width - confirm.vw) <= 1)) fail(`${vp.name} flow`, "on the phone the confirm step is not a sheet at the bottom");
     for (const w of await wordFindings(page)) fail(`${vp.name} flow confirm`, w);
     // REPORT-H12 task 6 (H66), SPEC 8 (draft 27): the sentences of the dialog before signing are body
     // text; the text sizes are checked while it is open (plainChecks reads an open dialog's text).
@@ -1734,7 +1788,9 @@ for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", wi
     // stress test and the comparison. The stress test opens the dialog with "Load your account"; the
     // comparison has no control for it below 700 px, so that case is not run there (REPORT-H15).
     // H25 (SPEC 8b Navigation): from 900 px "Load your account" stands at the sidebar's foot on every page.
-    const opener = (await page.locator("#accountlink").isVisible()) ? "#accountlink" : (await page.locator("#openyouraccount").isVisible()) ? "#openyouraccount" : (await page.locator("#navopenaccount").isVisible()) ? "#navopenaccount" : null;
+    // H25 ledger (SPEC 8b "Rule page"): on the sample the rule page's main button "Load your account to arm" opens the
+    // address form; it replaces the rule page's "Load your account" below 700 px (said once).
+    const opener = (await page.locator("#accountlink").isVisible()) ? "#accountlink" : (await page.locator("#openyouraccount").isVisible()) ? "#openyouraccount" : (await page.locator("#navopenaccount").isVisible()) ? "#navopenaccount" : (await page.locator("#loadtoarm").isVisible()) ? "#loadtoarm" : null;
     // H99 (SPEC 8 "Said once", draft 33): below 700 px the rule and activity pages carry "Load your account"
     // where the breadcrumb is not shown, so the check applies to the stress test, the rule page and the
     // activity page again. The comparison gets no control below 700 px (owner, Nachtrag 24; SPEC draft 34,

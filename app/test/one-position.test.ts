@@ -111,10 +111,11 @@ test("H14c: a trigger the opening scenario never reaches, and an invalid trigger
 
 test("H14b: a position with nothing open is not named; the screen leaves out the position the rule reduces", () => {
   expect(consequence(ethRule(), [SOL, leg("BTC", 1, 0n, 4, 90_000)]).join(" ")).not.toContain("BTC");
-  const t = text(screen([SOL, ETH], "2.2").html);
-  // H11 task 3 renamed the block; the end of the slice must exist, or the slice would run to the page's end.
-  expect(t.indexOf("Worst accepted fill")).toBeGreaterThan(t.indexOf("Consequence"));
-  const summary = t.slice(t.indexOf("Consequence"), t.indexOf("Worst accepted fill"));
+  const html = screen([SOL, ETH], "2.2").html;
+  // H25 ledger (SPEC 8b "Rule page"): the consequence is the page's dark area without the caption "Consequence";
+  // the slice is its #summary (was the text from "Consequence" to "Worst accepted fill").
+  expect(html).toContain('<div id="summary">');
+  const summary = text(html.split('<div id="summary">')[1]!.split('</div><div id="rulescale">')[0]!);
   expect(summary).toContain("Your 2.26 SOL long stays as it is.");
   expect(summary).not.toContain("ETH long stays as it is");
 });
@@ -139,20 +140,20 @@ const element = (html: string, from: number): string => {
   }
   throw new Error("unclosed element");
 };
-test("H31: Permission and Deployment in the right column, under the worst accepted outcome", () => {
+// H25 ledger (SPEC 8b "Rule page", replaces H31's two columns of panels): "What you sign" holds the signed rows,
+// the permission and the deployment row, after the cards "After a sale" and "Worst accepted fill"; from 1100 px it
+// stands in the right column (CSS), below 900 px it opens as a sheet. Nothing of it stands in the form.
+test("H31, H25: What you sign after the worst accepted fill, with the permission before the deployment, outside the form", () => {
   const { html } = screen([SOL, ETH], "2.2");
-  const first = html.indexOf('<div class="rulecol">');
-  const second = html.indexOf('<div class="rulecol">', first + 1);
-  expect(second).toBeGreaterThan(first);
-  const left = element(html, first);
-  const right = element(html, second);
-  const worst = right.indexOf("Worst accepted fill");
-  const perm = right.indexOf("<h2>Permission you grant on Phoenix</h2>");
-  const dep = right.indexOf("<h2>Deployment</h2>");
+  const worst = html.indexOf("<h2>Worst accepted fill</h2>");
+  const sign = html.indexOf('<h2 id="signtitle">What you sign</h2>');
+  const perm = html.indexOf("<h3>Permission you grant on Phoenix</h3>");
+  const dep = html.indexOf("<summary>Deployment</summary>");
   expect(worst).toBeGreaterThan(-1);
-  expect(perm).toBeGreaterThan(worst);
+  expect(sign).toBeGreaterThan(worst);
+  expect(perm).toBeGreaterThan(sign);
   expect(dep).toBeGreaterThan(perm);
-  expect(left).not.toContain("<h2>Permission you grant on Phoenix</h2>");
+  expect(html.split('<form id="ruleform"')[1]!.split("</form>")[0]).not.toContain("Permission you grant on Phoenix");
 });
 
 // REPORT-H11 task 7 (H60), SPEC 8.2 (draft 25): the permission block opens with one plain sentence,
@@ -160,10 +161,12 @@ test("H31: Permission and Deployment in the right column, under the worst accept
 // sentences are body text (16 px): paragraphs without the note class.
 test("H60: the permission block opens with the plain sentence", () => {
   const { html } = screen([SOL, ETH], "2.2");
-  const block = html.slice(html.indexOf("<h2>Permission you grant on Phoenix</h2>"));
+  // H25 ledger (SPEC 8b): the permission is a part of "What you sign" under an h3 (was a panel with an h2); its
+  // terms are lines with a check or caution mark, and the deployment row follows it.
+  const block = html.slice(html.indexOf("<h3>Permission you grant on Phoenix</h3>"));
   const body = block.slice(0, block.indexOf("</section>"));
   expect(body).toMatch(
-    /^<h2>Permission you grant on Phoenix<\/h2><\/div><p class="permtext">You allow an address that only the Breaker program can sign for to place one order for this wallet, until the rule expires\.<\/p><ul>(<li>[^<]*<\/li>)+<\/ul><p class="permtext">Phoenix calls this position authority\.<\/p>$/,
+    /^<h3>Permission you grant on Phoenix<\/h3><p class="permtext">You allow an address that only the Breaker program can sign for to place one order for this wallet, until the rule expires\.<\/p><ul class="signlines">(<li class="(yes|caution)"><svg[^]*?<\/svg><span>[^<]*<\/span><\/li>)+<\/ul><p class="permtext">Phoenix calls this position authority\.<\/p><details class="deployrow">/,
   );
   expect(html).not.toContain("Position authority for a one-time delegate address");
   expect(body).not.toContain('class="note"');
@@ -176,9 +179,10 @@ test("H60: the permission block opens with the plain sentence", () => {
 const paragraphs = (html: string) => [...html.matchAll(/<(p|small|li|div)[^>]*>([^<]*(?:<(?!\/?(p|small|li|div)\b)[^>]*>[^<]*)*)<\/\1>/g)].map((m) => text(m[2]!).trim());
 test("H56: the worst accepted fill, under that name, in the opening scenario", () => {
   const { html, input } = screen([SOL, ETH], "2.2");
-  expect(html).toContain("<b>Worst accepted fill</b>");
+  // H25 ledger (SPEC 8b): the card "Worst accepted fill" (an h2; was a bold caption in the warning block).
+  expect(html).toContain("<h2>Worst accepted fill</h2>");
   expect(html).not.toContain("Worst accepted outcome");
-  const worst = text(html.slice(html.indexOf('<div id="worst">'), html.indexOf("</div></div>", html.indexOf('<div id="worst">'))));
+  const worst = text(html.slice(html.indexOf('<div id="worst">'), html.indexOf("</div></section>", html.indexOf('<div id="worst">'))));
   expect(worst).toContain(`Scenario: “${input.opening.label}”.`);
 });
 
@@ -265,7 +269,8 @@ test("H74: a stored factor above 50% is named in the dated bracket, the cap uses
 // H97 (SPEC 8.2, draft 32): at the button, the cost of arming; on the account page only.
 test("H94/H97: the Deployment block opens with the warning sentence; the arming cost stands at the button", () => {
   const { html, input } = screen([SOL, ETH], "2.2");
-  expect(html).toContain("<h2>Deployment</h2></div><p class=\"permtext\">This site and this program are new, so your wallet may show a warning before you sign.");
+  // H25 ledger (SPEC 8b): the deployment block is a row in "What you sign" that opens it (was a panel).
+  expect(html).toContain("<summary>Deployment</summary><p class=\"permtext\">This site and this program are new, so your wallet may show a warning before you sign.");
   const bar = html.slice(html.indexOf('<div class="signrow signbar">'));
   expect(bar.indexOf('<p class="note armcost">Besides the transaction fee, arming pays rent')).toBeGreaterThan(bar.indexOf('id="arm"'));
   const demo = ruleScreenHtml({ ...input, kind: "demo" });

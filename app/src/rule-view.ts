@@ -160,4 +160,26 @@ export function gateInputFor(s: GateState): GateInput {
   };
 }
 
+/**
+ * SPEC 8b "Rule page": the trigger's − and + buttons move it by 0.05× from what the field holds, in whole
+ * hundredths, and write the result back into the field (main.ts dispatches the field's input event, so the
+ * form's own parsing, checks and "typed" bookkeeping run as for typing). No clamp of its own: a trigger at or
+ * below 1.00× is reported by the form's check as today. A field that does not hold a number is left alone.
+ */
+export function stepThreshold(text: string, dir: 1 | -1): string | null {
+  const t = text.trim();
+  if (!/^\d+(\.\d+)?$/.test(t)) return null;
+  const hundredths = Math.round(Number(t) * 100) + dir * 5;
+  return (hundredths / 100).toFixed(2);
+}
+
+/**
+ * The form field an input event comes from. The expiry's three segments are radio buttons named "days" with
+ * their own ids ("days-3"), so the field is the control's name; the other fields have name and id alike.
+ */
+export function fieldOf(t: { id: string; name?: string }): Field | null {
+  const key = t.name || t.id;
+  return (["threshold", "symbol", "max", "min", "limit", "days"] as const).find((f) => f === key) ?? null;
+}
+
 export { priceLimitLine, utc };

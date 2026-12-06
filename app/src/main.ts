@@ -44,7 +44,7 @@ import { riskTierText } from "./wording";
 import { demoArm, demoArmedState, demoAttempt, demoRevoke, demoStatusLines, type DemoState, newestFirst } from "./demo-activity";
 import { deploymentRecord } from "./deployment-record";
 import { deploymentStatus, lotUnits, traderAccountCheck, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
-import { breakerLimits, gateInputFor, parseWithField, PHOENIX_GRANTS, reviewBlocker, walletBlocker, type Field } from "./rule-view";
+import { breakerLimits, fieldOf, gateInputFor, parseWithField, reviewBlocker, stepThreshold, walletBlocker, type Field } from "./rule-view";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
 import { connectFailureText, createConnections, createWaitLine, DIALOG_WAITLINE, noWalletLine, noWalletNote, paintWaitLine, type LineState } from "./wallet-wait";
 
@@ -55,7 +55,7 @@ import { liveActivityHtml } from "./live-activity";
 import { decimalField } from "./decimal";
 import { blockerWhileLoading, loadingPageHtml, pageWhenOpening, showsLoading } from "./loading";
 import { layoutEvents } from "./events-layout";
-import { accountDraft, minFollowingMax, choicesHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, refreshedDraft, whileRisksRead, blockerWhileRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
+import { accountDraft, afterSaleHtml, minFollowingMax, choicesHtml, deploymentRowHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, permissionLinesHtml, refreshedDraft, ruleScaleHtml, whileRisksRead, blockerWhileRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 import { DEMO_VIDEO_URL, MAINNET_EXECUTION_SIGNATURE, SOURCE_CODE_URL } from "./links";
 
 // ---------------------------------------------------------------------------
@@ -473,6 +473,9 @@ function readForm(): void {
   $("choices")!.innerHTML = choicesHtml(view.legs, draft.threshold, view.account, openingRuleScenario(), ruleOpts());
   $("limits")!.innerHTML = limitsHtml(ok, accountName(), draft.days, view.kind);
   $("worst")!.innerHTML = worstHtml(ok, view.account, openingRuleScenario(), ruleOpts(), view.kind);
+  // SPEC 8b: the scale in the dark area and the card "After a sale" follow the form.
+  $("rulescale")!.innerHTML = ruleScaleHtml(ok, view.account, openingRuleScenario());
+  $("aftersale")!.innerHTML = afterSaleHtml(ok, view.account, openingRuleScenario(), ruleOpts(), view.kind);
   for (const k of FIELD_KEYS) {
     const el = $("err-" + k);
     if (!el) continue;
@@ -497,6 +500,21 @@ function changeSymbol(): void {
   $("symbol")?.focus();
 }
 
+/**
+ * SPEC 8b: below 900 px "What you sign" opens from its row as a sheet with the values the form would sign (the
+ * rows of "Limits enforced by Breaker" as the page shows them), today's permission text in lines and the
+ * deployment row. It asks nothing; arming goes through the confirm step below.
+ */
+function showWhatYouSign(): void {
+  const { ok } = parseForm();
+  showDialog(
+    `<h2 id="dialogtitle">What you sign</h2><h3>Limits enforced by Breaker</h3>${limitsHtml(ok, accountName(), draft.days, view.kind)}` +
+      `<h3>Permission you grant on Phoenix</h3>${permissionLinesHtml(leg(draft.symbol)?.symbol)}${deploymentRowHtml(deploymentRows())}` +
+      `<div class="dialogrow"><button id="cancelDialog" class="darkbtn">Done</button></div>`,
+    "cancelDialog",
+  );
+}
+
 /** The confirm step: the same values as the form and summary. The wallet is asked only from here. */
 function reviewSignature(): void {
   const { ok } = parseForm();
@@ -519,11 +537,13 @@ function reviewSignature(): void {
         ? noWalletNote(coarsePointer(), location.href, location.origin)
         : wallets.map((w, i) => `<button class="darkbtn" data-sign="${i}">Connect ${esc(w.name)} and sign</button>`).join("");
   showDialog(
-    `<h2 id="dialogtitle">${demo ? "Arm demo rule" : "Confirm rule"}</h2><p class="bodycopy">${
+    // SPEC 8b: the confirm step is "What you sign" (below 900 px the sheet): the signed rows, today's permission
+    // text in lines, the deployment row; then the button that asks the wallet. Closing it asks nothing.
+    `<h2 id="dialogtitle">What you sign</h2><p class="bodycopy">${
       demo
         ? "A local example with the sample account. Nothing is signed or sent, and no wallet is asked."
         : "Your wallet will ask you to sign one transaction: create the Phoenix permission for a new delegate address, set it for one order until the rule expires, and arm the rule."
-    }</p>${rows}<h3>Permission you grant on Phoenix</h3><ul class="statements">${PHOENIX_GRANTS(p.leg.symbol).map((s) => `<li>${esc(s)}</li>`).join("")}</ul><p id="dlgerror" class="error" role="alert"></p><div class="dialogrow"><button id="cancelDialog" class="lightbtn">Back</button><div class="btnrow">${confirm}</div></div>${demo ? "" : DIALOG_WAITLINE}`,
+    }</p><h3>Limits enforced by Breaker</h3>${rows}<h3>Permission you grant on Phoenix</h3>${permissionLinesHtml(p.leg.symbol)}${deploymentRowHtml(deploymentRows())}<p id="dlgerror" class="error" role="alert"></p><div class="dialogrow"><button id="cancelDialog" class="lightbtn">Back</button><div class="btnrow">${confirm}</div></div>${demo ? "" : DIALOG_WAITLINE}`,
     "cancelDialog",
   );
   bind("confirmDemo", "click", () => {
@@ -982,11 +1002,24 @@ function render(): void {
   if (page === "rule" && $("ruleform")) {
     bind("symbol", "change", changeSymbol);
     bind("ruleform", "input", (e) => {
-      const id = (e.target as HTMLElement).id;
-      if ((FIELD_KEYS as readonly string[]).includes(id) && id !== "symbol") typed.add(id as Field);
-      if ((e.target as HTMLElement).id !== "symbol") readForm();
+      // H25 (SPEC 8b): the field by the control's name, so an expiry segment ("days-3") counts as the field days.
+      const field = fieldOf(e.target as HTMLInputElement);
+      if (field && field !== "symbol") typed.add(field);
+      if (field !== "symbol") readForm();
     });
     bind("days", "change", readForm);
+    // SPEC 8b: − and + write the trigger moved by 0.05× into its field and run the field's own input path.
+    document.querySelectorAll<HTMLButtonElement>("[data-threshold-step]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const el = $("threshold") as HTMLInputElement;
+        const next = stepThreshold(el.value, b.dataset.thresholdStep === "-1" ? -1 : 1);
+        if (next === null) return;
+        el.value = next;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }),
+    );
+    bind("loadtoarm", "click", openAccount);
+    bind("whatyousign", "click", showWhatYouSign);
     bind("ruleform", "submit", (e) => {
       e.preventDefault();
       reviewSignature();
