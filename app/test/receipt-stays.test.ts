@@ -109,12 +109,13 @@ test("H125: an unreadable execution says what happened as far as its arming tell
   expect(html.split(UNREADABLE_LOG).length - 1).toBe(2);
   // The rule on chain, short BTC.
   html = liveActivityHtml(input({ rule: rule({ nonce: 7n, assetId: 1, side: "short", status: "tripped" }), state: "tripped", permission: "used-up", events: [cut(7n)] }));
-  expect(rowTitles(html)).toEqual(["Bought BTC"]);
-  expect(h2(html)).toBe("Bought BTC");
+  // H129 (H24 ledger, SPEC 8.3 draft 39): "Bought back BTC" (was "Bought BTC").
+  expect(rowTitles(html)).toEqual(["Bought back BTC"]);
+  expect(h2(html)).toBe("Bought back BTC");
   // An earlier arming, known from its arm entry: short SOL.
   html = liveActivityHtml(input({ events: [A9, cut(7n), event("A7", "arm", arm(7n, 0, "short", 9n, 11n), 7n)] }));
-  expect(rowTitles(html)).toEqual(["Rule armed", "Bought SOL", "Rule armed"]);
-  expect(h2(html)).toBe("Bought SOL");
+  expect(rowTitles(html)).toEqual(["Rule armed", "Bought back SOL", "Rule armed"]);
+  expect(h2(html)).toBe("Bought back SOL");
   // Arming unknown.
   html = liveActivityHtml(input({ events: [A9, cut(null)] }));
   expect(rowTitles(html)).toEqual(["Rule armed", "Reduced the position"]);

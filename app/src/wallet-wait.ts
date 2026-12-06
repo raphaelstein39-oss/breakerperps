@@ -25,7 +25,11 @@ const realTimers: Timers = {
 // H107 keyboard focus on "Try again" survives a redraw of the page.
 
 /** What the line under the used control says: nothing, the wait with Try again, the wait after it, a failure. */
-export type LineState = { kind: "slow" | "waiting"; wallet: string } | { kind: "failed"; wallet: string; text: string } | null;
+export type LineState =
+  | { kind: "slow" | "waiting"; wallet: string }
+  | { kind: "failed"; wallet: string; text: string }
+  | { kind: "nowallet"; phantom: string }
+  | null;
 
 /** The slot for the line on the activity page, right after the row with "Connect wallet". */
 export const PAGE_WAITLINE = '<p class="waitline" id="connectwait" role="status" aria-live="polite" hidden></p>';
@@ -33,9 +37,39 @@ export const PAGE_WAITLINE = '<p class="waitline" id="connectwait" role="status"
 /** The slot for the line in the arm dialog, right after its buttons (no id: the page has its own). */
 export const DIALOG_WAITLINE = '<p class="waitline" data-waitline role="status" aria-live="polite" hidden></p>';
 
+// H131 (SPEC 8 "Controls answer", draft 38): where the browser has no Solana wallet and its main pointer is a
+// touch screen (CSS pointer: coarse), the page names the next step and offers a plain link, styled as a button,
+// to Phantom's documented browse link (Phantom developer docs, "Browse"). The trader taps it; the page never
+// redirects by itself. On other devices the sentence stays as it is.
+
+/** The sentence where no wallet was found, on a device whose main pointer is not a touch screen. */
+export const NO_WALLET_TEXT = "No Solana wallet that supports the Wallet Standard was found in this browser.";
+/** The same on a touch screen, where a phone's own browser has no wallet extension. */
+export const NO_WALLET_PHONE = "No Solana wallet was found in this browser. On a phone, open Breaker in your wallet app's browser.";
+
+/** https://phantom.app/ul/browse/<url>?ref=<origin>, both URL-encoded. */
+export const phantomBrowseUrl = (href: string, origin: string): string =>
+  `https://phantom.app/ul/browse/${encodeURIComponent(href)}?ref=${encodeURIComponent(origin)}`;
+
+const openInPhantom = (href: string, origin: string) =>
+  `<a class="lightbtn openphantom" href="${esc(phantomBrowseUrl(href, origin))}">Open in Phantom</a>`;
+
+/** The line below "Connect wallet" when the browser has no wallet; `coarse`: matchMedia("(pointer: coarse)"). */
+export const noWalletLine = (coarse: boolean, href: string, origin: string): LineState =>
+  coarse ? { kind: "nowallet", phantom: phantomBrowseUrl(href, origin) } : { kind: "failed", wallet: "", text: NO_WALLET_TEXT };
+
+/** The note in the arm dialog when the browser has no wallet. */
+export const noWalletNote = (coarse: boolean, href: string, origin: string): string =>
+  coarse
+    ? `<div class="nowallet"><span class="note">${esc(NO_WALLET_PHONE)}</span>${openInPhantom(href, origin)}</div>`
+    : `<span class="note">${NO_WALLET_TEXT}</span>`;
+
 export function waitLineView(s: LineState): { html: string; cls: string } | null {
   if (!s) return null;
   if (s.kind === "failed") return { html: esc(s.text), cls: "waitline error" };
+  // H131: a hint with the next step, not an error.
+  if (s.kind === "nowallet")
+    return { html: `${esc(NO_WALLET_PHONE)}<a class="lightbtn openphantom" href="${esc(s.phantom)}">Open in Phantom</a>`, cls: "waitline note nowallet" };
   if (s.kind === "waiting") return { html: `Waiting for ${esc(s.wallet)}…`, cls: "waitline note" };
   return {
     html: `${esc(s.wallet)} has not answered yet. Unlock it or answer in its window, or try again. <button type="button" class="lightbtn tryagain">Try again</button>`,

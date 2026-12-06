@@ -431,6 +431,9 @@ a{color:inherit}
    in the secondary text colour, not the error colour. A wallet that declines is said in the error colour. */
 .waitline{margin:8px 0 0;max-width:62ch;font-size:14px;line-height:1.5;color:var(--text-2)}
 .waitline.error{color:var(--critical);overflow-wrap:anywhere}
+/* H131: "Open in Phantom" below the sentence, flush with it. */
+.waitline.nowallet .openphantom{display:flex;width:max-content;margin-top:8px}
+.nowallet{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 /* H114: "Try again" keeps 8 px from the text; when it wraps it starts flush with the line, without an indent.
    Only a shown line holds the button, so the empty (hidden) slot keeps display none. */
 .waitline:has(.tryagain){display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;row-gap:4px}

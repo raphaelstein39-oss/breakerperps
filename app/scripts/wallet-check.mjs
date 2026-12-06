@@ -5,6 +5,10 @@
 //   H106 the line stands directly below "Connect wallet", within the window and above the bottom navigation,
 //        not in the error colour; after "Try again" the page says it waits for the wallet;
 //   H107 keyboard focus on "Try again" survives a redraw of the page; its focus ring is 2 px.
+// Auftrag H24, H131 (SPEC 8 "Controls answer", draft 38): no wallet in the browser. At 390x844 with a touch screen
+//   (pointer: coarse) the line says "No Solana wallet was found in this browser. On a phone, open Breaker in your
+//   wallet app's browser." with a plain link "Open in Phantom" to https://phantom.app/ul/browse/<url>?ref=<origin>,
+//   and the page does not go there by itself; at 1440x900 with a mouse the sentence stays as it was, without link.
 //
 // What is put in to reach the state (none of it checks program behaviour, none makes such a check pass):
 //   - the test wallet app/scripts/fixtures/fakewallet.js (Wallet Standard, holds no key, refuses every
@@ -87,10 +91,11 @@ const passes = [];
 const fail = (where, what) => failures.push(`${where}: ${what}`);
 const pass = (where, what) => passes.push(`${where}: ${what}`);
 
-async function setup(browser, w, h, wallets = ["Testwallet"]) {
+// wallets null: no test wallet at all (H131); touch: a phone's context, whose main pointer is coarse.
+async function setup(browser, w, h, wallets = ["Testwallet"], touch = false) {
   const outside = [];
-  const ctx = await browser.newContext({ viewport: { width: w, height: h } });
-  await ctx.addInitScript(`window.__twNames=${JSON.stringify(wallets)};window.__twSkipInitial=false;` + FAKE);
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...(touch ? { hasTouch: true, isMobile: true } : {}) });
+  if (wallets) await ctx.addInitScript(`window.__twNames=${JSON.stringify(wallets)};window.__twSkipInitial=false;` + FAKE);
   await ctx.route("**/*", async (route) => {
     const req = route.request();
     const u = req.url();
@@ -319,6 +324,69 @@ try {
     if (t !== "Testwallet did not connect. Nothing was signed.") fail(where, `H105 (${raw}): the page says ${JSON.stringify(t)}`);
     else pass(where, `H105 (${raw}): "Testwallet did not connect. Nothing was signed."`);
     if (unhandled.length || errors.length) fail(where, `H105 (${raw}): unhandled ${JSON.stringify(unhandled)} ${errors.join(" | ")}`);
+    await ctx.close();
+  }
+  // H131: no wallet in the browser.
+  {
+    const where = "390x844 touch, no wallet";
+    const { ctx, page, outside, errors } = await setup(browser, 390, 844, null, true);
+    const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+    if (!coarse) fail(where, "the context's main pointer is not coarse; the check would prove nothing");
+    const url = page.url();
+    await page.click("#connect");
+    await page.waitForTimeout(150);
+    const got = await page.evaluate((sel) => {
+      const l = document.querySelector(sel);
+      const a = l?.querySelector("a");
+      const b = document.querySelector("#connect");
+      return {
+        text: l?.innerText ?? null, cls: l?.className ?? null, color: l ? getComputedStyle(l).color : null,
+        link: a ? { text: a.textContent, href: a.getAttribute("href"), target: a.getAttribute("target"), onclick: a.getAttribute("onclick"), h: Math.round(a.getBoundingClientRect().height), below: Math.round(a.getBoundingClientRect().top - (l.firstChild ? (() => { const r = document.createRange(); r.selectNodeContents(l); r.setEndBefore(a); return r.getBoundingClientRect().bottom; })() : 0)), left: Math.round(a.getBoundingClientRect().left - l.getBoundingClientRect().left) } : null,
+        lineBelowButton: b && l ? Math.round(l.getBoundingClientRect().top - b.getBoundingClientRect().bottom) : null,
+      };
+    }, LINE);
+    await page.waitForTimeout(1000);
+    const after = page.url();
+    const want = `https://phantom.app/ul/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(new URL(url).origin)}`;
+    out["H131 touch"] = { url, got, after, want };
+    const SENT = "No Solana wallet was found in this browser. On a phone, open Breaker in your wallet app's browser.";
+    if (!got.text?.startsWith(SENT)) fail(where, `the line says ${JSON.stringify(got.text)}`);
+    else pass(where, `the line says "${SENT}"`);
+    if (!got.link || got.link.text !== "Open in Phantom") fail(where, `no link "Open in Phantom" (${JSON.stringify(got.link)})`);
+    else {
+      pass(where, 'a link "Open in Phantom"');
+      if (got.link.href !== want) fail(where, `the link goes to ${got.link.href}, expected ${want}`);
+      else pass(where, `the link goes to ${got.link.href}`);
+      if (got.link.target || got.link.onclick) fail(where, `the link opens a window or runs a script (${got.link.target} ${got.link.onclick})`);
+      else pass(where, "a plain link, no target, no script");
+      if (got.link.h < 44) fail(where, `the link is ${got.link.h} px high, a button is at least 44`);
+      else pass(where, `the link is ${got.link.h} px high, like a button`);
+      if (got.link.below < 0 || Math.abs(got.link.left) > 1) fail(where, `the link is not below the sentence, flush (${got.link.below} px below, ${got.link.left} px in)`);
+      else pass(where, `the link stands below the sentence, flush (${got.link.below} px, ${got.link.left} px)`);
+    }
+    if (/error/.test(got.cls ?? "")) fail(where, `the line is styled as an error (${got.cls})`);
+    else pass(where, `the line is a hint (${got.cls})`);
+    if (after !== url) fail(where, `the page went to ${after} by itself`);
+    else pass(where, "the page stays where it is until the link is tapped");
+    if (outside.some((u) => u.includes("phantom.app"))) fail(where, "the page asked phantom.app by itself");
+    await page.screenshot({ path: join(screens, "H24-nowallet-390x844.png") });
+    if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
+    await ctx.close();
+  }
+  {
+    const where = "1440x900 mouse, no wallet";
+    const { ctx, page, errors } = await setup(browser, 1440, 900, null, false);
+    const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+    if (coarse) fail(where, "the context's main pointer is coarse; the check would prove nothing");
+    await page.click("#connect");
+    await page.waitForTimeout(150);
+    const got = await page.evaluate((sel) => ({ text: document.querySelector(sel)?.innerText ?? null, links: document.querySelector(sel)?.querySelectorAll("a").length ?? 0, phantom: document.body.innerHTML.includes("phantom.app") }), LINE);
+    out["H131 mouse"] = got;
+    if (got.text !== "No Solana wallet that supports the Wallet Standard was found in this browser.") fail(where, `the line says ${JSON.stringify(got.text)}`);
+    else pass(where, "the sentence stays as it was");
+    if (got.links || got.phantom) fail(where, "a link to Phantom is shown with a mouse");
+    else pass(where, "no link to Phantom");
+    if (errors.length) fail(where, `page errors: ${errors.join(" | ")}`);
     await ctx.close();
   }
 } finally {

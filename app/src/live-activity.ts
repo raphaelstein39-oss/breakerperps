@@ -96,13 +96,14 @@ const UNKNOWN_MARKET: MarketRef = { symbol: "", decimals: null };
 const knownMarket = (m: MarketRef) => m.symbol !== "" && !/^market \d+$/.test(m.symbol);
 
 /**
- * H125 (SPEC 8.3, draft 36): an execution whose log lines cannot be read says what happened as far as its
- * arming tells it: "Sold SOL" for a long, "Bought SOL" for a short, "Reduced the position" where market or
- * direction are not known. The note that the details could not be read stays beside it.
+ * H125 (SPEC 8.3, draft 36), H129 (draft 39): an execution whose log lines cannot be read says what happened as
+ * far as its arming tells it, with the verbs of a readable receipt: "Sold SOL" for a long, "Bought back SOL" for a
+ * short, "Reduced the position" where market or direction are not known. The note that the details could not be
+ * read stays beside it.
  */
 export function unreadTitle(a: Arming | undefined): string {
   if (!a || !knownMarket(a.m)) return "Reduced the position";
-  return `${a.side === "long" ? "Sold" : "Bought"} ${a.m.symbol}`;
+  return `${a.side === "long" ? "Sold" : "Bought back"} ${a.m.symbol}`;
 }
 
 function tripTitle(e: BoundEvent, a: Arming | undefined): string {
@@ -141,11 +142,13 @@ function eventRow(row: LogRow, marketOf: (assetId: number) => MarketRef, a: Armi
 /**
  * The receipt of an execution, worded from its own arming (H124: the last execution's receipt stays after a new
  * arming, so market, units and signed range never come from the rule now on chain). `tag`: its log row's tag.
+ * H130 (SPEC 8.3, draft 39): a receipt with a tag is of an earlier arming and is headed "Execution receipt, earlier
+ * rule"; "Execution receipt, rule used" stands only over the receipt of the current rule.
  */
 function receipt(e: BoundEvent, a: Arming | undefined, tag: string): string {
   const l = e.log;
   const m = a?.m ?? UNKNOWN_MARKET;
-  const head = `<section class="panel receipt"><div class="caption muted">Execution receipt, rule used</div><h2 style="margin-top:8px">${esc(tripTitle(e, a))}</h2>${tag ? `<small class="tag">${esc(tag)}</small>` : ""}`;
+  const head = `<section class="panel receipt"><div class="caption muted">Execution receipt, ${tag ? "earlier rule" : "rule used"}</div><h2 style="margin-top:8px">${esc(tripTitle(e, a))}</h2>${tag ? `<small class="tag">${esc(tag)}</small>` : ""}`;
   if (l.kind !== "trip") return `${head}<p class="bodycopy">${esc(UNREADABLE_LOG)} The rule's state comes from the rule account.</p>${pair("Transaction", link(e))}</section>`;
   const usd = (q: bigint) => quoteLotsToUsd(q);
   const before = { ec: usd(l.before.ecQuoteLots), mm: usd(l.before.mmQuoteLots) };

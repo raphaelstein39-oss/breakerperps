@@ -46,7 +46,10 @@ import { deploymentRecord } from "./deployment-record";
 import { deploymentStatus, lotUnits, traderAccountCheck, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
 import { breakerLimits, gateInputFor, parseWithField, PHOENIX_GRANTS, reviewBlocker, walletBlocker, type Field } from "./rule-view";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
-import { connectFailureText, createConnections, createWaitLine, DIALOG_WAITLINE, paintWaitLine, type LineState } from "./wallet-wait";
+import { connectFailureText, createConnections, createWaitLine, DIALOG_WAITLINE, noWalletLine, noWalletNote, paintWaitLine, type LineState } from "./wallet-wait";
+
+/** H131: the main pointer is a touch screen (a phone or tablet). */
+const coarsePointer = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 import { esc, fmtUnits, icon, keep, money, pair, ratio, short, statusLines, ruleAction } from "./html";
 import { liveActivityHtml } from "./live-activity";
 import { decimalField } from "./decimal";
@@ -514,7 +517,7 @@ function reviewSignature(): void {
     : wallet
       ? `<button class="darkbtn" data-sign="-1">Sign in ${esc(wallet.name)}</button>`
       : wallets.length === 0
-        ? `<span class="note">No Solana wallet that supports the Wallet Standard was found in this browser.</span>`
+        ? noWalletNote(coarsePointer(), location.href, location.origin)
         : wallets.map((w, i) => `<button class="darkbtn" data-sign="${i}">Connect ${esc(w.name)} and sign</button>`).join("");
   showDialog(
     `<h2 id="dialogtitle">${demo ? "Arm demo rule" : "Confirm rule"}</h2><p class="bodycopy">${
@@ -809,7 +812,7 @@ async function connect(): Promise<void> {
   };
   if (list.length === 0) {
     connections.supersede();
-    return say({ kind: "failed", wallet: "", text: "No Solana wallet that supports the Wallet Standard was found in this browser." });
+    return say(noWalletLine(coarsePointer(), location.href, location.origin));
   }
   // H101/H104/H106: after eight seconds without an answer, a line with "Try again" directly below "Connect
   // wallet"; the request is never cancelled; a new attempt ends the older ones. The line is kept in

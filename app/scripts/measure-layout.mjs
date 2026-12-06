@@ -1165,7 +1165,7 @@ async function liveActivity(page, vp, stateChecks) {
       executed: { want: ["Executed once", "The rule is used up. To stay protected, arm a new rule.", "Used up", "Position (recorded)0.5405 BTC short → flat", "Maintenance margin (recorded)$349.30 → $0.00", "Effective collateral (recorded)$3,509 → $3,490", "0.0001–0.5405 BTC", "Buffer before execution", "Buffer immediately after execution"], links: 3, receipt: "Bought back 0.5405 of 0.5405 BTC", rows: ["Bought back 0.5405 of 0.5405 BTC"] },
       expired: { want: ["Rule expired", "Expired", "can no longer execute", "arming a new rule replaces it", "Preview a rule"], links: 0 },
       leftover: { want: ["No rule armed", "Granted, rule disarmed (arming nonce 7)", "Connect wallet"], links: 0 },
-      unreadable: { want: ["Executed once", "Details could not be read from the transaction log.", "Account buffer now"], links: 3, receipt: "Bought BTC", rows: ["Bought BTC"] },
+      unreadable: { want: ["Executed once", "Details could not be read from the transaction log.", "Account buffer now"], links: 3, receipt: "Bought back BTC", rows: ["Bought back BTC"] },
       // H124 (SPEC 8.3 draft 36): the receipt stays after a new arming and after disarming, tagged as its log row. The
       // recording holds no arm entry of nonce 7, so that arming is unknown: no nonce in the tag, quantities in lots.
       rearmed: { want: ["Rule armed", "Armed", "Granted (1 order)", "Account buffer now", "Earlier arming", "Buffer before execution", "Position (recorded)5405 lots short → flat"], links: 3, receipt: "Bought back 5405 of 5405 lots", rows: ["Bought back 5405 of 5405 lots"], tag: "Earlier arming", lots: true },
