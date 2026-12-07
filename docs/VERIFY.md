@@ -47,7 +47,7 @@ bun --no-env-file run scripts/compare-deployed.ts /tmp/breaker-mainnet.so deploy
 # MATCH: the first 166488 bytes hash to 551b51b7… (commit ba378ea…); the remaining 0 bytes are zero padding
 ```
 
-- The script hashes the longest prefix of the dump that is followed only by zero bytes and compares it with the sha256 in `deployments/mainnet.json` (`packages/core/src/dump-compare.ts`). A program account can be larger than the file deployed into it; the rest is zero padding. Here there is none.
+- A program account can be larger than the file deployed into it; the rest is zero padding. The script looks for a prefix of the dump that hashes to the sha256 in `deployments/mainnet.json` and is followed only by zero bytes (`packages/core/src/dump-compare.ts`). It does not strip the zeros first, because a program file can itself end in zero bytes. Here there is no padding.
 - `--no-env-file` keeps Bun from loading a `.env` in the working directory. The comparison needs no environment.
 - Without Bun: `sha256sum /tmp/breaker-mainnet.so` gives the same hash as long as the dump has no padding, as now.
 
