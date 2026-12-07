@@ -392,8 +392,9 @@ VITE_RPC_URL=https://example.invalid bun run --cwd app build && grep -rl "<COMMI
 - Proven locally:
   - `show`, `dump` and the comparison, against a local validator, with a
     record in a scratch folder;
-  - the app build with a record, in a scratch clone. The repo has no
-    `deployments/mainnet.json` until the owner writes it.
+  - the app build with a record, in a scratch clone. The repo had no
+    `deployments/mainnet.json` then (before the deploy on 4 December); the
+    owner wrote it after the deploy.
 
 ### f) If something goes wrong (proven on a local validator, 4 December)
 

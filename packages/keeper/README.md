@@ -10,8 +10,10 @@ bun run start                   # dry run, a pass every 5 seconds
 KEEPER_KEYPAIR_PATH=/path/keeper.json bun run start -- --send
 ```
 
-- `HELIUS_RPC_URL` (from `../../.env`): required, never printed. Log lines
-  are JSON; every line is redacted for the URL and any `api-key=`.
+- `HELIUS_RPC_URL`: required, never printed. Any Solana JSON-RPC endpoint;
+  the keeper uses its own, not the web app's (SPEC.md section 7). The
+  package scripts load it from `../../.env`; on Fly.io it is a Fly secret.
+  Log lines are JSON; every line is redacted for the URL and any `api-key=`.
 - Dry run is the default. It never opens a keypair file. The simulation's fee
   payer is the address in `KEEPER_PUBLIC_KEY` if set (an address only, never
   a key), otherwise the rule's own wallet; nothing is signed. If the payer
@@ -26,8 +28,9 @@ KEEPER_KEYPAIR_PATH=/path/keeper.json bun run start -- --send
   per compute unit (defaults 10,000 and 2,000,000). The simulation carries no
   price; the sent transaction does. On 3 December the BTC accounts' recent
   fees gave the floor, 10,000.
-- After a send the keeper waits until the transaction is confirmed, failed,
-  or its blockhash expired, before it touches anything else.
+- After a send only that rule waits until its transaction is confirmed,
+  failed or its blockhash expired; it is skipped until then. Other rules are
+  simulated meanwhile.
 - No rule is stopped for good. A send refused before it went out, or one that
   never landed, does not count: the next pass simulates again. After a
   transaction that landed and failed, the rule waits 30 seconds, then 60,
@@ -35,7 +38,8 @@ KEEPER_KEYPAIR_PATH=/path/keeper.json bun run start -- --send
   new nonce resets the wait. The wait lives in memory; a restart resets it.
 - Reported outcomes are confirmed ones only: `tripped`, `trip failed`. Each
   pass logs a `status` line per rule with `lastObserved` (the latest
-  simulation) and `lastConfirmedExecution` as separate values.
+  simulation), `secondsSinceSimulation` and `lastConfirmedExecution` as
+  separate values.
 - Arena addresses are derived like the program does (`[seed, index as u16
   LE]`, packages/core/src/trip.ts). The TypeScript SDK 0.11.1 uses a one-byte
   index, which gives different addresses for any arena after the header.

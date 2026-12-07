@@ -35,25 +35,31 @@ From the repo root:
 
 ```sh
 # program: default build (the only one that may be deployed), then the
-# test-only build with the gate probe and the inherited example instructions
-cargo build-sbf --manifest-path programs/breaker/Cargo.toml
-cargo build-sbf --manifest-path programs/breaker/Cargo.toml --features test-only   --sbf-out-dir programs/breaker/target/test-only
+# test-only build with the gate probe and the inherited example instructions.
+# Both SBPF v3 (SPEC 11e); tests/sbpf_version.rs fails on any other format.
+cargo build-sbf --manifest-path programs/breaker/Cargo.toml --arch v3
+cargo build-sbf --manifest-path programs/breaker/Cargo.toml --arch v3 --features test-only --sbf-out-dir programs/breaker/target/test-only
 
 # program tests: run both. Without --features test-only the gate and inherited
 # tests are not compiled (required-features) and nextest does not list them,
 # not even as skipped.
 PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture
 PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture --features test-only
-# 2 December: 47 passed (default) and 62 passed (test-only), 0 skipped both times
 
-# mainnet facts, read-only, needs HELIUS_RPC_URL from .env in the environment
+# mainnet facts, read-only. Reads HELIUS_RPC_URL from the environment only
+# (it does not load .env): export it first.
 cargo run --manifest-path programs/breaker/Cargo.toml --example mainnet_facts -- docs/MAINNET-FACTS.md
 
 # app, packages/core and packages/keeper: one bun workspace, one install at the root
-bun install
-bun test --cwd packages/core      # 49 tests on 2 December
+bun install --frozen-lockfile
+bun --no-env-file test --cwd packages/core
+bun --no-env-file test --cwd packages/keeper
+bun --no-env-file test --cwd app
 bun run --cwd packages/core typecheck
+bun run --cwd packages/keeper typecheck
 bun run --cwd app typecheck
+# 7 December, at main 4405653: core 125, keeper 34, app 525 tests passed, 0 failed;
+# all three typechecks clean
 
 # regenerate the TS golden vectors after changing an instruction or the rule layout
 BREAKER_WRITE_VECTORS=1 PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml -E 'binary(ts_vectors)'
@@ -66,7 +72,7 @@ BREAKER_WRITE_VECTORS=1 PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE
 - `trip_probe` exists only with the `gate-probe` feature; the inherited `close_position_and_withdraw`, `close_position_and_withdraw_with_builders` and `withdraw_all_collateral` only with `upstream-example`. `test-only` turns on both. `tests/gate.rs` and `tests/close_position_and_withdraw.rs` declare `required-features`, so without `--features test-only` nextest does not build or list them at all. `tests/probe_absent.rs` checks that `target/deploy/breaker.so` rejects all four instructions as unknown and contains no probe code.
 - `PHOENIX_MAINNET_BPF_PROGRAMS=1` fetches Phoenix Eternal, Ember, Hawkeye, Flight and Flicker from mainnet over public RPC and caches them for 24 hours under `programs/breaker/target/deploy/.cache`.
 - `RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1` makes the tests fail instead of silently returning when a program binary is missing.
-- Check that tests ran: the nextest summary must list every test as passed with `0 skipped`. On 2 December: `62 passed` with `--features test-only` = 1 inherited example test, 14 gate tests, 3 probe-absence tests, 1 fixture-facts test, 1 program-ID test, 5 slippage-cap tests, 2 arena-PDA tests, 3 market-risk tests, 1 TS-vector test (`tests/ts_vectors.rs`, compares `packages/core/test/vectors.json`), 31 program tests in `tests/program.rs`; `47 passed` without the feature (the 15 inherited and gate tests are not built). The output must contain no line with `skipping`, and it must show `Program FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro invoke` lines.
+- Check that tests ran: the nextest summary must list every test as passed with `0 skipped`. The run without `--features test-only` lists fewer tests, because the inherited and gate tests are not built. The output must contain no line with `skipping`, and it must show `Program FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro invoke` lines. The counts the owner's run on the deployed file must show are in `docs/DEPLOY.md` (section c, lines 299-311; table at line 90).
 - Check the build log for `overflows`: a function over the 4 KB stack frame prints `Error: Function ... overflows the maximum allowed frame space` but `cargo build-sbf` still exits 0.
 
 Cached mainnet binaries used on 2 December 2026 (sha256):
@@ -91,6 +97,27 @@ cargo nextest run --manifest-path programs/close-position-and-withdraw/Cargo.tom
 git status --porcelain   # must print nothing
 ```
 
+## Browser checks
+
+The scripts in `app/scripts/*-check.mjs` (and the layout scripts beside them) drive the built app in a headless Chromium. They are run by hand; the repository has no CI configuration.
+
+- They need `playwright-core` 1.49.1 with its Chromium (build 1148), which is not a dependency of this repository. The scripts load it from the path in `PLAYWRIGHT_CORE` (the file `index.mjs`), by default `~/breaker-tools/node_modules/playwright-core/index.mjs` (for example `app/scripts/arm-check.mjs:50`; `app/scripts/measure-layout.mjs:25-26`). On the machine the checks ran on, `~/breaker-tools/package.json` lists only `"playwright-core": "1.49.1"`, and the browser lies in `~/.cache/ms-playwright/chromium-1148`.
+- Build first. The checks that read mainnet serve a measurement build whose RPC is the placeholder `http://127.0.0.1:9`, so no real RPC address is bundled (`app/scripts/measure-layout.mjs:20-23`). Then run a check from `app/` with the usage line in its header:
+
+  ```sh
+  cd app && VITE_RPC_URL=http://127.0.0.1:9 bunx vite build --config measure/vite.config.ts --outDir <dist> --emptyOutDir
+  node scripts/arm-check.mjs <dist> <out dir> [scenarios]          # arm-check.mjs:31
+  node scripts/armed-check.mjs <dist> <out dir>                    # armed-check.mjs:33
+  node scripts/ids-check.mjs <dist> <out dir>                      # ids-check.mjs:17
+  node scripts/activity-check.mjs <dist> <out dir> <screens dir>   # activity-check.mjs:39
+  node scripts/wallet-check.mjs <dist> <screens dir>               # wallet-check.mjs:22
+  ```
+
+- `arm-check`, `armed-check`, `ids-check` and `activity-check` read mainnet and send nothing. The page's RPC requests go to Solana's public RPC (reading methods only), its Phoenix API requests to the Phoenix API, one at a time 1.1 s apart; any other method or address fails the run. Every request and its raw answer is written as JSON lines to `<out dir>` (headers of the four scripts: `arm-check.mjs:1-12`, `armed-check.mjs:4-8`, `ids-check.mjs:1-5`, `activity-check.mjs:1-14`).
+- `wallet-check` reads nothing outside: it answers the page's Phoenix API and RPC requests with stubs and aborts every other outside request (`wallet-check.mjs:13-20`).
+- `activity-check` and `wallet-check` also import `@solana/kit` from the path in `SOLANA_KIT`, by default `~/breaker/app/node_modules/@solana/kit/dist/index.node.mjs` (`activity-check.mjs:56`, `wallet-check.mjs:37`). In another clone, set `SOLANA_KIT` to that clone's `app/node_modules/...`.
+- Where a check needs a wallet, it is the test wallet `app/scripts/fixtures/fakewallet.js`, which holds no key and refuses every signature (`arm-check.mjs:9-13`, `wallet-check.mjs:14-15`). The five scripts read no env file; the only environment variables they read are the paths above and switches of the check itself.
+
 ## Recorder
 
 Polls the public Phoenix API and writes JSON lines to `data/` (ignored by git).
@@ -109,11 +136,11 @@ bun run start
 - Rate limit seen on 2 December 2026: about 1 request per second sustained; faster gets HTTP 429 with `Retry-After: 2`. The recorder waits for `Retry-After` and retries.
 - To keep it running after the terminal closes: `setsid nohup bash -c 'cd ~/breaker/recorder && exec bun run src/main.ts >> ~/breaker-logs/recorder.log 2>&1' < /dev/null > /dev/null 2>&1 &`. It stops when Windows restarts.
 
-## RPC (Helius)
+## RPC
 
 The owner keeps `.env` in the repo root (git-ignored); `.env.example` lists the names with empty values.
 
-- `HELIUS_RPC_URL`: keeper only, contains the API key. Read in `packages/keeper/src/env.ts`; the keeper stops with "HELIUS_RPC_URL is not set" if it is missing.
+- `HELIUS_RPC_URL`: keeper only, contains the API key. Any Solana JSON-RPC endpoint; the name stays because the keeper's code is frozen until after the submission, and since 7 December the keeper's endpoint is Alchemy (SPEC section 7). Read in `packages/keeper/src/env.ts`; the keeper stops with "HELIUS_RPC_URL is not set" if it is missing. The keeper's package scripts load it from `.env` (`bun --env-file=../../.env`, `packages/keeper/package.json`). On Fly.io it comes from a Fly secret.
 - `VITE_RPC_URL`: web app only, the key-less secure URL (5 req/s per IP). Read in `app/src/env.ts`; Vite bundles it into the client. The Vite config must set `envDir: ".."`.
 
 Neither falls back to the other or to a default URL. Connection check, one `getSlot` per variable, prints only ok or failed:
