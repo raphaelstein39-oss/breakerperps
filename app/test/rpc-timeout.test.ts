@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { confirmSignature, getAccount, rpcCall, RequestError, RPC_TIMEOUT_MS, type Transport } from "../src/rpc";
 import { awaitConfirmation, NOT_CONFIRMED, outcomeOf } from "../src/send-outcome";
 
@@ -23,25 +23,51 @@ test("the limit is 30 s, as in the keeper", () => {
   expect(RPC_TIMEOUT_MS).toBe(30_000);
 });
 
-test("a request that does not answer within the limit ends as a RequestError naming the method", async () => {
+// SPEC 8d (draft 54): "The Solana RPC did not answer within 30 seconds." and "The Solana RPC could not be reached."
+// The method's name goes to the console, not into the page.
+test("a request that does not answer within the limit ends as a RequestError; the method only in the console", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
   const signals: (AbortSignal | undefined)[] = [];
   const e = await fails(getAccount(URL, "Acc", hanging(signals, 30)));
   expect(signals.length).toBe(1);
   expect(signals[0]).toBeInstanceOf(AbortSignal);
   expect(e).toBeInstanceOf(RequestError);
-  expect((e as Error).message).toBe("Solana RPC getAccountInfo did not answer within 0.03 seconds."); // this test's limit; 30 seconds in the app
+  expect((e as Error).message).toBe("The Solana RPC did not answer within 0.03 seconds."); // this test's limit; 30 seconds in the app
+  expect((e as Error).message).not.toContain("getAccountInfo");
+  expect(warn.mock.calls.map((c) => String(c[0]))).toEqual(["Solana RPC getAccountInfo: no answer within 30 ms"]);
+  warn.mockRestore();
 });
 
-test("a network error ends as a RequestError, not a raw TypeError", async () => {
+test("a network error ends as a RequestError, not a raw TypeError; the method only in the console", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
   const e = await fails(rpcCall(URL, "getSlot", [], offline));
   expect(e).toBeInstanceOf(RequestError);
   expect(e).not.toBeInstanceOf(TypeError);
-  expect((e as Error).message).toBe("Solana RPC getSlot could not be reached.");
+  expect((e as Error).message).toBe("The Solana RPC could not be reached.");
+  expect(warn.mock.calls.map((c) => String(c[0]))).toEqual(["Solana RPC getSlot: not reached"]);
+  warn.mockRestore();
+});
+
+test("the app's own limit is said as 30 seconds", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  const t: Transport = {
+    sleep: async () => undefined,
+    fetch: (async (_u: string, init?: RequestInit) => {
+      // the request's own signal is the 30 s one; answer as fetch does when it fires
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    }) as Transport["fetch"],
+  };
+  const e = await fails(rpcCall(URL, "getSlot", [], t));
+  expect((e as Error).message).toBe("The Solana RPC did not answer within 30 seconds.");
+  warn.mockRestore();
 });
 
 test("while a sent transaction is confirmed: outcome 4 of 8d, read again", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
   for (const t of [hanging([], 30), offline]) {
     const e = await fails(awaitConfirmation(() => confirmSignature(URL, "5ig", 10n, t)));
     expect(outcomeOf(e, "arm")).toEqual({ message: NOT_CONFIRMED, reread: true });
   }
+  warn.mockRestore();
 });

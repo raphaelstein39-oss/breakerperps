@@ -50,10 +50,12 @@ export async function rpcCall<T>(url: string, method: string, params: unknown[],
           signal: AbortSignal.timeout(limit),
         });
       } catch (e) {
-        // Auftrag Stufe C 3: a hanging request or a network error, in the app's words (never the URL).
-        if (e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError"))
-          throw new RequestError(`Solana RPC ${method} did not answer within ${limit / 1000} seconds.`);
-        throw new RequestError(`Solana RPC ${method} could not be reached.`);
+        // Auftrag Stufe C 3, SPEC 8d "Texts for errors without a reason of their own" (draft 54): a hanging request or a
+        // network error, in the app's words. The method's name goes to the console, not into the page; never the URL.
+        const timedOut = e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError");
+        console.warn(`Solana RPC ${method}: ${timedOut ? `no answer within ${limit} ms` : "not reached"}`);
+        if (timedOut) throw new RequestError(`The Solana RPC did not answer within ${limit / 1000} seconds.`);
+        throw new RequestError("The Solana RPC could not be reached.");
       }
       if (res.status === 429) throw new RequestError("The Solana RPC is rate limiting requests. Wait a few seconds and try again.", 429);
       if (!res.ok) throw new RequestError(`Solana RPC ${method} failed with HTTP ${res.status}.`, res.status);
