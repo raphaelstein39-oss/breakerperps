@@ -1841,7 +1841,8 @@ for (const vp of [{ name: "1920", width: 1920, height: 1080 }, { name: "390", wi
   const page = await ctx.newPage();
   // H25 ledger (SPEC 8b): the rule page is titled "Your rule", the activity page "Activity" (were "Configure rule", "Rule activity").
   // H26 ledger (H133, SPEC 8b draft 40): the document titles are "Breaker — Account" and "Breaker — Your rule" (were "Stress test", "Rule").
-  for (const [hash, want, title, h1] of [["", "", "Account", "Account stress test"], ["#compare", "", "Account", "Account stress test"], ["#rule", "#rule", "Your rule", "Your rule"], ["#activity", "#activity", "Activity", "Activity"]]) {
+  // H36 (SPEC 8c "Names", H156): the account page is headed "Account" also while loading (was "Account stress test").
+  for (const [hash, want, title, h1] of [["", "", "Account", "Account"], ["#compare", "", "Account", "Account"], ["#rule", "#rule", "Your rule", "Your rule"], ["#activity", "#activity", "Activity", "Activity"]]) {
     const where = `${vp.name} opening an account from ${hash || "#stress"}`;
     await open(page, hash);
     // REPORT-H15 task 2 (H78): below 700 px the sample hides the breadcrumb with the account link on the

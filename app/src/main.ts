@@ -55,7 +55,7 @@ import { blockerWhileLoading, loadingPageHtml, pageWhenOpening, showsLoading } f
 import { layoutEvents } from "./events-layout";
 import { accountDraft, afterSaleHtml, minFollowingMax, choicesHtml, deploymentRowHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, permissionLinesHtml, refreshedDraft, ruleScaleHtml, whileRisksRead, blockerWhileRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 import { DEMO_VIDEO_URL, MAINNET_EXECUTION_SIGNATURE, SOURCE_CODE_URL } from "./links";
-import { indicatorFor, pageTitle } from "./shell-text";
+import { indicatorFor, PAGE_NAMES, pageTitle } from "./shell-text";
 import { onAccountShown } from "./account-choice";
 import { createLatest, runLoad } from "./load-flow";
 import { disarmFlow, revokeLeftoverFlow, type RevokeHooks, type RevokeSteps } from "./revoke-flow";
@@ -367,7 +367,8 @@ function stressInput(): StressPageInput {
 function stress(): string {
   if (showsLoading(loadingFor, view)) return loadingPageHtml("stress", loadingFor!);
   if (noPosition())
-    return heading("Account stress test", `<div class="headact">${OPEN_ACCOUNT}</div>`) + snapshotBar() + noPositionHtml("stress", view.skipped) + footer();
+    // H156 (SPEC 8c "Names"): headed "Account" also without a position (was "Account stress test").
+    return heading(PAGE_NAMES.stress, `<div class="headact">${OPEN_ACCOUNT}</div>`) + snapshotBar() + noPositionHtml("stress", view.skipped) + footer();
   return stressPageHtml(stressInput());
 }
 
@@ -676,7 +677,7 @@ function demoActivity(): string {
     const r = st.receipt;
     receipt = `<section class="panel receipt"><div class="caption">Execution receipt, ${esc(r.label)}</div><h2 style="margin-top:8px">${esc(r.title)}</h2><div class="receiptvals"><div><small>Buffer before execution</small><b>${r.before}</b></div><div><small>Buffer immediately after execution</small><b>${r.after}</b></div></div>${r.rows.map(([k, v]) => pair(esc(k), esc(v))).join("")}${pair("Transaction", "None: a local example is not sent")}</section>`;
   } else if (st.phase === "armed")
-    main = `<section class="panel"><div class="phead">${icon("check")}<h2>Demo rule armed</h2></div><p class="bodycopy">Simulate the price path of the stress test’s scenario “${esc(sc.label)}” up to ${keep(`${sc.primary} ${moveLabel(f * shock)}`)}. The rule acts where the buffer first falls below its trigger, checked in steps of 0.1 percentage points.</p><div class="actionlist btnrow"><button class="darkbtn" id="demofill">Simulate fill</button><button class="lightbtn" id="demothin">Try thin liquidity</button></div><p class="note">Change the scenario or the point on the Stress test page.</p></section>`;
+    main = `<section class="panel"><div class="phead">${icon("check")}<h2>Demo rule armed</h2></div><p class="bodycopy">Simulate the price path of the stress test’s scenario “${esc(sc.label)}” up to ${keep(`${sc.primary} ${moveLabel(f * shock)}`)}. The rule acts where the buffer first falls below its trigger, checked in steps of 0.1 percentage points.</p><div class="actionlist btnrow"><button class="darkbtn" id="demofill">Simulate fill</button><button class="lightbtn" id="demothin">Try thin liquidity</button></div><p class="note">Change the scenario or the point on the Account page.</p></section>`;
   else main = `<section class="panel"><div class="phead">${icon("doc")}<h2>Demo rule disarmed</h2></div><p class="bodycopy">The local example ends here. Arm it again on the Rule page.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">${ruleAction(false)}</button></div></section>`;
   const log = (st?.events ?? []).length
     ? newestFirst(st!.events).map((e) => `<div class="event"><i></i><div><b>${esc(e.title)}</b><small class="tag">${esc(e.tag)}</small><small>${esc(e.detail)}</small></div></div>`).join("")

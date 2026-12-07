@@ -5,6 +5,7 @@
 // that account's page (its values are its own, and the typed form values stay,
 // SPEC 8.2); arming is blocked during it as well.
 
+import { PAGE_NAMES } from "./shell-text";
 import { esc, short } from "./html";
 
 export const LOADING_REASON = "Loading the account. Arming waits until it is read.";
@@ -18,7 +19,8 @@ export function showsLoading(loadingFor: string | null, view: { kind: "demo" | "
 /** The stress test, the rule page or the activity page while `authority` loads: no values, the rule page's button blocked. */
 export function loadingPageHtml(page: "stress" | "rule" | "activity", authority: string): string {
   // H25 (SPEC 8b): the rule page is titled "Your rule", the activity page "Activity" (were "Configure rule", "Rule activity").
-  const name = page === "stress" ? "Account stress test" : page === "rule" ? "Your rule" : "Activity";
+  // H156 (SPEC 8c "Names"): the account page is headed "Account" also while loading (was "Account stress test").
+  const name = PAGE_NAMES[page];
   const head = `<div class="heading"><div><div class="trail">Phoenix <span>/</span> Loading account ${esc(short(authority))}</div><h1>${name}</h1></div></div>`;
   const body = `<section class="panel loading" aria-busy="true"><h2>Reading the account</h2><p class="bodycopy">Reading the positions from the Phoenix API and the margin from a Hawkeye simulation.</p></section>`;
   const sign = page === "rule" ? `<div class="signrow signbar"><small class="reason" id="reason">${esc(LOADING_REASON)}</small><div class="btnrow"><button class="darkbtn" id="arm" disabled>Review rule</button></div></div>` : "";
