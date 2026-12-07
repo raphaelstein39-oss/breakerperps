@@ -5,7 +5,6 @@
 import "./styles.css";
 import markSvg from "./assets/breaker-mark.svg?raw";
 import { isAddress } from "@solana/kit";
-import { permissionState, type PermissionState } from "../../packages/core/src/permission-state";
 import { slippageWithinCap } from "../../packages/core/src/cap";
 import { DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
 import { openingScenario } from "../../packages/core/src/scenarios";
@@ -29,22 +28,19 @@ import {
   permissionExists,
   permissionFor,
   ruleOnChain,
-  type BoundEvent,
-  type Deployment,
   type MarketRisk,
-  type RuleOnChain,
 } from "./chain";
 import { appRpcUrl } from "./env";
 import { confirmSignature, getLatestBlockhash, simulateTransaction } from "./rpc";
 import { simulateThenSign } from "./simulate";
 import { buildArmTransaction, buildRevokeTransaction } from "./actions";
-import { gateRuleStatus, readActivity, revokeDecision, ruleView } from "./activity";
+import { readActivity } from "./activity";
 import { ruleInput } from "./armed-rule";
 import { buildPermissionRevokeTransaction } from "./revoke";
 import { riskTierText } from "./wording";
 import { demoArm, demoArmedState, demoAttempt, demoRevoke, demoStatusLines, type DemoState, newestFirst } from "./demo-activity";
 import { deploymentRecord } from "./deployment-record";
-import { deploymentStatus, lotUnits, traderAccountCheck, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
+import { lotUnits, traderAccountCheck, type Draft, type GateInput, type Parsed, type TraderCheck } from "./rule-form";
 import { activityLayoutHtml, localChipHtml } from "./activity-page";
 import { breakerLimits, fieldOf, gateInputFor, parseWithField, reviewBlocker, stepThreshold, walletBlocker, type Field } from "./rule-view";
 import { connectWallet, initWallets, signAndSend, solanaWallets, type Connected } from "./wallet";
@@ -53,13 +49,16 @@ import { connectFailureText, createConnections, createWaitLine, DIALOG_WAITLINE,
 /** H131: the main pointer is a touch screen (a phone or tablet). */
 const coarsePointer = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 import { esc, fmtUnits, icon, keep, money, pair, ratio, short, statusLines, ruleAction } from "./html";
-import { liveActivityHtml, ruleBeingRead, ruleNotKnown } from "./live-activity";
+import { liveActivityHtml } from "./live-activity";
 import { decimalField } from "./decimal";
 import { blockerWhileLoading, loadingPageHtml, pageWhenOpening, showsLoading } from "./loading";
 import { layoutEvents } from "./events-layout";
 import { accountDraft, afterSaleHtml, minFollowingMax, choicesHtml, deploymentRowHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, permissionLinesHtml, refreshedDraft, ruleScaleHtml, whileRisksRead, blockerWhileRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 import { DEMO_VIDEO_URL, MAINNET_EXECUTION_SIGNATURE, SOURCE_CODE_URL } from "./links";
 import { MAINNET_INDICATOR, pageTitle, SAMPLE_INDICATOR, walletIndicator } from "./shell-text";
+import { createLatest, runLoad } from "./load-flow";
+import { disarmFlow, revokeLeftoverFlow, type RevokeHooks, type RevokeSteps } from "./revoke-flow";
+import { afterTransaction, applyActivity, armedRuleForAccountPage, blockerWhileRuleRead, gateRule, heldRule, liveParts, onRefresh, ruleWayFor, startsActivityRead, type Chain } from "./chain-state";
 
 // ---------------------------------------------------------------------------
 // State
@@ -84,22 +83,7 @@ interface View {
   markets?: MarketInfo[];
 }
 
-
-interface Chain {
-  deployment?: Deployment | "error";
-  risks?: Map<string, MarketRisk> | "error";
-  /** When the market risks were read (ms); the rule page names it with the cap (H11 task 3). */
-  risksReadAt?: number;
-  rule?: RuleOnChain | "error";
-  events?: BoundEvent[] | "error";
-  permission?: PermissionState;
-  permissionExpiresAt?: bigint;
-  /** No rule on chain, but this earlier arming's permission is still granted. */
-  leftover?: bigint | null;
-  loadingActivity?: boolean;
-  /** H138: the rule is the one read before a transaction (arm, disarm, revoke), until it is read again. */
-  ruleStale?: boolean;
-}
+// The state read from chain lives in chain-state.ts (Auftrag H36), with what the pages may say from it.
 
 const SNAPSHOT_TTL_MS = 120_000;
 const nowSec = () => BigInt(Math.floor(Date.now() / 1000));
@@ -176,23 +160,53 @@ function riskFor(symbol: string): MarketRisk | null {
 // ---------------------------------------------------------------------------
 // Loading
 
+/** Which load is the newest (load-flow.ts). */
+const loads = createLatest();
+
+/** The reads of an account: Phoenix API, Hawkeye, the trader account check. */
+async function readAccount(authority: string) {
+  if (!isAddress(authority)) throw new Error("That is not a Solana address.");
+  if (!rpcUrl) throw new Error("VITE_RPC_URL is not set for this build.");
+  const [state, markets] = await Promise.all([fetchTraderState(authority), fetchMarkets()]);
+  const { legs, skipped } = legsFromTraderState(state, markets);
+  // Review H18: an account without an open position loads too; its rule and receipts stay in reach.
+  // With no position at all there is nothing to simulate, so a failed Hawkeye read does not stop
+  // the load; the snapshot bar then says the margin was not read.
+  const empty = legs.length === 0 && skipped.length === 0;
+  const [read, traderCheck] = await Promise.all([
+    empty ? hawkeyeMargin(rpcUrl, authority).catch(() => null) : hawkeyeMargin(rpcUrl, authority),
+    traderAccountCheck(authority, traderIdentity(state)),
+  ]);
+  return { state, markets, legs, skipped, read, traderCheck };
+}
+
 async function loadAccount(authority: string): Promise<void> {
-  loadingFor = authority;
-  pageError = "";
-  render();
-  try {
-    if (!isAddress(authority)) throw new Error("That is not a Solana address.");
-    if (!rpcUrl) throw new Error("VITE_RPC_URL is not set for this build.");
-    const [state, markets] = await Promise.all([fetchTraderState(authority), fetchMarkets()]);
-    const { legs, skipped } = legsFromTraderState(state, markets);
-    // Review H18: an account without an open position loads too; its rule and receipts stay in reach.
-    // With no position at all there is nothing to simulate, so a failed Hawkeye read does not stop
-    // the load; the snapshot bar then says the margin was not read.
-    const empty = legs.length === 0 && skipped.length === 0;
-    const [read, traderCheck] = await Promise.all([
-      empty ? hawkeyeMargin(rpcUrl, authority).catch(() => null) : hawkeyeMargin(rpcUrl, authority),
-      traderAccountCheck(authority, traderIdentity(state)),
-    ]);
+  await runLoad(
+    {
+      start: () => {
+        // "Refresh": the account on screen is loaded again.
+        if (view.kind === "account" && view.authority === authority) onRefresh(chain);
+        loadingFor = authority;
+        pageError = "";
+        render();
+      },
+      read: () => readAccount(authority),
+      apply: (r) => applyAccount(authority, r),
+      fail: (message) => {
+        pageError = message;
+      },
+      end: () => {
+        loadingFor = null;
+        render();
+      },
+    },
+    loads,
+  );
+}
+
+function applyAccount(authority: string, r: Awaited<ReturnType<typeof readAccount>>): void {
+  const { state, markets, legs, skipped, read, traderCheck } = r;
+  {
     const margin = read ?? { ec: 0, mm: 0, riskTier: "" };
     const { account, scenarios, opening, sliderMax } = accountModel(legs, margin);
     // Refresh (the same account again) keeps what the trader typed; another account starts afresh.
@@ -222,11 +236,6 @@ async function loadAccount(authority: string): Promise<void> {
     url.searchParams.set("account", authority);
     history.replaceState(null, "", url);
     void loadChain();
-  } catch (e) {
-    pageError = (e as Error).message;
-  } finally {
-    loadingFor = null;
-    render();
   }
 }
 
@@ -262,17 +271,8 @@ async function loadActivity(): Promise<void> {
     authority,
     () => view.authority === authority && chain === target,
     (r) => {
-      if (r.kind === "error") {
-        chain.events = "error";
-        pageError = r.message;
-        return;
-      }
-      chain.rule = r.rule;
-      chain.ruleStale = false;
-      chain.events = r.events;
-      chain.permission = r.permission;
-      chain.permissionExpiresAt = r.permissionExpiresAt;
-      chain.leftover = r.leftover;
+      const failed = applyActivity(chain, r);
+      if (failed) pageError = failed;
     },
   );
   target.loadingActivity = false;
@@ -321,15 +321,14 @@ const ruleOpts = () => (view.kind === "demo" ? DEMO_RULE_OPTIONS : {});
  * armed rule", draft 43): with an armed rule its own values as read from chain, not only its trigger.
  */
 function pageRule() {
-  const r = chain.rule && chain.rule !== "error" ? chain.rule.rule : null;
-  return ruleInput(r, nowSec(), view.legs, ruleSketch(), threshold());
+  return ruleInput(armedRuleForAccountPage(chain), nowSec(), view.legs, ruleSketch(), threshold());
 }
 
 /** Review H18: a loaded account without an open position. */
 const noPosition = () => view.kind === "account" && view.legs.length === 0;
 
 /** REPORT-H7 task 1: an account on screen can be armed once the program is deployed. */
-const canArm = (): boolean => view.kind === "account" && deploymentStatus(deploymentRecord, chain.deployment).deployed;
+const canArm = (): boolean => ruleWayFor(view.kind, deploymentRecord, chain.deployment) === "arm";
 
 function stressInput(): StressPageInput {
   const { phase, threshold: t, rule } = pageRule();
@@ -408,14 +407,13 @@ const deploymentRows = () => deploymentRowsHtml(view.kind, deploymentRecord, cha
 const accountName = () => (view.kind === "demo" ? "Sample account (simulated)" : view.authority!);
 
 function gateState(p: Parsed | null): GateInput {
-  const r = chain.rule;
   return gateInputFor({
     kind: view.kind,
     stale: snapshotStale(),
     parsed: p,
     record: deploymentRecord,
     deployment: chain.deployment,
-    rule: r === undefined || r === "error" ? undefined : gateRuleStatus(r.rule, nowSec()),
+    rule: gateRule(chain, nowSec()),
     now: nowSec(),
     walletAddress: wallet?.account.address ?? null,
     authority: view.authority,
@@ -425,7 +423,7 @@ function gateState(p: Parsed | null): GateInput {
 
 /** The demo needs no gate: its button arms a local example. */
 const ruleBlocker = (p: Parsed | null) =>
-  blockerWhileLoading(view.kind === "demo" ? "" : blockerWhileRisksRead(reviewBlocker(gateState(p)), chain.risks === undefined), loadingFor !== null);
+  blockerWhileLoading(view.kind === "demo" ? "" : blockerWhileRuleRead(blockerWhileRisksRead(reviewBlocker(gateState(p)), chain.risks === undefined), chain), loadingFor !== null);
 
 const FIELD_KEYS: Field[] = ["threshold", "symbol", "max", "min", "limit", "days"];
 
@@ -638,8 +636,7 @@ async function armRule(p: Parsed, expiresAt: bigint, signer: Connected): Promise
     await confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight);
     busy = "";
     if (view.authority !== authority) return;
-    chain.events = undefined;
-    chain.ruleStale = true;
+    afterTransaction(chain);
     navigate("activity");
   } catch (e) {
     busy = "";
@@ -698,22 +695,13 @@ function activityPage(): string {
   // REPORT-H6 H29: while another account loads, nothing of the sample or of the account before.
   if (showsLoading(loadingFor, view)) return loadingPageHtml("activity", loadingFor!);
   if (view.kind === "demo") return demoActivity();
-  if (chain.events === undefined && !chain.loadingActivity) queueMicrotask(() => void loadActivity());
-  const r = chain.rule && chain.rule !== "error" ? chain.rule : null;
-  const rr = r?.rule ?? null;
+  if (startsActivityRead(chain, loadingFor)) queueMicrotask(() => void loadActivity());
   return liveActivityHtml({
     canArm: canArm(),
     heading: heading("Activity"),
     snapshotBar: snapshotBar(),
     footer: footer(),
-    rule: rr,
-    state: ruleView(rr, nowSec()),
-    ruleReading: ruleBeingRead(chain),
-    ruleUnknown: ruleNotKnown(chain),
-    events: Array.isArray(chain.events) ? chain.events : [],
-    eventsStatus: chain.events === "error" ? "error" : chain.loadingActivity ? "loading" : "ok",
-    permission: chain.permission,
-    leftover: chain.leftover ?? null,
+    ...liveParts(chain, nowSec()),
     markets: view.markets ?? null,
     risks: chain.risks && chain.risks !== "error" ? chain.risks : null,
     // Without a modelled position: Hawkeye's own ratio if it has a maintenance margin (positions in
@@ -731,45 +719,48 @@ let revokeNotice = "";
 /** SPEC 5 (disarm): read the rule again and build for the nonce found on chain. */
 async function revokeRule(): Promise<void> {
   const authority = view.authority;
-  const shown = chain.rule && chain.rule !== "error" ? (chain.rule.rule?.nonce ?? null) : null;
+  const shown = heldRule(chain)?.nonce ?? null;
   if (!authority || !wallet || wallet.account.address !== authority) return;
+  const signer = wallet;
+  await disarmFlow(
+    shown,
+    revokeSteps(authority, "disarm", (nonce, blockhash) => buildRevokeTransaction({ authority, nonce, blockhash }), signer),
+    revokeHooks(authority),
+  );
+}
+
+/** The steps of a revoke for revoke-flow.ts: read, build, simulate and sign through the frozen modules, confirm. */
+function revokeSteps(authority: string, kind: "disarm" | "revoke", build: (nonce: bigint, blockhash: Awaited<ReturnType<typeof getLatestBlockhash>>) => Promise<Uint8Array>, signer: Connected): RevokeSteps {
+  return {
+    readRule: () => ruleOnChain(rpcUrl, authority),
+    send: async (nonce, waiting) => {
+      const lifetime = await getLatestBlockhash(rpcUrl);
+      const tx = await build(nonce, lifetime);
+      const signature = await simulateThenSign(tx, kind, { simulate: (b) => simulateTransaction(rpcUrl, b), waiting, sign: (b) => signAndSend(signer, b) });
+      return { signature, lastValidBlockHeight: lifetime.lastValidBlockHeight };
+    },
+    confirm: (s) => confirmSignature(rpcUrl, s.signature, s.lastValidBlockHeight),
+  };
+}
+
+/** What a revoke does to the page: the waiting line, the notice, the state read again. */
+function revokeHooks(authority: string): RevokeHooks {
   const target = chain;
-  const current = () => view.authority === authority && chain === target;
-  try {
-    busy = "Reading the rule from chain…";
-    revokeNotice = "";
-    render();
-    const fresh = await ruleOnChain(rpcUrl, authority);
-    if (!current()) return;
-    const d = revokeDecision(shown, fresh.rule);
-    if (d.kind !== "revoke") {
-      busy = "";
-      revokeNotice = d.message;
+  return {
+    setBusy: (t) => {
+      busy = t;
+    },
+    setNotice: (t) => {
+      revokeNotice = t;
+    },
+    render,
+    current: () => view.authority === authority && chain === target,
+    changed: (fresh) => {
       chain.rule = fresh;
       chain.events = undefined;
-      render();
-      return;
-    }
-    busy = "Waiting for the wallet…";
-    render();
-    const lifetime = await getLatestBlockhash(rpcUrl);
-    const tx = await buildRevokeTransaction({ authority, nonce: d.nonce, blockhash: lifetime });
-    const signer = wallet;
-    const signature = await simulateThenSign(tx, "disarm", { simulate: (b) => simulateTransaction(rpcUrl, b), waiting: (note) => { busy = note ? `${note} Waiting for the wallet…` : "Waiting for the wallet…"; render(); }, sign: (b) => signAndSend(signer, b) });
-    busy = "Waiting for confirmation…";
-    render();
-    await confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight);
-    busy = "";
-    if (!current()) return;
-    chain.events = undefined;
-    chain.ruleStale = true;
-    render();
-  } catch (e) {
-    busy = "";
-    if (!current()) return;
-    revokeNotice = (e as Error).message;
-    render();
-  }
+    },
+    confirmed: () => afterTransaction(chain),
+  };
 }
 
 /** SPEC 5 (disarm): no rule left, but an earlier arming's permission is still granted. */
@@ -777,30 +768,12 @@ async function revokeLeftover(): Promise<void> {
   const authority = view.authority;
   const nonce = chain.leftover;
   if (!authority || nonce == null || !wallet || wallet.account.address !== authority) return;
-  const target = chain;
-  const current = () => view.authority === authority && chain === target;
-  try {
-    busy = "Waiting for the wallet…";
-    revokeNotice = "";
-    render();
-    const lifetime = await getLatestBlockhash(rpcUrl);
-    const tx = await buildPermissionRevokeTransaction({ authority, nonce, blockhash: lifetime });
-    const signer = wallet;
-    const signature = await simulateThenSign(tx, "revoke", { simulate: (b) => simulateTransaction(rpcUrl, b), waiting: (note) => { busy = note ? `${note} Waiting for the wallet…` : "Waiting for the wallet…"; render(); }, sign: (b) => signAndSend(signer, b) });
-    busy = "Waiting for confirmation…";
-    render();
-    await confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight);
-    busy = "";
-    if (!current()) return;
-    chain.events = undefined;
-    chain.ruleStale = true;
-    render();
-  } catch (e) {
-    busy = "";
-    if (!current()) return;
-    revokeNotice = (e as Error).message;
-    render();
-  }
+  const signer = wallet;
+  await revokeLeftoverFlow(
+    nonce,
+    revokeSteps(authority, "revoke", (n, blockhash) => buildPermissionRevokeTransaction({ authority, nonce: n, blockhash }), signer),
+    revokeHooks(authority),
+  );
 }
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,92 @@
+// "Disarm and revoke" and "Revoke permission" (SPEC.md section 5, 8.3, 8c), taken out of main.ts (Auftrag H36) so
+// that their waiting message can be tested in every way the action ends. main.ts gives the reads, the transaction
+// (built, simulated, signed and sent through the frozen modules) and the confirmation; this module only orders them.
+
+import type { RuleOnChain } from "./chain";
+import { revokeDecision } from "./activity";
+
+export interface Sent {
+  signature: string;
+  lastValidBlockHeight: bigint;
+}
+
+export interface RevokeSteps {
+  /** Disarm only: the rule read again before the transaction is built (SPEC 5). */
+  readRule(): Promise<RuleOnChain>;
+  /** Builds, simulates and signs the transaction for this nonce and sends it; `waiting` words the wallet's wait. */
+  send(nonce: bigint, waiting: (note: string) => void): Promise<Sent>;
+  confirm(sent: Sent): Promise<void>;
+}
+
+export interface RevokeHooks {
+  setBusy(text: string): void;
+  setNotice(text: string): void;
+  render(): void;
+  /** The screen still shows the account the action started on. */
+  current(): boolean;
+  /** The rule on chain is not the one the page showed: it is put on screen and read again. */
+  changed(fresh: RuleOnChain): void;
+  /** The transaction is confirmed: the rule is read again. */
+  confirmed(): void;
+}
+
+const waitingFor = (h: RevokeHooks) => (note: string) => {
+  h.setBusy(note ? `${note} Waiting for the wallet…` : "Waiting for the wallet…");
+  h.render();
+};
+
+/** After sending: the confirmation, then the rule is read again. */
+async function confirmThenReread(sent: Sent, steps: RevokeSteps, h: RevokeHooks): Promise<void> {
+  h.setBusy("Waiting for confirmation…");
+  h.render();
+  await steps.confirm(sent);
+  h.setBusy("");
+  if (!h.current()) return;
+  h.confirmed();
+  h.render();
+}
+
+function failed(e: unknown, h: RevokeHooks): void {
+  h.setBusy("");
+  if (!h.current()) return;
+  h.setNotice((e as Error).message);
+  h.render();
+}
+
+/** "Disarm and revoke": read the rule again and act on the nonce found on chain (SPEC 5). */
+export async function disarmFlow(shown: bigint | null, steps: RevokeSteps, h: RevokeHooks): Promise<void> {
+  try {
+    h.setBusy("Reading the rule from chain…");
+    h.setNotice("");
+    h.render();
+    const fresh = await steps.readRule();
+    if (!h.current()) return;
+    const d = revokeDecision(shown, fresh.rule);
+    if (d.kind !== "revoke") {
+      h.setBusy("");
+      h.setNotice(d.message);
+      h.changed(fresh);
+      h.render();
+      return;
+    }
+    h.setBusy("Waiting for the wallet…");
+    h.render();
+    const sent = await steps.send(d.nonce, waitingFor(h));
+    await confirmThenReread(sent, steps, h);
+  } catch (e) {
+    failed(e, h);
+  }
+}
+
+/** "Revoke permission": no rule left, an earlier arming's permission is still granted (SPEC 5). */
+export async function revokeLeftoverFlow(nonce: bigint, steps: RevokeSteps, h: RevokeHooks): Promise<void> {
+  try {
+    h.setBusy("Waiting for the wallet…");
+    h.setNotice("");
+    h.render();
+    const sent = await steps.send(nonce, waitingFor(h));
+    await confirmThenReread(sent, steps, h);
+  } catch (e) {
+    failed(e, h);
+  }
+}

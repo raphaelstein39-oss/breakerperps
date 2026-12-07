@@ -1,0 +1,96 @@
+// What the page holds from chain for the account on screen, and what it may say from it (SPEC.md 8.1, 8.3, 8c "What
+// was not read is not stated"). Taken out of main.ts (Auftrag H36): main.ts reads and keeps a Chain; these functions
+// decide, from that state alone, what the pages show and when a read starts.
+
+import type { PermissionState } from "../../packages/core/src/permission-state";
+import type { RuleAccount } from "../../packages/core/src/accounts";
+import type { BoundEvent, Deployment, MarketRisk, RuleOnChain } from "./chain";
+import { gateRuleStatus, ruleView, type ActivityResult, type RuleView } from "./activity";
+import type { DeploymentRecord } from "../../packages/core/src/deployment";
+import { deploymentStatus } from "./rule-form";
+import { ruleBeingRead, ruleNotKnown } from "./live-activity";
+
+export interface Chain {
+  deployment?: Deployment | "error";
+  risks?: Map<string, MarketRisk> | "error";
+  /** When the market risks were read (ms); the rule page names it with the cap (H11 task 3). */
+  risksReadAt?: number;
+  rule?: RuleOnChain | "error";
+  events?: BoundEvent[] | "error";
+  permission?: PermissionState;
+  permissionExpiresAt?: bigint;
+  /** No rule on chain, but this earlier arming's permission is still granted. */
+  leftover?: bigint | null;
+  loadingActivity?: boolean;
+  /** H138: the rule is the one read before a transaction (arm, disarm, revoke), until it is read again. */
+  ruleStale?: boolean;
+}
+
+/** The rule account held for the account on screen, or null. */
+export const heldRule = (c: Chain): RuleAccount | null => (c.rule && c.rule !== "error" ? c.rule.rule : null);
+
+/** The parts of the activity page that come from chain (live-activity.ts LiveInput). */
+export function liveParts(c: Chain, now: bigint) {
+  const rule = heldRule(c);
+  const state: RuleView = ruleView(rule, now);
+  return {
+    rule,
+    state,
+    ruleReading: ruleBeingRead(c),
+    ruleUnknown: ruleNotKnown(c),
+    events: Array.isArray(c.events) ? c.events : [],
+    eventsStatus: (c.events === "error" ? "error" : c.loadingActivity ? "loading" : "ok") as "ok" | "loading" | "error",
+    permission: c.permission,
+    leftover: c.leftover ?? null,
+  };
+}
+
+/** The activity page starts a read of the activity when nothing has been read since the last reset. */
+export const startsActivityRead = (c: Chain, _loadingFor: string | null): boolean => c.events === undefined && !c.loadingActivity;
+
+/**
+ * The result of an activity read put into the state. Returns the message to show for a read that failed, else "".
+ */
+export function applyActivity(c: Chain, r: ActivityResult): string {
+  if (r.kind === "error") {
+    c.events = "error";
+    return r.message;
+  }
+  c.rule = r.rule;
+  c.ruleStale = false;
+  c.events = r.events;
+  c.permission = r.permission;
+  c.permissionExpiresAt = r.permissionExpiresAt;
+  c.leftover = r.leftover;
+  return "";
+}
+
+/** "Refresh" pressed for the account on screen: the state until the account's new read is applied. */
+export function onRefresh(_c: Chain): void {}
+
+/** A transaction the page sent is confirmed: the rule and its activity are read again. */
+export function afterTransaction(c: Chain): void {
+  c.events = undefined;
+  c.ruleStale = true;
+}
+
+/** The rule the account page's chart and sentence refer to as armed on chain (H137), or null. */
+export const armedRuleForAccountPage = (c: Chain): RuleAccount | null => heldRule(c);
+
+/** The rule status the arming gate sees (activity.ts gateRuleStatus), undefined while not known. */
+export function gateRule(c: Chain, now: bigint): "armed" | "tripped" | null | undefined {
+  const r = c.rule;
+  return r === undefined || r === "error" ? undefined : gateRuleStatus(r.rule, now);
+}
+
+/** The rule page's reason that arming waits for the rule, given the gate's own reason; "" when none. */
+export const blockerWhileRuleRead = (blocker: string, _c: Chain): string => blocker;
+
+/**
+ * The way to the rule page (SPEC 8 wording rule, REPORT-H7 task 1): "arm" for an account that can be armed (loaded,
+ * the program deployed), "preview" otherwise.
+ */
+export type RuleWay = "arm" | "preview" | "none";
+export function ruleWayFor(kind: "demo" | "account", record: DeploymentRecord | null, deployment: Deployment | "error" | undefined): RuleWay {
+  return kind === "account" && deploymentStatus(record, deployment).deployed ? "arm" : "preview";
+}
