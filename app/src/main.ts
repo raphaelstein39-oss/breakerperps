@@ -682,7 +682,8 @@ function demoActivity(): string {
   // H25 (SPEC 8b): head "Activity" with the chip "Local example, nothing on chain" (replaces the lede "A local
   // example with the sample account. Nothing here is on chain."; said once).
   return activityLayoutHtml({
-    head: heading("Activity", localChipHtml()),
+    // H150 (SPEC 8c): an address in the link that was refused is reported here as on the other pages.
+    head: `${heading("Activity", localChipHtml())}${snapshotBar()}`,
     receipt,
     usedUp: st?.phase === "executed",
     // Section 8's wording rule names the sample: its way to the rule page reads "Preview a rule" (REPORT-H25, question 8).
