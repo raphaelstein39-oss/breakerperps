@@ -5,7 +5,6 @@ Owner decision of 6 December: Breaker gets an app layout at every width (`SPEC.m
 - `png/phone-*.png`: 390 px wide, sample account. `phone-1-account` is the first screen (844 px); `phone-2-account-further-down` is what follows when scrolling; `phone-5-what-you-sign` is the sheet over the rule page.
 - `png/desktop-*.png`: 1440 px wide, sample account.
 - `sources/*.dc.html`: the markup of each picture, written for a design canvas (plain HTML with inline styles inside `<x-dc>`). Read it for colours, sizes, spacing and radii. It is a picture, not code to copy: build the layout in the app's own render code.
-- The canvas itself: https://claude.ai/artifact/E6cShvnBLkTySkVmkMzHSU (only the owner can open it).
 
 `SPEC.md` 8b wins over the pictures for every text and value. Known differences:
 
