@@ -7,7 +7,7 @@
 // the rest of the left column, log, rows. Every text, row and rule of screen 3 stays.
 
 import { USED_UP } from "./demo-activity";
-import { icon, ruleAction } from "./html";
+import { icon, ruleAction, type RuleWay } from "./html";
 
 export const LOCAL_CHIP = "Local example, nothing on chain";
 export const ARM_NEW = "Arm a new rule";
@@ -19,8 +19,8 @@ export const localChipHtml = () => `<p class="samplechip">${LOCAL_CHIP}</p>`;
  * Section 8's wording rule stays (8b replaces only "Set up a rule"): where the account on screen cannot be armed (the
  * sample, or a loaded account while the program is not deployed) the way reads "Preview a rule" (REPORT-H25, question 8).
  */
-export const usedUpHtml = (canArm: boolean) =>
-  `<section class="usedup" aria-label="Rule used up"><p>${USED_UP}</p>${canArm ? `<button class="lightbtn" data-nav="rule">${ARM_NEW}</button>` : `<button class="lightbtn" data-nav="rule">${ruleAction(false)}</button>`}</section>`;
+export const usedUpHtml = (canArm: boolean, way?: RuleWay) =>
+  `<section class="usedup" aria-label="Rule used up"><p>${USED_UP}</p>${way === "none" ? "" : canArm ? `<button class="lightbtn" data-nav="rule">${ARM_NEW}</button>` : `<button class="lightbtn" data-nav="rule">${ruleAction(false)}</button>`}</section>`;
 
 export interface ActivityParts {
   /** The heading, the snapshot bar where there is one. */
@@ -31,6 +31,8 @@ export interface ActivityParts {
   usedUp: boolean;
   /** The account on screen can be armed (not the sample): the button reads "Arm a new rule". */
   canArm: boolean;
+  /** H152: "none" while the deployment is unread: the used-up sentence stands without a button. */
+  ruleWay?: RuleWay;
   /** The rest of the left column: the rule on chain, the demo's panels, a kept receipt, the keeper, the way to load an account. */
   left: string;
   /** The log's rows (or its empty, loading or error line) and the note under it. */
@@ -45,7 +47,7 @@ export interface ActivityParts {
 export function activityLayoutHtml(p: ActivityParts): string {
   const dark = p.receipt ? `<div class="lastreceipt"><p class="statechip">Executed once</p>${p.receipt}</div>` : "";
   return (
-    `${p.head}<div class="actpage"><div class="actleft">${dark}${p.usedUp ? usedUpHtml(p.canArm) : ""}${p.left}</div>` +
+    `${p.head}<div class="actpage"><div class="actleft">${dark}${p.usedUp ? usedUpHtml(p.canArm, p.ruleWay) : ""}${p.left}</div>` +
     `<div class="actright"><section class="panel history" aria-labelledby="historytitle"><div class="phead">${icon("doc")}<h2 id="historytitle">Activity log</h2></div>${p.log}${p.logNote}</section>` +
     `${p.rows}${p.after}</div></div>${p.foot}`
   );

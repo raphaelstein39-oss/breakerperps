@@ -12,7 +12,7 @@ import type { Leg } from "./account";
 import { drawChart, sample, type ChartSpec } from "./chart";
 import { stressFinding, type Finding, type StressEvent } from "./findings";
 import { MOTTO } from "./intro";
-import { esc, fmtUnits, keep, money, ratio, ruleAction, usd } from "./html";
+import { esc, fmtUnits, keep, money, ratio, ruleAction, usd, type RuleWay } from "./html";
 import { bufferScale, greenCard, HOW_WORKS, infoButton, levelRows, levelsTitle, moveName, scenarioInfo, tryLabel, withBreakerLine } from "./account-page";
 import { moveLabel, moveSubject, movesLine, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
 
@@ -20,6 +20,8 @@ export interface StressPageInput {
   kind: "demo" | "account";
   /** An account that can be armed: loaded, and the program deployed (REPORT-H7 task 1). */
   canArm?: boolean;
+  /** H152: "none" while a loaded account's deployment is unread: no button to the rule page. */
+  ruleWay?: RuleWay;
   /** Which folds the visitor opened below 700 px (REPORT-H15 task 6, H82); closed if left out. */
   folds?: { scenario: boolean; stops: boolean };
   /** The trail above the finding: "Phoenix / <account link>". */
@@ -66,9 +68,10 @@ export const finding = (i: StressPageInput): Finding =>
  * the Activity page where the rule stands; else the way to the rule page in section 8's wording rule.
  */
 function ruleWay(i: StressPageInput, cls: string): string {
-  return i.phase === "armed"
-    ? `<button class="${cls}" data-nav="activity">View your rule</button>`
-    : `<button class="${cls}" data-nav="rule">${ruleAction(i.kind === "account" && !!i.canArm)}</button>`;
+  if (i.phase === "armed") return `<button class="${cls}" data-nav="activity">View your rule</button>`;
+  // H152 (SPEC 8c): no way to the rule page while a loaded account's deployment is unread.
+  if (i.kind === "account" && i.ruleWay === "none") return "";
+  return `<button class="${cls}" data-nav="rule">${ruleAction(i.kind === "account" && !!i.canArm)}</button>`;
 }
 
 /**

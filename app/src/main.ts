@@ -328,13 +328,15 @@ function pageRule() {
 const noPosition = () => view.kind === "account" && view.legs.length === 0;
 
 /** REPORT-H7 task 1: an account on screen can be armed once the program is deployed. */
-const canArm = (): boolean => ruleWayFor(view.kind, deploymentRecord, chain.deployment) === "arm";
+const ruleWay = () => ruleWayFor(view.kind, deploymentRecord, chain.deployment);
+const canArm = (): boolean => ruleWay() === "arm";
 
 function stressInput(): StressPageInput {
   const { phase, threshold: t, rule } = pageRule();
   return {
     kind: view.kind,
     canArm: canArm(),
+    ruleWay: ruleWay(),
     trail: `Phoenix <span>/</span> <button class="accountlink" id="accountlink">${accountLabel()}</button>`,
     action: OPEN_ACCOUNT,
     snapshot: snapshotBar(),
@@ -698,6 +700,7 @@ function activityPage(): string {
   if (startsActivityRead(chain, loadingFor)) queueMicrotask(() => void loadActivity());
   return liveActivityHtml({
     canArm: canArm(),
+    ruleWay: ruleWay(),
     heading: heading("Activity"),
     snapshotBar: snapshotBar(),
     footer: footer(),

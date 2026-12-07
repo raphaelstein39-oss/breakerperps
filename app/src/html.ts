@@ -55,3 +55,10 @@ export const usd = (n: number): string => (n < 0 ? "−$" : "$") + Math.abs(n).t
  * replaces "Set up a rule".
  */
 export const ruleAction = (canArm: boolean): string => (canArm ? "Protect with a rule" : "Preview a rule");
+
+/**
+ * H152 (SPEC 8c "Deployment not read"): "arm" where the account on screen can be armed, "preview" on the sample or
+ * after a read that found the program not deployed, "none" while a loaded account's deployment is unread or its read
+ * failed: then no button leads to the rule page (the navigation's entry stays).
+ */
+export type RuleWay = "arm" | "preview" | "none";

@@ -17,7 +17,7 @@ import type { BoundEvent } from "./chain";
 import { currentExecution, lastExecution, logEntries, type LogRow, type RuleView } from "./activity";
 import { activityLayoutHtml } from "./activity-page";
 import { permissionLine, ruleLine } from "./demo-activity";
-import { esc, explorer, fmtUnits, icon, moneyPair, pair, ratio, short, statusLines, ruleAction } from "./html";
+import { esc, explorer, fmtUnits, icon, moneyPair, pair, ratio, short, statusLines, ruleAction, type RuleWay } from "./html";
 import { refusalText } from "./refusals";
 import { priceLimitLine, utc } from "./wording";
 import { PAGE_WAITLINE } from "./wallet-wait";
@@ -161,6 +161,8 @@ function receipt(e: BoundEvent, a: Arming | undefined, tag: string): string {
 export interface LiveInput {
   /** The program is deployed, so this account can be armed (REPORT-H7 task 1). */
   canArm?: boolean;
+  /** H152: "none" while the deployment is unread: no button to the rule page. */
+  ruleWay?: RuleWay;
   /** Already built by main.ts: heading with the account link, the snapshot bar, the footer. */
   heading: string;
   snapshotBar: string;
@@ -203,6 +205,8 @@ export const ruleNotKnown = (c: { rule?: unknown; ruleStale?: boolean }): boolea
 export function liveActivityHtml(i: LiveInput): string {
   const nowText = i.bufferNow === null ? "No open position" : ratio(i.bufferNow);
   const rr = i.rule;
+  // H152 (SPEC 8c): while the deployment is unread, no button leads to the rule page.
+  const toRule = i.ruleWay === "none" ? "" : `<div class="actionlist"><button class="darkbtn" data-nav="rule">${ruleAction(!!i.canArm)}</button></div>`;
   const marketOf = (assetId: number) => marketRef(assetId, i.markets, i.risks);
   const m = marketOf(rr?.assetId ?? 0);
   // The trip log line names no market: each execution entry takes its arming's market, side and signed range,
@@ -231,13 +235,13 @@ export function liveActivityHtml(i: LiveInput): string {
     const head = i.state === "armed" ? "Rule armed" : i.state === "expired" ? "Rule expired" : ruleLine("tripped");
     const expiredNote =
       i.state === "expired"
-        ? `<p class="bodycopy">This rule is past its expiry: it can no longer execute, and arming a new rule replaces it.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">${ruleAction(!!i.canArm)}</button></div>`
+        ? `<p class="bodycopy">This rule is past its expiry: it can no longer execute, and arming a new rule replaces it.</p>${toRule}`
         : "";
     const [k, v] = priceLimit(rr.side, rr.maxSlippageBps);
     const max = rr.side === "long" ? "sell" : "buy back";
     main = `<section class="summary"><div class="state">${esc(head)}</div><p class="phrase">If the buffer falls below <b class="trig">${ratio(rr.thresholdBps / 10_000)}</b>, ${max} up to <b>${esc(qty(rr.maxBaseLots, m))}${m.decimals === null ? ` ${esc(m.symbol)}` : ""}</b>. Once.</p>${pair("Account buffer now", nowText)}${pair("Minimum fill", esc(qty(rr.minBaseLots, m)))}${pair(esc(k), esc(v))}${pair("Expires", utc(Number(rr.expiresAt)))}${expiredNote}</section>`;
   } else
-    main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">There is no Breaker rule for this account on chain.</p><div class="actionlist"><button class="darkbtn" data-nav="rule">${ruleAction(!!i.canArm)}</button></div></section>`;
+    main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">There is no Breaker rule for this account on chain.</p>${toRule}</section>`;
   main += kept;
   const walletGate = i.owner === "none" ? `<button class="lightbtn" id="connect">Connect wallet</button>` : i.owner === "other" ? `<span class="reason">The connected wallet does not own this account.</span>` : "";
   const revokeBlock = rr
@@ -280,6 +284,7 @@ export function liveActivityHtml(i: LiveInput): string {
     receipt: executed ? receipt(exec, armingOf(exec), "") : "",
     usedUp: !i.ruleReading && !i.ruleUnknown && i.state === "tripped",
     canArm: !!i.canArm,
+    ruleWay: i.ruleWay,
     left: `${main}${keeper}`,
     log,
     logNote: `<p class="note" style="margin-top:10px">Confirmed transactions that call Breaker with this account's rule. Failed ones: the five most recent.</p>`,

@@ -9,6 +9,7 @@ import { gateRuleStatus, ruleView, type ActivityResult, type RuleView } from "./
 import type { DeploymentRecord } from "../../packages/core/src/deployment";
 import { deploymentStatus } from "./rule-form";
 import { ruleBeingRead, ruleNotKnown } from "./live-activity";
+import type { RuleWay } from "./html";
 
 export interface Chain {
   deployment?: Deployment | "error";
@@ -87,10 +88,13 @@ export function gateRule(c: Chain, now: bigint): "armed" | "tripped" | null | un
 export const blockerWhileRuleRead = (blocker: string, _c: Chain): string => blocker;
 
 /**
- * The way to the rule page (SPEC 8 wording rule, REPORT-H7 task 1): "arm" for an account that can be armed (loaded,
- * the program deployed), "preview" otherwise.
+ * The way to the rule page (SPEC 8 wording rule, REPORT-H7 task 1; H152, SPEC 8c "Deployment not read"): "arm" for an
+ * account that can be armed (loaded, the program deployed), "preview" on the sample or after a read that found the
+ * program not deployed, "none" for a loaded account whose deployment is not read yet or could not be read.
  */
-export type RuleWay = "arm" | "preview" | "none";
+export type { RuleWay } from "./html";
 export function ruleWayFor(kind: "demo" | "account", record: DeploymentRecord | null, deployment: Deployment | "error" | undefined): RuleWay {
-  return kind === "account" && deploymentStatus(record, deployment).deployed ? "arm" : "preview";
+  if (kind === "demo") return "preview";
+  if (deployment === undefined || deployment === "error") return "none";
+  return deploymentStatus(record, deployment).deployed ? "arm" : "preview";
 }
