@@ -53,8 +53,20 @@ function failed(e: unknown, h: RevokeHooks): void {
   h.render();
 }
 
+/** H141 (SPEC 8c): the waiting line is cleared on every way out, also when another account was chosen meanwhile. */
+async function clearingBusy(h: RevokeHooks, run: () => Promise<void>): Promise<void> {
+  try {
+    await run();
+  } finally {
+    h.setBusy("");
+    h.render();
+  }
+}
+
 /** "Disarm and revoke": read the rule again and act on the nonce found on chain (SPEC 5). */
-export async function disarmFlow(shown: bigint | null, steps: RevokeSteps, h: RevokeHooks): Promise<void> {
+export const disarmFlow = (shown: bigint | null, steps: RevokeSteps, h: RevokeHooks): Promise<void> => clearingBusy(h, () => disarm(shown, steps, h));
+
+async function disarm(shown: bigint | null, steps: RevokeSteps, h: RevokeHooks): Promise<void> {
   try {
     h.setBusy("Reading the rule from chain…");
     h.setNotice("");
@@ -79,7 +91,9 @@ export async function disarmFlow(shown: bigint | null, steps: RevokeSteps, h: Re
 }
 
 /** "Revoke permission": no rule left, an earlier arming's permission is still granted (SPEC 5). */
-export async function revokeLeftoverFlow(nonce: bigint, steps: RevokeSteps, h: RevokeHooks): Promise<void> {
+export const revokeLeftoverFlow = (nonce: bigint, steps: RevokeSteps, h: RevokeHooks): Promise<void> => clearingBusy(h, () => revokeLeftover(nonce, steps, h));
+
+async function revokeLeftover(nonce: bigint, steps: RevokeSteps, h: RevokeHooks): Promise<void> {
   try {
     h.setBusy("Waiting for the wallet…");
     h.setNotice("");
