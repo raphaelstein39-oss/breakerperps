@@ -3,6 +3,7 @@ import type { RuleAccount } from "../../packages/core/src/accounts";
 import { DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
 import type { DeploymentRecord } from "../../packages/core/src/deployment";
 import { ruleWayFor } from "../src/chain-state";
+import { usedUpHtml } from "../src/activity-page";
 import { liveActivityHtml, type LiveInput } from "../src/live-activity";
 import { stressPageHtml, type StressPageInput } from "../src/stress-page";
 import { demoLegs, scenarioSlider } from "../src/stress-view";
@@ -71,4 +72,8 @@ test("my reading beyond the three places: the expired rule's button and the used
   const html = liveActivityHtml(live({ rule: expired, state: "expired", ruleWay: "none" }));
   expect(text(html)).toContain("Rule expired");
   expect(ruleButtons(html)).toBe(0);
+  // The used-up sentence keeps its text and loses its button while the deployment is unread.
+  expect(usedUpHtml(true, "none")).toContain("The rule is used up.");
+  expect(ruleButtons(usedUpHtml(true, "none"))).toBe(0);
+  expect(ruleButtons(usedUpHtml(true, "arm"))).toBe(1);
 });
