@@ -24,7 +24,7 @@ Work on the Linux filesystem (e.g. `~/breaker` in WSL), not under `/mnt/c`.
 With Bun 1.4.5 and git, the shared code, the keeper and the web app build and test without Solana tools:
 
 ```sh
-git clone --recurse-submodules https://github.com/raphaelstein39-oss/Breaker.git breaker
+git clone --recurse-submodules https://github.com/raphaelstein39-oss/breakerperps.git breaker
 cd breaker
 bun install --frozen-lockfile
 bun --no-env-file test --cwd packages/core
@@ -40,7 +40,7 @@ The program is a different matter: it needs the Solana toolchain below, and its 
 ## Clone
 
 ```sh
-git clone --recurse-submodules https://github.com/raphaelstein39-oss/Breaker.git breaker
+git clone --recurse-submodules https://github.com/raphaelstein39-oss/breakerperps.git breaker
 cd breaker
 git -C vendor/rise-public log -1 --format=%H   # must print 930d6004...
 ```

@@ -20,7 +20,7 @@ The toolchain in `docs/SETUP.md`: Solana CLI 4.1.2 (Agave) with `cargo build-sbf
 ## 1. Build
 
 ```sh
-git clone --recurse-submodules https://github.com/raphaelstein39-oss/Breaker.git breaker
+git clone --recurse-submodules https://github.com/raphaelstein39-oss/breakerperps.git breaker
 cd breaker
 git checkout 0c7463beb344c3bdb4bc771c90339c52941054e6    # (ba378ea in the development repository, as recorded in deployments/mainnet.json)
 git submodule update --init
