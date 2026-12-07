@@ -837,6 +837,8 @@ dialog/* H112: the title takes the focus when the window opens; it is not a cont
 .phoneacts{display:flex;flex-direction:column;gap:10px}
 .phoneacts .torule{width:100%;min-height:52px;border-radius:16px;font-size:17px}
 .phoneacts .lightbtn{width:100%;min-height:48px;border-radius:16px}
+/* SPEC 8d: the rule's read state in the place of the button to the rule page. */
+.rulestate{display:flex;align-items:center;margin:0;font-size:15px;font-weight:600}
 
 /* Buffer now below 900 px: a dark card with the value, its sentence and the scale. */
 .acctmain{display:flex;flex-direction:column;gap:12px}

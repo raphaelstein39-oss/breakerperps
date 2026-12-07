@@ -59,7 +59,7 @@ import { indicatorFor, PAGE_NAMES, pageTitle } from "./shell-text";
 import { onAccountShown } from "./account-choice";
 import { createLatest, runLoad } from "./load-flow";
 import { disarmFlow, revokeLeftoverFlow, type RevokeHooks, type RevokeSteps } from "./revoke-flow";
-import { afterTransaction, rereadAfterFailedLoad, applyActivity, armedRuleForAccountPage, blockerWhileRuleRead, gateRule, heldRule, liveParts, onRefresh, ruleWayFor, startsActivityRead, type Chain } from "./chain-state";
+import { afterTransaction, rereadAfterFailedLoad, applyActivity, armedRuleForAccountPage, blockerWhileRuleRead, gateRule, heldRule, liveParts, onRefresh, ruleReadState, ruleWayFor, startsActivityRead, type Chain } from "./chain-state";
 
 // ---------------------------------------------------------------------------
 // State
@@ -342,6 +342,7 @@ function stressInput(): StressPageInput {
     kind: view.kind,
     canArm: canArm(),
     ruleWay: ruleWay(),
+    ruleRead: ruleReadState(chain),
     trail: `Phoenix <span>/</span> <button class="accountlink" id="accountlink">${accountLabel()}</button>`,
     action: OPEN_ACCOUNT,
     snapshot: snapshotBar(),

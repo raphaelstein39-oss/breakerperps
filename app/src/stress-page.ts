@@ -15,6 +15,7 @@ import { MOTTO } from "./intro";
 import { esc, fmtUnits, keep, money, ratio, ruleAction, usd, type RuleWay } from "./html";
 import { bufferScale, greenCard, HOW_WORKS, infoButton, levelRows, levelsTitle, moveName, scenarioInfo, tryLabel, withBreakerLine } from "./account-page";
 import { moveLabel, moveSubject, movesLine, stopRows, stopSentence, triggerChip, type StopRow } from "./stress-view";
+import { RULE_READING, RULE_UNREAD } from "./rule-screen";
 
 export interface StressPageInput {
   kind: "demo" | "account";
@@ -22,6 +23,11 @@ export interface StressPageInput {
   canArm?: boolean;
   /** H152: "none" while a loaded account's deployment is unread: no button to the rule page. */
   ruleWay?: RuleWay;
+  /**
+   * SPEC 8d: whether a loaded account's rule is read (chain-state.ts ruleReadState). While "reading" or "failed" the
+   * place of the button to the rule page holds that state in words; left out on the sample and in older tests.
+   */
+  ruleRead?: "read" | "reading" | "failed";
   /** Which folds the visitor opened below 700 px (REPORT-H15 task 6, H82); closed if left out. */
   folds?: { scenario: boolean; stops: boolean };
   /** The trail above the finding: "Phoenix / <account link>". */
@@ -69,6 +75,13 @@ export const finding = (i: StressPageInput): Finding =>
  */
 function ruleWay(i: StressPageInput, cls: string): string {
   if (i.phase === "armed") return `<button class="${cls}" data-nav="activity">View your rule</button>`;
+  // SPEC 8d: from "Refresh", a confirmed transaction or loading until the rule is read, "Reading the rule…" stands where
+  // the button would, and no "Protect with a rule"; after a failed read the sentence of H148. Arming itself is blocked
+  // on the rule page (H148); the navigation's entry stays.
+  if (i.kind === "account" && i.ruleRead && i.ruleRead !== "read") {
+    const place = cls.replace(/darkbtn\s*/, "");
+    return `<p class="${place} rulestate" role="status">${esc(i.ruleRead === "reading" ? RULE_READING : RULE_UNREAD)}</p>`;
+  }
   // H152 (SPEC 8c): no way to the rule page while a loaded account's deployment is unread.
   if (i.kind === "account" && i.ruleWay === "none") return "";
   return `<button class="${cls}" data-nav="rule">${ruleAction(i.kind === "account" && !!i.canArm)}</button>`;
