@@ -22,7 +22,7 @@ The toolchain in `docs/SETUP.md`: Solana CLI 4.1.2 (Agave) with `cargo build-sbf
 ```sh
 git clone --recurse-submodules https://github.com/raphaelstein39-oss/Breaker.git breaker
 cd breaker
-git checkout ba378ea27131d7c94a2c575b219ef1a13d59954d
+git checkout 0c7463beb344c3bdb4bc771c90339c52941054e6    # (ba378ea in the development repository, as recorded in deployments/mainnet.json)
 git submodule update --init
 cargo build-sbf --manifest-path programs/breaker/Cargo.toml --arch v3
 sha256sum programs/breaker/target/deploy/breaker.so

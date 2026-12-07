@@ -27,7 +27,7 @@ An on-chain program enforces the rule. Anyone can call the trigger, but it acts 
 The program on mainnet is byte for byte the default build of commit `ba378ea`. Build it, hash it and compare it with the program on chain:
 
 ```sh
-git checkout ba378ea27131d7c94a2c575b219ef1a13d59954d && git submodule update --init
+git checkout 0c7463beb344c3bdb4bc771c90339c52941054e6 && git submodule update --init    # (ba378ea in the development repository, as recorded in deployments/mainnet.json)
 cargo build-sbf --manifest-path programs/breaker/Cargo.toml --arch v3
 sha256sum programs/breaker/target/deploy/breaker.so    # 551b51b7…aa831b
 solana program dump FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro breaker-mainnet.so -u https://api.mainnet-beta.solana.com
