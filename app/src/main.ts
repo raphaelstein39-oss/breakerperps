@@ -55,7 +55,8 @@ import { blockerWhileLoading, loadingPageHtml, pageWhenOpening, showsLoading } f
 import { layoutEvents } from "./events-layout";
 import { accountDraft, afterSaleHtml, minFollowingMax, choicesHtml, deploymentRowHtml, deploymentRowsHtml, draftForLeg, limitWhenRisksRead, permissionLinesHtml, refreshedDraft, ruleScaleHtml, whileRisksRead, blockerWhileRisksRead, limitsHtml, ruleHint, ruleScreenHtml, summaryHtml, worstHtml } from "./rule-screen";
 import { DEMO_VIDEO_URL, MAINNET_EXECUTION_SIGNATURE, SOURCE_CODE_URL } from "./links";
-import { MAINNET_INDICATOR, pageTitle, SAMPLE_INDICATOR, walletIndicator } from "./shell-text";
+import { indicatorFor, pageTitle } from "./shell-text";
+import { onAccountShown } from "./account-choice";
 import { createLatest, runLoad } from "./load-flow";
 import { disarmFlow, revokeLeftoverFlow, type RevokeHooks, type RevokeSteps } from "./revoke-flow";
 import { afterTransaction, applyActivity, armedRuleForAccountPage, blockerWhileRuleRead, gateRule, heldRule, liveParts, onRefresh, ruleWayFor, startsActivityRead, type Chain } from "./chain-state";
@@ -213,6 +214,7 @@ function applyAccount(authority: string, r: Awaited<ReturnType<typeof readAccoun
     const { account, scenarios, opening, sliderMax } = accountModel(legs, margin);
     // Refresh (the same account again) keeps what the trader typed; another account starts afresh.
     const same = view.kind === "account" && view.authority === authority;
+    shown(view.kind === "account" ? (view.authority ?? null) : null, authority);
     view = {
       kind: "account",
       account,
@@ -828,10 +830,22 @@ function openAccount(): void {
   });
 }
 
+/** An account (or the sample, null) is put on screen: what is kept of the one before (account-choice.ts). */
+function shown(before: string | null, now: string | null): void {
+  const k = onAccountShown(before, now, { wallet, revokeNotice });
+  wallet = k.wallet;
+  revokeNotice = k.revokeNotice;
+  if (k.endConnections) {
+    connections.supersede();
+    connectWait.clear();
+  }
+}
+
 function useSample(): void {
   // H140 (SPEC 8c): a load still running is older than this choice; its answer changes nothing.
   loads.supersede();
   loadingFor = null;
+  shown(view.kind === "account" ? (view.authority ?? null) : null, null);
   view = demoView();
   scenarioId = view.scenarios[0]!.id;
   shock = DEMO_OPENING_SHOCK;
@@ -918,8 +932,7 @@ function navigate(p: Page): void {
  */
 function envLabel(): string {
   if (showsLoading(loadingFor, view)) return "Loading account";
-  if (wallet) return walletIndicator(esc(short(wallet.account.address)));
-  return view.kind === "demo" ? SAMPLE_INDICATOR : MAINNET_INDICATOR;
+  return indicatorFor(view.kind, wallet ? esc(short(wallet.account.address)) : null);
 }
 
 /**

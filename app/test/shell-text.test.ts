@@ -30,8 +30,9 @@ test("H132: below 400 px the word 'account' is not shown; the indicator keeps it
 // H28 ledger: the two lines below pinned the mainnet and wallet labels as plain text (H26); H136 gives both markup.
 test("H132, H136: every redraw sets the indicator from envLabel, with the markup of shell-text.ts", () => {
   expect(main).toContain('$("envlabel")!.innerHTML = envLabel();');
-  expect(main).toContain('return view.kind === "demo" ? SAMPLE_INDICATOR : MAINNET_INDICATOR;');
-  expect(main).toContain("if (wallet) return walletIndicator(esc(short(wallet.account.address)));");
+  // Auftrag H36 (H155): the choice of the indicator moved to shell-text.ts indicatorFor; its cases are tested in
+  // account-choice.test.ts with the same markup constants.
+  expect(main).toContain("return indicatorFor(view.kind, wallet ? esc(short(wallet.account.address)) : null);");
 });
 
 test("H136: 'read-only' and the shortened address are each one unbreakable piece; the texts stay", () => {
