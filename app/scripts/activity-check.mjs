@@ -115,6 +115,10 @@ try {
   const marketOf = (assetId) => markets.find((m) => m.assetId === Number(assetId));
   const unitsIn = (dec) => (lots) => (Number(lots) / 10 ** dec).toFixed(dec).replace(/\.?0+$/, "");
   const sigs = await rpc("getSignaturesForAddress", [RULE, { limit: 25 }]);
+  // SPEC 8d "Activity window" (draft 56): the page reads the rule account's 12 newest transactions (chain.ts
+  // activity, limit 12). An execution whose arming is not among them is shown in lots, labelled as lots, without the
+  // arming's nonce; an execution that is itself not among them is not shown. The checks expect only that window.
+  const WINDOW = new Set(sigs.slice(0, 12).map((s) => s.signature));
   const txs = [];
   for (const s of sigs) {
     const tx = await rpc("getTransaction", [s.signature, { encoding: "json", maxSupportedTransactionVersion: 0, commitment: "confirmed" }]);
@@ -146,13 +150,18 @@ try {
     }
     const mk = marketOf(bound[0].asset_id);
     if (!mk) throw new Error(`not run: the Phoenix API names no market with asset id ${bound[0].asset_id}`);
-    const sym = mk.symbol, side = String(bound[0].side).toLowerCase(), units = unitsIn(mk.baseLotsDecimals);
+    const armingInWindow = WINDOW.has(bound[0].sig);
+    const sym0 = mk.symbol, side = String(bound[0].side).toLowerCase(), units0 = unitsIn(mk.baseLotsDecimals);
+    // 8d: without the arming in the window the page has no market for the execution: raw lots, labelled as lots.
+    const absLots = (x) => { const v = BigInt(x); return String(v < 0n ? -v : v); };
+    const sym = armingInWindow ? sym0 : "lots", units = armingInWindow ? units0 : absLots;
     trips.push({
+      inWindow: WINDOW.has(t.sig), armingInWindow,
       sig: t.sig, err: t.err, blockTime: t.blockTime, slot: t.slot, market: `${sym} (asset ${bound[0].asset_id}, ${mk.baseLotsDecimals} lot decimals), ${side}`,
       before: { ec: b.ec, mm: b.mm, lots: b.base_lots }, after: { ec: a.ec, mm: a.mm, lots: a.base_lots },
       title: `Sold ${units(BigInt(b.base_lots) - BigInt(a.base_lots))} of ${units(b.base_lots)} ${sym}`,
       // H162 (SPEC 8c "Equal bounds"): equal signed bounds are one number.
-      fill: `${units(BigInt(b.base_lots) - BigInt(a.base_lots))} ${sym} / ${String(bound[0].min_base_lots) === String(bound[0].max_base_lots) ? units(bound[0].max_base_lots) : `${units(bound[0].min_base_lots)}–${units(bound[0].max_base_lots)}`} ${sym}`,
+      fill: !armingInWindow ? null : `${units(BigInt(b.base_lots) - BigInt(a.base_lots))} ${sym} / ${String(bound[0].min_base_lots) === String(bound[0].max_base_lots) ? units(bound[0].max_base_lots) : `${units(bound[0].min_base_lots)}–${units(bound[0].max_base_lots)}`} ${sym}`,
       position: `${units(b.base_lots)} ${sym} ${side} → ${units(a.base_lots)} ${sym} ${side}`,
       dollars: { ec: [Number(b.ec) / 1e6, Number(a.ec) / 1e6], mm: [Number(b.mm) / 1e6, Number(a.mm) / 1e6], buf: [(Number(b.ec) - Number(b.mm)) / 1e6, (Number(a.ec) - Number(a.mm)) / 1e6] },
       buffers: `${ratio2(b.ec, b.mm)} → ${ratio2(a.ec, a.mm)}`,
@@ -292,13 +301,19 @@ try {
       // Each execution: detail with both buffers, time, link, arming.
       // H117/H118 (SPEC 8.3 draft 35): one receipt, for the newest execution; every execution's log row
       // carries the title from its log ("Sold 0.04 of 0.26 SOL"). The rows are found by their link.
-      const newest = [...expected.trips].sort((x, y) => y.slot - x.slot)[0];
+      const newest = [...expected.trips].filter((x) => x.inWindow).sort((x, y) => y.slot - x.slot)[0];
       if (got.receipts.length !== 1) fail(where, `${got.receipts.length} receipts, expected one, for the newest execution`);
       else if (got.receipts[0].href !== newest.href) fail(where, `the receipt links ${got.receipts[0].href}, expected the newest execution ${newest.href}`);
       else pass(where, `one receipt, for the newest execution ${newest.text}`);
       for (const t of expected.trips) {
         const row = got.events.find((e) => e.href === t.href);
         const w2 = `${where} ${t.text}`;
+        // SPEC 8d "Activity window": an execution outside the 12 newest transactions is not shown.
+        if (!t.inWindow) {
+          if (row) fail(w2, "a log row links this execution, which is not among the rule's 12 newest transactions");
+          else pass(w2, "not shown: not among the rule's 12 newest transactions (SPEC 8d, Activity window)");
+          continue;
+        }
         if (!row) { fail(w2, "no log row links this execution"); continue; }
         if (row.title !== t.title) fail(w2, `log row title ${JSON.stringify(row.title)}, expected ${JSON.stringify(t.title)} (from its log)`);
         else pass(w2, `log row title "${row.title}"`);
@@ -309,7 +324,8 @@ try {
         else pass(w2, `time ${row.time}, link ${row.href}`);
         const nonce = t.arming[0]?.nonce;
         const isCurrent = nonce === expected.latestArmNonce;
-        const wantTag = isCurrent ? null : `Earlier arming (nonce ${nonce})`;
+        // SPEC 8d "Activity window": without its arming in the window, "Earlier arming" without the nonce.
+        const wantTag = !t.armingInWindow ? "Earlier arming" : isCurrent ? null : `Earlier arming (nonce ${nonce})`;
         if (row.tag !== wantTag) fail(w2, `arming tag ${JSON.stringify(row.tag)}, expected ${JSON.stringify(wantTag)} (its delegate belongs to nonce ${nonce})`);
         else pass(w2, `bound to the arming of nonce ${nonce}${isCurrent ? " (the current rule)" : ""}`);
         // The receipt, for the newest execution only (SPEC 8.3 draft 35), with the same title.
@@ -328,6 +344,7 @@ try {
           if (titled.tag !== row.tag) fail(w2, `receipt tag ${JSON.stringify(titled.tag)}, its log row's ${JSON.stringify(row.tag)} (H124)`);
           else pass(w2, `receipt tag ${JSON.stringify(titled.tag)}, as its log row`);
           for (const [k, want] of [["Actual fill / signed range", t.fill], ["Position (recorded)", t.position]]) {
+            if (want === null) { notRun.push(`${w2}: receipt "${k}" not checked, the arming is outside the window (${JSON.stringify(pr[k])})`); continue; }
             if (pr[k] !== want) fail(w2, `receipt "${k}" ${JSON.stringify(pr[k])}, expected ${JSON.stringify(want)}`);
             else pass(w2, `receipt "${k}" ${pr[k]}`);
           }
