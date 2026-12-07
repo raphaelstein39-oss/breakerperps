@@ -8,7 +8,7 @@ A useful report says what is affected (program, keeper or web app), the commit o
 
 ## Status
 
-- The program is **unaudited**. The owner uses it with a dedicated demo wallet at small size (SPEC.md section 11b).
+- The program is **unaudited**. The owner uses it with a dedicated demo wallet (SPEC.md section 11b).
 - The program's **upgrade authority is kept** by a single wallet: `88zqz3Bi4J7Xwcc4djFCQBB8VBR6Kx5mm5g6hQ8Ki5ar`. Whoever holds it can replace the program's code, and that code is what narrows the Phoenix permission a trader signs. The web app reads the authority from chain and shows it. To read it yourself:
 
   ```sh

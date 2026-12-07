@@ -230,7 +230,7 @@ The arming of the same rule is transaction `2HP5ENjVnYxvJ9DhSR54F9WZ8HAhMiG36Et8
 
 ### TypeScript tests
 
-`bun --no-env-file test` in each package, on 7 December at main `4405653` (`docs/SETUP.md`): `packages/core` 125, `packages/keeper` 34, `app` 525 tests passed, 0 failed. `packages/core/test/instructions.test.ts` and `accounts.test.ts` compare the TypeScript encoders byte for byte with `packages/core/test/vectors.json`, which `tests/ts_vectors.rs` writes from the instructions the LiteSVM tests send.
+`bun --no-env-file test` in each package (`docs/SETUP.md`); CI runs these tests on every push to `main` (`.github/workflows/ci.yml`). `packages/core/test/instructions.test.ts` and `accounts.test.ts` compare the TypeScript encoders byte for byte with `packages/core/test/vectors.json`, which `tests/ts_vectors.rs` writes from the instructions the LiteSVM tests send.
 
 ### What ran against mainnet programs, and where
 
