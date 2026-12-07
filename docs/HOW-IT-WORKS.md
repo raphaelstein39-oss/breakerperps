@@ -1,8 +1,8 @@
 # How Breaker works
 
-For readers who know Phoenix and want to check what Breaker does. Every statement points to a file and line, to a gate test (`GATE-RESULT.md`, G1 to G10) or to a section of `SPEC.md`.
+For readers who know Phoenix and want to check what Breaker does. Every statement points to a file and line, to a gate test (`docs/gate/GATE-RESULT.md`, G1 to G10) or to a section of `SPEC.md`.
 
-- Line numbers refer to commit `5efc006677f126b0ab16e1d6b808a5fc8048640d` of this repository. Up to commit `4405653` (main on 7 December), `programs/breaker`, `packages/keeper/src`, `packages/core/src`, `deployments/` and `GATE-RESULT.md` are unchanged (`git diff 5efc006 4405653` on these paths is empty), so the line numbers hold there too.
+- Line numbers refer to commit `5efc006677f126b0ab16e1d6b808a5fc8048640d` of this repository. Up to commit `4405653` (main on 7 December), `programs/breaker`, `packages/keeper/src`, `packages/core/src`, `deployments/` and `docs/gate/GATE-RESULT.md` are unchanged (`git diff 5efc006 4405653` on these paths is empty), so the line numbers hold there too.
 - The program on mainnet was built from commit `ba378ea27131d7c94a2c575b219ef1a13d59954d` (`deployments/mainnet.json:2`). Between the two commits, `programs/breaker/src`, `programs/breaker/Cargo.toml` and the `vendor/rise-public` submodule are identical (`git diff ba378ea 5efc006 -- programs/breaker/src programs/breaker/Cargo.toml vendor` is empty). The only change in `programs/` is the off-chain reader `programs/breaker/examples/mainnet_facts.rs`.
 - Phoenix references point to `vendor/rise-public` at commit `930d60041906c64eb388d74dfdccb1fe70138db6`.
 - `SPEC.md` is the specification, draft 54 of 7 December 2026. Against draft 46 it corrects section 5, steps 4 and 5 (the return-data checks), one line range in section 6, sections 5 and 9 on a late trip below 1.00×, and section 11c on the feature names of the test-only code. It also describes the keeper on Fly.io (section 7) and adds sections 8c and 8d, which are about the web app. Where this file names a SPEC section, the section number is given, not a line.
@@ -24,7 +24,7 @@ One transaction from the trader's wallet, built by `buildArmInstructions` (`pack
 2. Phoenix `SetPermission` for the delegate with `POSITION_AUTHORITY_PERMISSION`, the rule's expiry and one allowed action (`instructions.ts:186`). The bit is `1 << 13` (`vendor/rise-public/ts/src/core/permissionInstructions.ts:77`; Breaker's copy at `programs/breaker/src/arm.rs:33`).
 3. Breaker `arm` with nonce, market, direction, threshold, maximum and minimum quantity, price limit and expiry (`instructions.ts:157-167`; decoded as `ArmParams`, `arm.rs:37-47`).
 
-The delegate is the program address `["delegate", trader_account, nonce]` of the Breaker program (`instructions.ts:169`, `arm.rs:96-99`). As a program address it has no private key, and it is not a signer of the outer transaction: it signs only inside `trip` through `invoke_signed` (`trip.rs:427-436`; `GATE-RESULT.md:78`). The permission account is Phoenix's `["permission", authority, delegate]` (`vendor/rise-public/rust/accounts/src/pda.rs:49-60`).
+The delegate is the program address `["delegate", trader_account, nonce]` of the Breaker program (`instructions.ts:169`, `arm.rs:96-99`). As a program address it has no private key, and it is not a signer of the outer transaction: it signs only inside `trip` through `invoke_signed` (`trip.rs:427-436`; `docs/gate/GATE-RESULT.md:78`). The permission account is Phoenix's `["permission", authority, delegate]` (`vendor/rise-public/rust/accounts/src/pda.rs:49-60`).
 
 What `arm` checks before it writes the rule:
 
@@ -78,7 +78,7 @@ The program logs one line before the order and one after it (`trip.rs:125-128`, 
 
 ## 4. What the gate test showed about Phoenix, and what Breaker does about it
 
-The gate test ran on 2 December 2026 in LiteSVM with Phoenix's mainnet binaries (`GATE-RESULT.md:9-21`). It used a test-only instruction, `trip_probe`, which is not in the default build (section 9 below).
+The gate test ran on 2 December 2026 in LiteSVM with Phoenix's mainnet binaries (`docs/gate/GATE-RESULT.md:9-21`). It used a test-only instruction, `trip_probe`, which is not in the default build (section 9 below).
 
 | Observation | Gate | Consequence in the design |
 |---|---|---|
@@ -92,7 +92,7 @@ The gate test ran on 2 December 2026 in LiteSVM with Phoenix's mainnet binaries 
 | The permission is granted per wallet, not per trader account: it also reached the wallet's isolated subaccount | G9b | `trip` rejects any trader account other than the rule's (`trip.rs:180-184`). The rule and the delegate addresses are derived from that account (`rule.rs:151`, `rule.rs:166`). `arm` accepts only subaccount 0 (`checks.rs:58-60`) |
 | A sell limit 50% below the mark is not rejected. A fill 15% below the mark went through on a well-collateralised account. On a thin account Phoenix rejected it as worsening the risk state | G10a, G10b′, G10b | The rule's price limit is the bound on a bad fill (`trip.rs:336-357`), and `arm` caps it (section 5) |
 | With the exchange in maintenance, the order is rejected | G10c | The trip fails and nothing changes. The keeper simulates again on its next pass (`packages/keeper/src/keeper.ts:155`) |
-| An order outside Phoenix's execution price band was not produced in the fixture | G10, not run (`GATE-RESULT.md:72`) | Not tested |
+| An order outside Phoenix's execution price band was not produced in the fixture | G10, not run (`docs/gate/GATE-RESULT.md:72`) | Not tested |
 
 ## 5. Margin math and the cap on the price limit
 
