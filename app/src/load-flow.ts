@@ -1,5 +1,6 @@
 // Loading an account (SPEC.md 8.1, 8c "A newer choice wins"), taken out of main.ts (Auftrag H36) so that the order
 // of answers can be tested. main.ts gives the reads and what to do with their result; this module only decides when.
+import { errorText, NO_REASON } from "./error-text";
 
 /** Which load is the newest: a new load or the choice of the sample makes every earlier one old. */
 export function createLatest() {
@@ -46,7 +47,7 @@ export async function runLoad<T>(h: LoadHooks<T>, latest: Latest): Promise<void>
     result = await h.read();
   } catch (e) {
     if (!latest.isCurrent(ticket)) return;
-    h.fail((e as Error).message);
+    h.fail(errorText(e) || NO_REASON);
     h.end();
     return;
   }
@@ -54,7 +55,7 @@ export async function runLoad<T>(h: LoadHooks<T>, latest: Latest): Promise<void>
   try {
     h.apply(result);
   } catch (e) {
-    h.fail((e as Error).message);
+    h.fail(errorText(e) || NO_REASON);
   } finally {
     h.end();
   }

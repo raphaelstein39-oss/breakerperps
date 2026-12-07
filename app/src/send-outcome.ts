@@ -11,6 +11,7 @@
 // main.ts wraps the wallet's call in askWallet and the confirmation in awaitConfirmation, for arming and for both
 // revokes, and words the error with outcomeOf.
 
+import { errorText, NO_REASON } from "./error-text";
 import { ChainFailure } from "./rpc";
 
 export const DECLINED = "Declined in the wallet. Nothing was sent.";
@@ -24,7 +25,7 @@ export const NOT_CONFIRMED =
 /** The wallet was asked to sign and send, and answered with an error (outcome 1 if it marks a refusal, else 3). */
 export class WalletFailed extends Error {
   constructor(readonly original: unknown) {
-    super(reasonOf(original));
+    super(errorText(original));
     this.name = "WalletFailed";
   }
 }
@@ -32,16 +33,9 @@ export class WalletFailed extends Error {
 /** The transaction was sent and the page stopped waiting before it was confirmed (outcome 4). */
 export class NotConfirmed extends Error {
   constructor(readonly original: unknown) {
-    super(reasonOf(original));
+    super(errorText(original));
     this.name = "NotConfirmed";
   }
-}
-
-/** An error's own words: an Error's or an object's `message`, else the value as text. */
-function reasonOf(e: unknown): string {
-  if (e instanceof Error) return e.message;
-  if (typeof e === "object" && e !== null && typeof (e as { message?: unknown }).message === "string") return (e as { message: string }).message;
-  return String(e);
 }
 
 /**
@@ -92,9 +86,10 @@ export async function awaitConfirmation(confirm: () => Promise<void>): Promise<v
 export function outcomeOf(e: unknown, action: "arm" | "revoke"): { message: string; reread: boolean } {
   if (e instanceof WalletFailed) {
     if (isWalletRefusal(e.original)) return { message: DECLINED, reread: false };
-    return { message: `${WALLET_UNKNOWN} ${e.message}`, reread: true };
+    // B8: a wallet error without a reason gets the sentence alone.
+    return { message: e.message ? `${WALLET_UNKNOWN} ${e.message}` : WALLET_UNKNOWN, reread: true };
   }
   if (e instanceof ChainFailure) return { message: `${action === "arm" ? CHAIN_FAILED_ARM : CHAIN_FAILED_REVOKE} ${JSON.stringify(e.err)}`, reread: true };
   if (e instanceof NotConfirmed) return { message: NOT_CONFIRMED, reread: true };
-  return { message: reasonOf(e), reread: false };
+  return { message: errorText(e) || NO_REASON, reread: false };
 }

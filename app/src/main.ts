@@ -2,6 +2,7 @@
 // design/Breaker-Claude-Design-Handoff.md (Moss Light) and design/moss/;
 // where they differ, SPEC.md wins (design/moss/README.md lists the differences).
 
+import { errorText, NO_REASON } from "./error-text";
 import "./styles.css";
 import markSvg from "./assets/breaker-mark.svg?raw";
 import { isAddress } from "@solana/kit";
@@ -115,7 +116,7 @@ let rpcUrl = "";
 try {
   rpcUrl = appRpcUrl(import.meta.env);
 } catch (e) {
-  pageError = (e as Error).message;
+  pageError = errorText(e) || NO_REASON;
 }
 
 // ---------------------------------------------------------------------------

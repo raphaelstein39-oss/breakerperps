@@ -3,6 +3,7 @@
 // chain, failed transactions, what a revoke acts on, and reading it all for
 // one account without writing into another account's screen.
 
+import { errorText, NO_REASON } from "./error-text";
 import type { PermissionAccount, RuleAccount } from "../../packages/core/src/accounts";
 import { permissionState, type PermissionState } from "../../packages/core/src/permission-state";
 import type { ActivityEvent, BoundEvent, RuleOnChain } from "./chain";
@@ -152,7 +153,7 @@ export async function readActivity(deps: ActivityDeps, authority: string, stillC
     }
     result = { kind: "ok", rule, events, permission, permissionExpiresAt, leftover };
   } catch (e) {
-    result = { kind: "error", message: (e as Error).message };
+    result = { kind: "error", message: errorText(e) || NO_REASON };
   }
   if (stillCurrent()) apply(result);
 }
