@@ -112,8 +112,8 @@ The program started as a copy of the `close-position-and-withdraw` example in ri
 - The rule buys room. It does not rule out liquidation: after its one order the account can still fall further.
 - The Phoenix permission the trader signs is general trading authority for every subaccount of the wallet (gate test G9b). Market, direction, quantity and reduce-only are enforced only by Breaker's program code. That code is unaudited.
 - The program's upgrade authority is kept by a single wallet. Whoever holds it can replace that code.
-- If one of the trader's own resting orders in that market stands in the way of the sale, it is cancelled: the order uses Phoenix's self-trade behaviour `CancelProvide` (`programs/breaker/src/trip.rs:447`; `vendor/rise-public/rust/ix/src/types.rs:27`).
-- The rule's price limit is the only bound on a bad fill. Phoenix itself rejects a very bad fill only on a thinly collateralized account (gate test G10).
+- If one of the trader's own resting orders in that market stands in the way of the sale, it is cancelled: the order uses Phoenix's self-trade behaviour `CancelProvide` (`programs/breaker/src/trip.rs:447`; `vendor/rise-public/rust/ix/src/types.rs:28`).
+- The rule's price limit is the only bound on a bad fill. In the gate test (LiteSVM fixture), Phoenix rejected a very bad fill only on a thinly collateralized account; an execution price band was not hit.
 - Anyone can trigger a rule whose condition holds, and whoever triggers it can also be the buyer, at any price up to the trader's limit.
 - The program only accepts a sale that raises the buffer. If the account is already below its maintenance margin when the sale happens, a sale with slippage can fail that check, and then nothing is sold.
 - Whether a third party can move Hawkeye's mark price, or the funding, within one slot is untested. The trigger rests on Hawkeye's margin read, and the price limit is a percentage of Hawkeye's mark at the moment of the trip (`programs/breaker/src/trip.rs:84-117`; open point in `docs/notes/REVIEW-programm.md:123`).

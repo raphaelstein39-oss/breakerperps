@@ -234,8 +234,8 @@ The arming of the same rule is transaction `2HP5ENjVnYxvJ9DhSR54F9WZ8HAhMiG36Et8
 
 ### What ran against mainnet programs, and where
 
-- In LiteSVM: the mainnet binaries of the five Phoenix programs, with rise-public's fixture accounts (above). On the deployed file a `trip` there uses 172,567 compute units with two open positions, 187,835 with three, and 191,666 with two positions and one own resting order that gets cancelled (`docs/DEPLOY.md:90`; SPEC.md section 7).
-- On a local validator with a real mainnet trader account and mainnet's BTC order book cloned: a `trip` sent by the keeper, 302,394 compute units (3 December, on an earlier v3 build, `9b208cd7…`; not measured on the deployed file; `docs/DEPLOY.md:90`). The book on mainnet is fuller than the fixture's (SPEC.md section 7).
+- In LiteSVM: the mainnet binaries of the five Phoenix programs, with rise-public's fixture accounts (above). On the deployed file a `trip` there uses 172,567 compute units with two open positions, 187,835 with three, and 191,666 with two positions and one own resting order that gets cancelled (`docs/DEPLOY.md:92-93`; SPEC.md section 7).
+- On a local validator with a real mainnet trader account and mainnet's BTC order book cloned: a `trip` sent by the keeper, 302,394 compute units (3 December, on an earlier v3 build, `9b208cd7…`; not measured on the deployed file; `docs/DEPLOY.md:94`). The book on mainnet is fuller than the fixture's (SPEC.md section 7).
 - On mainnet: three executions on the owner's account at small size, the third one in section 7 (`DECISIONS.md:200`), which used 266,286 compute units. On 7 December from 15:04 UTC the keeper on Fly.io simulated `trip` for the one armed rule on every pass, and the program refused with 7042 while the account was above its trigger (`ABOVE_THRESHOLD`, `programs/breaker/src/errors.rs:37`; SPEC.md section 7).
 
 Not tested: an arena with index 1 or above on chain (section 9), and an order outside Phoenix's execution price band (G10, section 4).
