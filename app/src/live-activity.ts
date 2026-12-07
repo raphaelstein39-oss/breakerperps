@@ -27,6 +27,9 @@ export const LAST_OBSERVED = "Shown in the keeper's own log";
 /** SPEC 8.3: a confirmed execution whose log lines cannot be read (a node cuts off long logs). */
 export const UNREADABLE_LOG = "Details could not be read from the transaction log.";
 
+/** H149 (SPEC 8c "Wallet"). */
+export const OTHER_WALLET = "The connected wallet does not own this account. Switch to the owner's wallet in your wallet app, then connect again.";
+
 export interface MarketRef {
   symbol: string;
   /** null: the market's decimals could not be read; quantities stay in lots. */
@@ -254,7 +257,10 @@ export function liveActivityHtml(i: LiveInput): string {
   } else
     main = `<section class="panel"><div class="phead">${icon("doc")}<h2>No rule armed</h2></div><p class="bodycopy">There is no Breaker rule for this account on chain.</p>${toRule}</section>`;
   main += kept;
-  const walletGate = i.owner === "none" ? `<button class="lightbtn" id="connect">Connect wallet</button>` : i.owner === "other" ? `<span class="reason">The connected wallet does not own this account.</span>` : "";
+  const walletGate = i.owner === "none" ? `<button class="lightbtn" id="connect">Connect wallet</button>` : i.owner === "other"
+        ? // H149 (SPEC 8c "Wallet"): the way away from another wallet, and "Connect wallet" again.
+          `<span class="reason">${OTHER_WALLET}</span><button class="lightbtn" id="connect">Connect wallet</button>`
+        : "";
   const revokeBlock = rr
     ? i.owner === "owner"
       ? `<button class="lightbtn" id="revoke" ${i.busy ? "disabled" : ""}>Disarm and revoke</button>`
