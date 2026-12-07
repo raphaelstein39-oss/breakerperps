@@ -649,7 +649,7 @@ async function armRule(p: Parsed, expiresAt: bigint, signer: Connected): Promise
     render();
     await awaitConfirmation(() => confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight));
     busy = "";
-    if (view.authority !== authority) return;
+    if (view.authority !== authority) return render();
     afterTransaction(chain);
     navigate("activity");
   } catch (e) {
