@@ -34,11 +34,24 @@ export interface LoadHooks<T> {
   end(): void;
 }
 
+/**
+ * H140: a load whose request is no longer the newest (another account or the sample was chosen since it started)
+ * changes nothing: not the account on screen, not the address, not the error line, not the loading state.
+ */
 export async function runLoad<T>(h: LoadHooks<T>, latest: Latest): Promise<void> {
-  latest.begin();
+  const ticket = latest.begin();
   h.start();
+  let result: T;
   try {
-    const result = await h.read();
+    result = await h.read();
+  } catch (e) {
+    if (!latest.isCurrent(ticket)) return;
+    h.fail((e as Error).message);
+    h.end();
+    return;
+  }
+  if (!latest.isCurrent(ticket)) return;
+  try {
     h.apply(result);
   } catch (e) {
     h.fail((e as Error).message);

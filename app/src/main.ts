@@ -821,6 +821,9 @@ function openAccount(): void {
 }
 
 function useSample(): void {
+  // H140 (SPEC 8c): a load still running is older than this choice; its answer changes nothing.
+  loads.supersede();
+  loadingFor = null;
   view = demoView();
   scenarioId = view.scenarios[0]!.id;
   shock = DEMO_OPENING_SHOCK;
