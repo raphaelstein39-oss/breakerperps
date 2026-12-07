@@ -24,7 +24,12 @@ export class ChainFailure extends RequestError {
 export interface Transport {
   fetch: (input: string, init?: RequestInit) => Promise<Response>;
   sleep: (ms: number) => Promise<void>;
+  /** The time limit of one request in ms; RPC_TIMEOUT_MS when not given (tests give a short one). */
+  timeoutMs?: number;
 }
+
+/** Auftrag Stufe C 3: the limit of one RPC request, 30 s as in the keeper (packages/keeper/src/rpc.ts). */
+export const RPC_TIMEOUT_MS = 30_000;
 
 export const defaultTransport: Transport = { fetch: (input, init) => globalThis.fetch(input, init), sleep: sleepMs };
 
@@ -35,11 +40,21 @@ let nextId = 1;
 export async function rpcCall<T>(url: string, method: string, params: unknown[], t: Transport = defaultTransport): Promise<T> {
   return withRetry(
     async () => {
-      const res = await t.fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params }),
-      });
+      const limit = t.timeoutMs ?? RPC_TIMEOUT_MS;
+      let res: Response;
+      try {
+        res = await t.fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params }),
+          signal: AbortSignal.timeout(limit),
+        });
+      } catch (e) {
+        // Auftrag Stufe C 3: a hanging request or a network error, in the app's words (never the URL).
+        if (e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError"))
+          throw new RequestError(`Solana RPC ${method} did not answer within ${limit / 1000} seconds.`);
+        throw new RequestError(`Solana RPC ${method} could not be reached.`);
+      }
       if (res.status === 429) throw new RequestError("The Solana RPC is rate limiting requests. Wait a few seconds and try again.", 429);
       if (!res.ok) throw new RequestError(`Solana RPC ${method} failed with HTTP ${res.status}.`, res.status);
       const body = (await res.json()) as { result?: T; error?: { message: string } };
