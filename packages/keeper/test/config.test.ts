@@ -60,7 +60,8 @@ test("send mode refuses to start without HELIUS_RPC_URL or keypair, and opens th
 });
 
 test("a keypair file that is not a JSON byte array is refused without echoing its content", async () => {
-  const token = "5Kd3NBUAdUnhyzenEwVLy9pBKxSwXvE9FMPyR4UKZvpe";
+  // A visibly artificial value: base58 of 32 bytes 0x01 (replaced 7 December 2026; it looked like a key).
+  const token = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
   for (const content of [token, `[${token}]`, `{"secretKey":"${token}"}`, "[1,2,3]"]) {
     const e = await start(["--send"], { HELIUS_RPC_URL: URL, KEEPER_KEYPAIR_PATH: "/k.json" }, { readFile: async () => content, write: () => undefined }).catch((x: Error) => x);
     expect(e).toBeInstanceOf(Error);
