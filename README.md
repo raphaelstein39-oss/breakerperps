@@ -124,7 +124,7 @@ Report a vulnerability as described in `SECURITY.md`. The program's rules, accou
 
 ## About this history
 
-This repository's history is a filtered copy of the private development repository. Working notes and an earlier licence file were removed from every commit, and trailer lines were removed from commit messages. Commit dates, authors and all other content are unchanged; commit hashes differ. SPEC.md and DECISIONS.md cite development hashes and working notes that are not part of this repository; docs/COMMITS.md maps the hashes cited in the documentation.
+This repository's history is a filtered copy of the private development repository. Working notes and an earlier licence file were removed from every commit, and trailer lines were removed from commit messages; four commits that changed only working notes are therefore absent. Commit dates, authors and all other content are unchanged; commit hashes differ. Commit messages, SPEC.md and DECISIONS.md cite development hashes and working notes that are not part of this repository; docs/COMMITS.md maps the hashes cited in the documentation.
 
 ## Licence
 
