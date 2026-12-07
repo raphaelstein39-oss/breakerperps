@@ -1,3 +1,5 @@
+// What this checks: nothing by itself; the one request to outside the machine that the browser checks list instead of failing.
+//
 // H113 (Auftrag H21, Nachtrag 27): requests that leave the machine in the browser checks. Only the one known
 // request, Phoenix's exchange snapshot, which the app reads beside the trader state and the stubs leave out on
 // purpose, is listed instead of counted. Every other request fails the check. Exact URL only.

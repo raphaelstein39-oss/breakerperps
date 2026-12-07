@@ -1,3 +1,5 @@
+// What this checks: the layout of every view at 1260, 390 and 320 px wide: sideways scrolling, touch target sizes, text sizes, keyboard focus. Local build only.
+//
 // Layout checks in a real headless Chromium (SPEC.md section 8, design
 // handoff "Mobile Zielzustand" and "Abnahme"). Serves a built app/dist,
 // opens every view at 1260x900, 390x844 and 320x640 and fails (exit 1) when:

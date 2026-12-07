@@ -1,3 +1,5 @@
+// What this checks: the sample account's first screen and the "How it works" window at five widths, in a browser. Nothing leaves the machine.
+//
 // H34 (Auftrag H34 Teil 0a): the sample account's first screen as SPEC 8b (draft 46) asks, with the rules of section 8
 // "First visit" that 8b keeps. Before H34 this check measured the layout of section 8 "First screen" (H108), which 8b
 // replaces; its asks that 8b overrules are listed in REPORT-H34 with the sentence of SPEC that overrules each.

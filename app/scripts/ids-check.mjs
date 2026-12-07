@@ -1,3 +1,5 @@
+// What this checks: every element id appears once, on all pages, with the sample and with a loaded account. Reads mainnet; sends nothing.
+//
 // H139 (Auftrag H32, Nachtrag 42 Befund 2): every id in the document once, on all pages, with the sample and with a
 // loaded account, in a browser. Read only, as armed-check.mjs: a measurement build served locally (its RPC
 // http://127.0.0.1:9); the page's RPC requests go to Solana's public RPC (reading methods only), its Phoenix API

@@ -1,3 +1,5 @@
+// What this checks: connecting a wallet in a browser with a test wallet, the lines shown without a wallet (Open in Phantom, Open in Solflare), focus and late answers. Local build; a request leaving the machine fails the run unless outside.mjs lists it.
+//
 // Auftrag H20, points 1-4 (SPEC 8 "Controls answer", line 143, draft 34): the wallet connection on the activity
 // page in a browser, with a test wallet. Serves a built app/dist and checks, at 390x844 and 1440x900:
 //   H104 a newer attempt makes an older one's answer and failure change nothing on the page;

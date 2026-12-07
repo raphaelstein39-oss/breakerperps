@@ -1,3 +1,5 @@
+// What this checks: nothing by itself; measures the account indicator in the top bar for app-layout.mjs and arm-check.mjs.
+//
 // H132 (Auftrag H26, SPEC 8b "Navigation", draft 40): the account indicator's text is never cut.
 // H134 (Auftrag H27, draft 41): where one line does not fit, the text wraps onto a second line inside the top bar.
 // H135 (Auftrag H28, draft 42): below 360 px the top bar's brand shows only its mark; the word stays for screen

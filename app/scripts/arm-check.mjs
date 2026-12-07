@@ -1,3 +1,5 @@
+// What this checks: the arm dialog in a browser with a test wallet that signs nothing. Reads mainnet (Solana's public RPC, Phoenix API); refuses any sending request.
+//
 // The arm dialog in a browser, read only (Auftrag H20 point 7; H115 and H114 of Auftrag H21).
 //
 // Serves a measurement build and lets the page do its own reads against mainnet: its RPC requests (the build's

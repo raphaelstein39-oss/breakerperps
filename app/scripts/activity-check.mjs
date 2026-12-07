@@ -1,3 +1,5 @@
+// What this checks: the Activity page of the demo account in a browser, every value against the program's logs on chain. Reads mainnet (Solana's public RPC, Phoenix API); sends nothing.
+//
 // H110 (Auftrag H21, Nachtrag 27): the activity page of the demo wallet with its two real executions of
 // 5 December 2026, checked value by value against the program's logs. Read only: Solana's public RPC and the
 // Phoenix API; nothing is sent, no key, no env file.

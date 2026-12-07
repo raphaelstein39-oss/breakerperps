@@ -1,3 +1,5 @@
+// What this does: renders the favicon and the link preview image from the Breaker mark. Not a check.
+//
 // Makes the favicon and the link preview image from the Breaker mark
 // (REPORT-H6 H37, SPEC 8 draft 17):
 //   app/public/favicon.svg         the mark from design/logo/breaker-mark.svg on #17271D

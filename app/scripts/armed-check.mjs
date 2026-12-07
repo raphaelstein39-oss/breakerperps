@@ -1,3 +1,5 @@
+// What this checks: the pages of an account with an armed rule, in a browser. Needs a rule armed on the demo account; reads mainnet; sends nothing.
+//
 // The Account page of an account with an armed rule, in a browser, read only (Auftrag H29, H137; SPEC 8b "With an
 // armed rule", draft 43).
 //
