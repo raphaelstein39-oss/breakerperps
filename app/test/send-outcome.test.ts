@@ -53,13 +53,15 @@ test("(1) a refusal marked by the wallet: declined, nothing sent, no read", asyn
   expect(DECLINED).toBe("Declined in the wallet. Nothing was sent.");
 });
 
-test("(1) an error before the wallet is called keeps its message and reads nothing", async () => {
-  expect(outcomeOf(new Error("The simulation shows the arming would fail: …"), "arm")).toEqual({ message: "The simulation shows the arming would fail: …", reread: false });
+// B2 (Auftrag Stufe D 2, SPEC 8d draft 60): the state sentence first, then the error's own message.
+const BEFORE_WALLET = "Nothing was signed or sent. The rule and the permission are as before.";
+test("(1) an error before the wallet is called keeps its message after the state sentence and reads nothing", async () => {
+  expect(outcomeOf(new Error("The simulation shows the arming would fail: …"), "arm")).toEqual({ message: `${BEFORE_WALLET} The simulation shows the arming would fail: …`, reread: false });
   // wallet.ts line 73 throws before the wallet is asked to sign; it passes through askWallet unchanged.
   const notConnected = new Error("Phantom is not connected to Cy2kRRYbLWnBN6bwgTbwk5xJ7tim8561xD8fAreMYETU. Nothing was signed.");
   const e = await fails(askWallet(() => Promise.reject(notConnected)));
   expect(e).toBe(notConnected);
-  expect(outcomeOf(e, "arm")).toEqual({ message: notConnected.message, reread: false });
+  expect(outcomeOf(e, "arm")).toEqual({ message: `${BEFORE_WALLET} ${notConnected.message}`, reread: false });
 });
 
 test("(3) any other error from the wallet: unknown, the wallet's reason, read again", async () => {

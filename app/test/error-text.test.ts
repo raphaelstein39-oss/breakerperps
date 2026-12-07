@@ -53,8 +53,20 @@ test("the wallet's error without a message: the sentence of 8d alone, no \"undef
   const BEFORE = "Nothing was signed or sent. The rule and the permission are as before.";
   expect(outcomeOf(undefined, "revoke")).toEqual({ message: `${BEFORE} ${NO_REASON}`, reread: false });
   expect(outcomeOf({}, "arm")).toEqual({ message: `${BEFORE} ${NO_REASON}`, reread: false });
-  // an error before the wallet with its own reason keeps it (outcome 1, "messages as today")
-  expect(outcomeOf(new Error("The simulation shows the arming would fail."), "arm").message).toBe("The simulation shows the arming would fail.");
+  // B2 (Auftrag Stufe D 2, N4; SPEC 8d draft 60): an error before the wallet with its own reason keeps it, after the
+  // state sentence, which comes first also then. Until draft 59 the reason stood alone ("messages as today").
+  expect(outcomeOf(new Error("The simulation shows the arming would fail."), "arm").message).toBe(`${BEFORE} The simulation shows the arming would fail.`);
+});
+
+// B2 (Auftrag Stufe D 2, N4 of review\i3\REVIEW-STUFE-AB.md; SPEC 8d draft 60): "Before the wallet is asked, the state
+// sentence "Nothing was signed or sent. The rule and the permission are as before." comes first also when the error
+// has a reason of its own."
+test("before the wallet the state sentence comes first, with or without a reason of the error's own", () => {
+  const beforeWalletText = (et as unknown as { beforeWalletText: (e: unknown) => string }).beforeWalletText;
+  const BEFORE = "Nothing was signed or sent. The rule and the permission are as before.";
+  expect(beforeWalletText(new Error("The Solana RPC could not be reached."))).toBe(`${BEFORE} The Solana RPC could not be reached.`);
+  expect(beforeWalletText("The Solana RPC did not answer within 30 seconds.")).toBe(`${BEFORE} The Solana RPC did not answer within 30 seconds.`);
+  expect(beforeWalletText(undefined)).toBe(`${BEFORE} ${NO_REASON}`);
 });
 
 test("no file in app/src reads (e as Error).message; errorText is used where it was", () => {

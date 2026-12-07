@@ -17,8 +17,12 @@ export const NOT_SET_UP = "This page is not set up to read from Solana. Nothing 
 
 /** The reason a failed load shows under "Could not load". */
 export const loadErrorText = (e: unknown): string => errorText(e) || `${LOAD_UNREAD} ${NO_REASON}`;
-/** The notice for an error of arming, disarming or revoking before the wallet was asked. */
-export const beforeWalletText = (e: unknown): string => errorText(e) || `${BEFORE_WALLET} ${NO_REASON}`;
+/** The notice for an error of arming, disarming or revoking before the wallet was asked. B2 (Auftrag Stufe D 2,
+ * SPEC 8d draft 60): the state sentence comes first also when the error has a reason of its own. */
+export const beforeWalletText = (e: unknown): string => {
+  const reason = errorText(e);
+  return reason ? `${BEFORE_WALLET} ${reason}` : `${BEFORE_WALLET} ${NO_REASON}`;
+};
 /** The page's error for the RPC address of the build. */
 export const configErrorText = (e: unknown): string => errorText(e) || `${NOT_SET_UP} ${NO_REASON}`;
 
