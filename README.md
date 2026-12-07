@@ -1,6 +1,6 @@
 # Breaker
 
-[![ci](https://github.com/raphaelstein39-oss/Breaker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/raphaelstein39-oss/Breaker/actions/workflows/ci.yml)
+[![ci](https://github.com/raphaelstein39-oss/breakerperps/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/raphaelstein39-oss/breakerperps/actions/workflows/ci.yml)
 
 Breaker is an account-level stop for cross-margin perp accounts on Phoenix, the perpetuals exchange on Solana.
 
@@ -38,7 +38,7 @@ solana program show FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro -u https://api.
 
 The toolchain that gives this hash (Agave 4.1.2, `cargo-build-sbf` 4.1.0 with platform-tools v1.54) is in `docs/SETUP.md`. On 5 December `solana program show` ran with `-k` and a throwaway keypair file; no key of the project is needed. Step by step, with the results of the checks on 5 and 7 December: `docs/VERIFY.md`.
 
-CI builds `main` on every push and checks its sha256 against `deployments/mainnet.json` (`.github/workflows/ci.yml`); [run 47919090394](https://github.com/raphaelstein39-oss/Breaker/actions/runs/47919090394) on 7 December 2026 was the first.
+CI builds `main` on every push and checks its sha256 against `deployments/mainnet.json` (`.github/workflows/ci.yml`).
 
 ## How it works
 
@@ -70,7 +70,7 @@ CI builds `main` on every push and checks its sha256 against `deployments/mainne
 The TypeScript part installs and tests in a few minutes with Bun 1.4.5:
 
 ```sh
-git clone --recurse-submodules https://github.com/raphaelstein39-oss/Breaker.git breaker
+git clone --recurse-submodules https://github.com/raphaelstein39-oss/breakerperps.git breaker
 cd breaker
 bun install --frozen-lockfile
 bun --no-env-file test --cwd packages/core
@@ -121,6 +121,10 @@ The program started as a copy of the `close-position-and-withdraw` example in ri
 ## Security
 
 Report a vulnerability as described in `SECURITY.md`. The program's rules, accounts and checks are in `docs/PROGRAM.md`.
+
+## About this history
+
+This repository's history is a filtered copy of the private development repository. Working notes and an earlier licence file were removed from every commit, and trailer lines were removed from commit messages. Commit dates, authors and all other content are unchanged; commit hashes differ. SPEC.md and DECISIONS.md cite development hashes and working notes that are not part of this repository; docs/COMMITS.md maps the hashes cited in the documentation.
 
 ## Licence
 
