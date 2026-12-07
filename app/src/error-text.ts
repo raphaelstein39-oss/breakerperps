@@ -5,6 +5,23 @@
 /** Shown where a request failed and its error gave no reason, and the place has no sentence of its own. */
 export const NO_REASON = "The request failed and gave no reason.";
 
+// SPEC 8d "Texts for errors without a reason of their own" (draft 55): NO_REASON only ever follows the sentence that
+// says what is known about the account. Where no other sentence says it, these do.
+
+/** Under "Could not load", after a failed load or "Refresh". */
+export const LOAD_UNREAD = "The page could not read this account from chain. Nothing on the account was changed.";
+/** The notice of arming, disarming or revoking when the error came before the wallet was asked. */
+export const BEFORE_WALLET = "Nothing was signed or sent. The rule and the permission are as before.";
+/** A missing or unusable RPC address in the build. */
+export const NOT_SET_UP = "This page is not set up to read from Solana. Nothing was read or sent.";
+
+/** The reason a failed load shows under "Could not load". */
+export const loadErrorText = (e: unknown): string => errorText(e) || `${LOAD_UNREAD} ${NO_REASON}`;
+/** The notice for an error of arming, disarming or revoking before the wallet was asked. */
+export const beforeWalletText = (e: unknown): string => errorText(e) || `${BEFORE_WALLET} ${NO_REASON}`;
+/** The page's error for the RPC address of the build. */
+export const configErrorText = (e: unknown): string => errorText(e) || `${NOT_SET_UP} ${NO_REASON}`;
+
 /** The reason an error gives, trimmed; "" if it gives none. */
 export function errorText(e: unknown): string {
   if (typeof e === "string") return e.trim();

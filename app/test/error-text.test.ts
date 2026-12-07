@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
+import * as et from "../src/error-text";
 import { errorText, NO_REASON } from "../src/error-text";
+import { sourceFiles } from "./src-files";
 import { createLatest, runLoad } from "../src/load-flow";
 import { readActivity, type ActivityDeps, type ActivityResult } from "../src/activity";
 import { askWallet, outcomeOf, WALLET_UNKNOWN } from "../src/send-outcome";
@@ -21,7 +23,9 @@ test("a load whose read throws a value without a message fails with a sentence, 
   const seen: unknown[] = [];
   await runLoad({ start() {}, read: () => Promise.reject(undefined), apply() {}, fail: (m) => seen.push(m), end() {} }, createLatest());
   await runLoad({ start() {}, read: async () => 1, apply: () => { throw {}; }, fail: (m) => seen.push(m), end() {} }, createLatest());
-  expect(seen).toEqual([NO_REASON, NO_REASON]);
+  // SPEC 8d (draft 55): under "Could not load" the reason follows the sentence on the account's state.
+  const LOAD = "The page could not read this account from chain. Nothing on the account was changed.";
+  expect(seen).toEqual([`${LOAD} ${NO_REASON}`, `${LOAD} ${NO_REASON}`]);
   const kept: unknown[] = [];
   await runLoad({ start() {}, read: () => Promise.reject(new Error("RPC getAccountInfo failed: 503")), apply() {}, fail: (m) => kept.push(m), end() {} }, createLatest());
   expect(kept).toEqual(["RPC getAccountInfo failed: 503"]);
@@ -45,7 +49,12 @@ test("the wallet's error without a message: the sentence of 8d alone, no \"undef
     const e = await askWallet(() => Promise.reject(v)).then(() => null, (x: unknown) => x);
     expect(outcomeOf(e, "arm")).toEqual({ message: WALLET_UNKNOWN, reread: true });
   }
-  expect(outcomeOf(undefined, "revoke")).toEqual({ message: NO_REASON, reread: false });
+  // SPEC 8d (draft 55): an error before the wallet was asked, without a reason: the sentence, then the reason.
+  const BEFORE = "Nothing was signed or sent. The rule and the permission are as before.";
+  expect(outcomeOf(undefined, "revoke")).toEqual({ message: `${BEFORE} ${NO_REASON}`, reread: false });
+  expect(outcomeOf({}, "arm")).toEqual({ message: `${BEFORE} ${NO_REASON}`, reread: false });
+  // an error before the wallet with its own reason keeps it (outcome 1, "messages as today")
+  expect(outcomeOf(new Error("The simulation shows the arming would fail."), "arm").message).toBe("The simulation shows the arming would fail.");
 });
 
 test("no file in app/src reads (e as Error).message; errorText is used where it was", () => {
@@ -55,5 +64,23 @@ test("no file in app/src reads (e as Error).message; errorText is used where it 
   const src = Object.fromEntries(files.map((f) => [f, readFileSync(new URL(f, dir), "utf8")]));
   expect(Object.entries(src).filter(([, s]) => /\(e as Error\)\.message/.test(s)).map(([f]) => f)).toEqual([]);
   // positive check: the places of the finding use the helper
-  for (const f of ["load-flow.ts", "activity.ts", "main.ts", "send-outcome.ts"]) expect(src[f]).toContain("errorText(");
+  // (errorText or one of its 8d forms loadErrorText, beforeWalletText, configErrorText)
+  for (const f of ["load-flow.ts", "activity.ts", "main.ts", "send-outcome.ts"]) expect([f, /\b(errorText|loadErrorText|beforeWalletText|configErrorText)\(/.test(src[f]!)]).toEqual([f, true]);
+});
+
+// SPEC 8d (draft 55): a missing or unusable RPC address in the build, without a reason of its own.
+test("the RPC address error without a reason: the sentence of 8d, then the reason", () => {
+  const configErrorText = (et as unknown as { configErrorText: (e: unknown) => string }).configErrorText;
+  expect(configErrorText(undefined)).toBe("This page is not set up to read from Solana. Nothing was read or sent. The request failed and gave no reason.");
+  expect(configErrorText(new Error("VITE_RPC_URL is not set."))).toBe("VITE_RPC_URL is not set.");
+});
+
+test("NO_REASON never stands alone: it is only used after a sentence on the account's state", () => {
+  const files = sourceFiles("src");
+  const uses = files.flatMap((f) => (f.text.match(/[^\n]*\bNO_REASON\b[^\n]*/g) ?? []).filter((l) => !/^\s*(\/\/|\*|import |export const NO_REASON)/.test(l)).map((l) => `${f.name}: ${l.trim()}`));
+  // positive check: the uses were found
+  expect(uses.length).toBeGreaterThan(0);
+  for (const u of uses) expect([u, /\$\{(LOAD_UNREAD|BEFORE_WALLET|NOT_SET_UP)\} \$\{NO_REASON\}|activity\.ts: .*errorText\(e\) \|\| NO_REASON/.test(u)]).toEqual([u, true]);
+  // main.ts reads the RPC address error through configErrorText
+  expect(files.find((f) => f.name === "src/main.ts")!.text).toContain("pageError = configErrorText(e);");
 });

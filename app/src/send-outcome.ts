@@ -11,7 +11,7 @@
 // main.ts wraps the wallet's call in askWallet and the confirmation in awaitConfirmation, for arming and for both
 // revokes, and words the error with outcomeOf.
 
-import { errorText, NO_REASON } from "./error-text";
+import { beforeWalletText, errorText } from "./error-text";
 import { ChainFailure } from "./rpc";
 
 export const DECLINED = "Declined in the wallet. Nothing was sent.";
@@ -91,5 +91,5 @@ export function outcomeOf(e: unknown, action: "arm" | "revoke"): { message: stri
   }
   if (e instanceof ChainFailure) return { message: `${action === "arm" ? CHAIN_FAILED_ARM : CHAIN_FAILED_REVOKE} ${JSON.stringify(e.err)}`, reread: true };
   if (e instanceof NotConfirmed) return { message: NOT_CONFIRMED, reread: true };
-  return { message: errorText(e) || NO_REASON, reread: false };
+  return { message: beforeWalletText(e), reread: false };
 }
