@@ -113,8 +113,8 @@ async function measure(page) {
 }
 
 // H32 (Auftrag H32 point 5): the owner set the execution link in app/src/links.ts to the recorded execution.
-// B23 (Auftrag Stufe C 5): the owner set the demo video; the source code stays empty.
-const WINDOW_LINKS = [["Watch the demo", "https://youtu.be/a7jau7mSpRQ"], ["A real execution on mainnet", "https://explorer.solana.com/tx/5USM3MDtfdpJtJg2K4YJFjS8o6QFjw3YxZizVJ5ydvxCcJkkR91fsjnjrfW9rK4AbjXNFpv2bzA47RfQr68a27ye"]];
+// B23 (Auftrag Stufe C 5): the owner set the demo video. B4 (Auftrag Stufe D): and the source code.
+const WINDOW_LINKS = [["Watch the demo", "https://youtu.be/a7jau7mSpRQ"], ["Source code", "https://github.com/raphaelstein39-oss/breakerperps"], ["A real execution on mainnet", "https://explorer.solana.com/tx/5USM3MDtfdpJtJg2K4YJFjS8o6QFjw3YxZizVJ5ydvxCcJkkR91fsjnjrfW9rK4AbjXNFpv2bzA47RfQr68a27ye"]];
 const focusIs = (page, sel) => page.evaluate((s) => document.activeElement?.matches(s) ?? false, sel);
 
 /** 8b "Navigation": the control that opens "How it works" at this width. */

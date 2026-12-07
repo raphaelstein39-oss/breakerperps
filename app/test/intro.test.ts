@@ -96,20 +96,22 @@ test("H77, H108: set links appear in order, after the program line; only https a
 // H32 (Auftrag H32 point 5, Nachtrag 42): the owner set it to the third execution on mainnet, the recorded one
 // (6 December, 20:52:40 UTC; signature read from chain); the video and the source code stay empty.
 const RECORDED_EXECUTION = "5USM3MDtfdpJtJg2K4YJFjS8o6QFjw3YxZizVJ5ydvxCcJkkR91fsjnjrfW9rK4AbjXNFpv2bzA47RfQr68a27ye";
-// B23 (REVIEW-GESAMT, Auftrag Stufe C 5): the owner set the video to https://youtu.be/a7jau7mSpRQ; the source code
-// stays empty until the owner decides on a public repository.
+// B23 (REVIEW-GESAMT, Auftrag Stufe C 5): the owner set the video to https://youtu.be/a7jau7mSpRQ.
+// B4 (Auftrag Stufe D): the owner set the source code to the public repository.
 const DEMO_VIDEO = "https://youtu.be/a7jau7mSpRQ";
-test("H77/H116/H32/B23: app/src/links.ts holds three constants; the video and the recorded execution are set, the source code is empty", () => {
+const SOURCE_CODE = "https://github.com/raphaelstein39-oss/breakerperps";
+test("H77/H116/H32/B23/B4: app/src/links.ts holds three constants, all three set", () => {
   const src = readFileSync(new URL("../src/links.ts", import.meta.url), "utf8");
   const values = [...src.matchAll(/^export const (\w+) = "([^"]*)";$/gm)].map((m) => [m[1], m[2]]);
-  expect(values).toEqual([["DEMO_VIDEO_URL", DEMO_VIDEO], ["SOURCE_CODE_URL", ""], ["MAINNET_EXECUTION_SIGNATURE", RECORDED_EXECUTION]]);
+  expect(values).toEqual([["DEMO_VIDEO_URL", DEMO_VIDEO], ["SOURCE_CODE_URL", SOURCE_CODE], ["MAINNET_EXECUTION_SIGNATURE", RECORDED_EXECUTION]]);
 });
 
-test("B23: the window links the video and the execution, not the source code", async () => {
+test("B23/B4: the window links the video, the source code and the execution", async () => {
   const l = await import("../src/links");
   const html = howDialogHtml({ deployment: null, links: { video: l.DEMO_VIDEO_URL, source: l.SOURCE_CODE_URL, execution: l.MAINNET_EXECUTION_SIGNATURE } });
   expect(html).toContain(`href="${DEMO_VIDEO}"`);
-  expect([...html.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(["Watch the demo", "A real execution on mainnet"]);
+  expect(html).toContain(`href="${SOURCE_CODE}"`);
+  expect([...html.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(["Watch the demo", "Source code", "A real execution on mainnet"]);
 });
 
 test("H116/H32: the window links that execution to its page on the explorer", () => {
