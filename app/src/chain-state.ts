@@ -59,6 +59,13 @@ export function liveParts(c: Chain, now: bigint) {
 export const startsActivityRead = (c: Chain, loadingFor: string | null): boolean => loadingFor === null && c.events === undefined && !c.loadingActivity;
 
 /**
+ * SPEC 8c, 8d: a rule that counts as unknown after a transaction or after an error that came after sending (H147) is
+ * read again on whatever page is on screen, not only on the activity page: a revoke can end while the visitor is on
+ * the account or the rule page, which would otherwise say "Reading the rule…" until "Refresh".
+ */
+export const rereadsOnAnyPage = (c: Chain, loadingFor: string | null): boolean => !!c.ruleStale && startsActivityRead(c, loadingFor);
+
+/**
  * The result of an activity read put into the state. Returns the message for the page's load error ("Could not load"
  * on every page): none, since H145 (SPEC 8c) keeps a failed activity read on the activity page (activityError).
  */

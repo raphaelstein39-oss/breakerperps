@@ -61,7 +61,7 @@ import { indicatorFor, PAGE_NAMES, pageTitle } from "./shell-text";
 import { onAccountShown } from "./account-choice";
 import { createLatest, runLoad } from "./load-flow";
 import { disarmFlow, revokeLeftoverFlow, type RevokeHooks, type RevokeSteps } from "./revoke-flow";
-import { afterTransaction, rereadAfterFailedLoad, applyActivity, armedRuleForAccountPage, blockerWhileRuleRead, gateRule, heldRule, liveParts, onRefresh, ruleReadState, ruleWayFor, startsActivityRead, type Chain } from "./chain-state";
+import { afterTransaction, rereadAfterFailedLoad, applyActivity, armedRuleForAccountPage, blockerWhileRuleRead, gateRule, heldRule, liveParts, onRefresh, ruleReadState, ruleWayFor, rereadsOnAnyPage, startsActivityRead, type Chain } from "./chain-state";
 
 // ---------------------------------------------------------------------------
 // State
@@ -658,10 +658,8 @@ async function armRule(p: Parsed, expiresAt: bigint, signer: Connected): Promise
     // notice is state, so a redraw keeps it (8c); after sending, the rule counts as unknown and is read again.
     const o = outcomeOf(e, "arm");
     armNotice = o.message;
-    if (o.reread) {
-      afterTransaction(chain);
-      void loadChain();
-    }
+    // render() starts the read of the rule (rereadsOnAnyPage).
+    if (o.reread) afterTransaction(chain);
     render();
   }
 }
@@ -995,6 +993,8 @@ function initHowItWorks(): void {
 }
 
 function render(): void {
+  // SPEC 8c, 8d: a rule unknown after a transaction is read again whatever page is on screen.
+  if (view.kind === "account" && rereadsOnAnyPage(chain, loadingFor)) queueMicrotask(() => void loadActivity());
   // Review H18: the comparison runs the scenarios; without a position there are none.
   if (page === "compare" && noPosition()) page = "stress";
   // REPORT-H5 H22: the comparison is the sample's; while an account loads the stress test shows the load.
