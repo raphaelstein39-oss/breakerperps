@@ -2,11 +2,11 @@
 
 For readers who know Phoenix and want to check what Breaker does. Every statement points to a file and line, to a gate test (`docs/gate/GATE-RESULT.md`, G1 to G10) or to a section of `SPEC.md`.
 
-- Line numbers refer to commit `5efc006677f126b0ab16e1d6b808a5fc8048640d` of this repository. Up to commit `4405653` (main on 7 December), `programs/breaker`, `packages/keeper/src`, `packages/core/src`, `deployments/` and `docs/gate/GATE-RESULT.md` are unchanged (`git diff 5efc006 4405653` on these paths is empty), so the line numbers hold there too.
+- Line numbers refer to commit `5efc006677f126b0ab16e1d6b808a5fc8048640d` of this repository. Up to commit `4405653` (main on 7 December), `programs/breaker`, `packages/keeper/src`, `packages/core/src`, `deployments/` and `docs/gate/GATE-RESULT.md` are unchanged (`git diff 5efc006 4405653` on these paths is empty), so the line numbers hold there too. Sections 7 and 8 also cite `DECISIONS.md`, `app/src/links.ts` and `docs/DEPLOY.md`; their line numbers refer to `4405653`.
 - The program on mainnet was built from commit `ba378ea27131d7c94a2c575b219ef1a13d59954d` (`deployments/mainnet.json:2`). Between the two commits, `programs/breaker/src`, `programs/breaker/Cargo.toml` and the `vendor/rise-public` submodule are identical (`git diff ba378ea 5efc006 -- programs/breaker/src programs/breaker/Cargo.toml vendor` is empty). The only change in `programs/` is the off-chain reader `programs/breaker/examples/mainnet_facts.rs`.
 - Phoenix references point to `vendor/rise-public` at commit `930d60041906c64eb388d74dfdccb1fe70138db6`.
-- `SPEC.md` is the specification, draft 54 of 7 December 2026. Against draft 46 it corrects section 5, steps 4 and 5 (the return-data checks), one line range in section 6, sections 5 and 9 on a late trip below 1.00×, and section 11c on the feature names of the test-only code. It also describes the keeper on Fly.io (section 7) and adds sections 8c and 8d, which are about the web app. Where this file names a SPEC section, the section number is given, not a line.
-- Sections 7 (one execution on mainnet) and 8 (tests) are not written yet.
+- `SPEC.md` is the specification, draft 58 of 7 December 2026. Against draft 46 it corrects section 5, steps 4 and 5 (the return-data checks), one line range in section 6, sections 5 and 9 on a late trip below 1.00×, and section 11c on the feature names of the test-only code. It also describes the keeper on Fly.io and gives the compute units of the deployed build and of one mainnet execution (section 7) and adds sections 8c and 8d, which are about the web app. Where this file names a SPEC section, the section number is given, not a line.
+- Section 7 takes the values of two transactions from the chain (`getTransaction` on Solana's public RPC, 7 December 2026), the instruction names from Solscan, the name of the Lighthouse program from orbmarkets.io and the earlier executions from `DECISIONS.md`; the source is named per value.
 
 ## 1. What Breaker is, in five lines
 
@@ -146,6 +146,99 @@ The keeper is a Bun process in `packages/keeper`. It holds only SOL for fees (SP
 - It reports confirmed outcomes only, `tripped` or `trip failed` (`keeper.ts:195-206`), and logs the latest simulation separately (`keeper.ts:153-154`).
 
 Any other caller can send `trip` too: it needs no signature from the trader or the keeper (`lib.rs:154-161`, `trip.rs:1-2`).
+
+## 7. One execution on mainnet
+
+The execution the web app links as "A real execution on mainnet" (`app/src/links.ts:10`) is transaction `5USM3MDtfdpJtJg2K4YJFjS8o6QFjw3YxZizVJ5ydvxCcJkkR91fsjnjrfW9rK4AbjXNFpv2bzA47RfQr68a27ye`. It ran on the owner's own account at small size. Anyone can check it in a block explorer, for example https://solscan.io/tx/5USM3MDtfdpJtJg2K4YJFjS8o6QFjw3YxZizVJ5ydvxCcJkkR91fsjnjrfW9rK4AbjXNFpv2bzA47RfQr68a27ye.
+
+From the chain, as recorded in `DECISIONS.md:200`:
+
+- Slot 478,323,329, 6 December 2026 20:52:40 UTC, finalized, no error.
+- It executed the rule armed at 20:52:36 UTC on the same day: nonce 1796590352716, ETH long, trigger 3.00×, at most 5 and at least 4 lots. For the demo the trigger was set above the account's buffer, so the next pass of the keeper could send `trip` at once.
+- It is the third execution at that rule address. The two before it are `4rhx…xUVK` and `4UKf…KoyJ`.
+
+The program's two log lines (`trip.rs:125-128`, `trip.rs:142-147`) give the state before and after the order. Verbatim from the transaction:
+
+```
+Program log: breaker: trip before ec=725301 mm=319286 base_lots=11 mark_ticks=14513 order_lots=5 min_fill=4 limit_ticks=14296
+Program log: breaker: tripped after ec=721661 mm=174144 base_lots=6
+Program FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro consumed 265986 of 322337 compute units
+```
+
+The same values, read:
+
+| | Before the order | After the order |
+|---|---|---|
+| `base_lots` (ETH, 3 decimals) | 11 (0.011 ETH long) | 6 (0.006 ETH long) |
+| `ec`, effective collateral (6 decimals) | 725,301 ($0.725301) | 721,661 ($0.721661) |
+| `mm`, maintenance margin | 319,286 ($0.319286) | 174,144 ($0.174144) |
+| Buffer EC / MM | 2.27× | 4.14× |
+
+Against the steps of section 3:
+
+- Step 4: 725,301 × 10,000 < 30,000 × 319,286, so the account was below its trigger of 3.00×.
+- Step 6: the mark was 14,513 ticks. With the rule's 150 basis points (arming log below) the lowest accepted price is 14,513 × 0.985 = 14,295.3, rounded up to 14,296 ticks, the logged `limit_ticks` (`trip.rs:336-357`).
+- Step 7: the order sold 5 lots, the signed maximum, which is below the position of 11 (`trip.rs:120`).
+- Step 8: the position kept its direction and shrank by 5 lots, between the signed minimum 4 and maximum 5.
+- Step 9: `EC_after × MM_before` = 721,661 × 319,286 is larger than `EC_before × MM_after` = 725,301 × 174,144. Effective collateral fell by $0.00364 and maintenance margin by $0.145142.
+
+The transaction itself (`getTransaction`, 7 December 2026; Solscan's page "Instruction Details" shows the same and names the instructions):
+
+- 660 bytes, version 0 without an address lookup table, one signature, 16 accounts. `trip` itself gets 13 accounts and 8 bytes of data: the instruction's discriminator and nothing else (`lib.rs:133`, `lib.rs:154-160`).
+
+- Signer and fee payer: `F67TL8UECm35Y3ot9zCatBEdGw8K5QZ3nXEjntdDnyKE`, the keeper's wallet on 6 December. The keeper then ran on the owner's machine; it has run on Fly.io since 7 December (section 6).
+- Instructions: two compute budget instructions (150 compute units each), then `trip` (265,986).
+- Inner instructions of `trip`, in order (seven in the transaction's metadata: five at the first level below `trip`, two below the Phoenix order):
+  1. `viewMargin` and 2. `viewMarginForAsset`, program `RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj`, Hawkeye. This is the account `trip` compares with `HAWKEYE_PROGRAM_ID` before any call (`trip.rs:171-177`). Steps 4 and 5.
+  3. `placeMarketOrderDelegated`, program `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih`, Phoenix Eternal, with Phoenix's own `logEventLengths` and `log` below it. Step 7.
+  4. `viewMargin` and 5. `viewMarginForAsset`, Hawkeye again: the fresh reads after the order (`trip.rs:131-133`). Step 8.
+- Compute units: 266,286 used, limit 322,637 (also in SPEC.md section 7). The keeper sets the limit to the simulated use plus 20%, rounded up (`packages/core/src/trip.ts:83-91`), which corresponds to a simulated use of 268,864.
+- Compute unit price 10,000 micro-lamports, the keeper's lower bound (`packages/keeper/src/fee.ts:12-24`). Fee 0.000008227 SOL: 5,000 lamports for the one signature and 3,227 lamports priority fee (322,637 × 10,000 / 1,000,000, rounded up).
+
+The arming of the same rule is transaction `2HP5ENjVnYxvJ9DhSR54F9WZ8HAhMiG36Et8ysUKNdKNoirGfjurtYVfQfncQ3ZSGW34axXC4dyGGPnzHUFNwhve`, the latest one at the rule address before the execution (`getSignaturesForAddress`, 7 December):
+
+- Slot 478,323,309, 20:52:36 UTC, no error. Signed and paid by the trader's wallet. 691 bytes, version 0 without a lookup table, one signature, 13 accounts.
+- `arm` logged (`programs/breaker/src/arm.rs:141`):
+
+  ```
+  Program log: breaker: armed asset_id=2 side=Long threshold_bps=30000 max_base_lots=5 min_base_lots=4 max_slippage_bps=150 expires_at=1797195150 nonce=1796590352716
+  ```
+
+- Instructions in order: two compute budget instructions; two Phoenix instructions, in the app's order `CreatePermission` and `SetPermission` (`instructions.ts:185-186`; not decoded here); Breaker `arm` (7 accounts, 51 bytes of data); and one instruction of the Lighthouse program `L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95` with one account (1,818 compute units).
+- The app builds only the three middle instructions (`buildArmInstructions`, `instructions.ts:150-189`). Neither `app/src` nor `packages/core/src`, the code that builds the arming, contains a compute budget instruction. The Lighthouse program appears nowhere in `app/src`, `packages/core/src` or `programs/`. The wallet added those three instructions before signing; Breaker did not.
+- The wallet used was Phantom (owner's screen recording, not in the repository).
+- Lighthouse: `L2TExMFK…` is the Lighthouse Protocol Program, with a verified build, as shown on orbmarkets.io, read 7 December 2026; not checked by us. On chain its program data `CJ5WEjifs4d77pEA9DpewppByFjHcAkNv3YYSuSoDk7c` has no upgrade authority and was last deployed in slot 294,179,293 (`getAccountInfo`, 7 December), so the program can no longer be changed.
+- 45,636 compute units in total, of which `arm` 24,594. Fee 80,000 lamports, as the wallet set it.
+
+## 8. Tests
+
+### Program tests
+
+`programs/breaker/tests` holds 14 test files with 95 tests. Two files need a cargo feature: `gate.rs` (14 tests, `gate-probe`) and `close_position_and_withdraw.rs` (1 test, `upstream-example`; `programs/breaker/Cargo.toml:22-30`). One test in `sbpf_version.rs` checks the test-only build and needs `test-only` (`sbpf_version.rs:32`). So the default run has 79 tests and the run with `--features test-only` has 95.
+
+| What runs | Files (tests) |
+|---|---|
+| Breaker's program, built for SBPF, in LiteSVM next to the mainnet binaries of Phoenix Eternal, Hawkeye, Ember, Flight and Flicker. No mocks, no stubbed calls | `program.rs` (32): `arm`, `disarm` and `trip`; `gate.rs` (14): the gate test; `trip_position_size.rs` (2): two real trips; `close_position_and_withdraw.rs` (1): Phoenix's example, inherited; `ts_vectors.rs` (1): instruction bytes for the web app |
+| The fixture loaded in LiteSVM, read without calling Breaker's program | `fixture_facts.rs` (1): asset ids, leverage and maintenance factors of the fixture markets; `market_risk.rs` (3): Breaker's read of `risk_factors[0]` and tier 0, a Rust function, against the fixture's perp asset map |
+| Breaker's Rust functions called directly, without a validator | `post_check.rs` (21): the checks of steps 8 and 9; `price_limit.rs` (7): step 6; `slippage_cap.rs` (5): the cap of section 5; `arena_pda.rs` (2): arena addresses for index 1 and above |
+| The built file itself | `probe_absent.rs` (3): the default build rejects the four test-only instructions and contains no probe code; `sbpf_version.rs` (2): SBPF v3; `program_id.rs` (1): Breaker's own program address |
+
+- `PHOENIX_MAINNET_BPF_PROGRAMS=1` loads the five Phoenix programs from mainnet and caches them; `docs/SETUP.md` has the sha256 of the binaries used on 2 December. `RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1` makes a test fail instead of returning silently when a binary is missing.
+- The trader accounts and order books in LiteSVM come from rise-public's test fixture (`phoenix_rise_litesvm_test`, `program.rs:16`), not from mainnet.
+- The run on the deployed file: 79 and 95 passed, 0 skipped (4 December, on the file with sha256 `551b51b7…`; `docs/DEPLOY.md:90`, `docs/DEPLOY.md:299-311`).
+- The native tests of `post_check` and `price_limit` were checked by hand-made changes to `trip.rs` ("mutants") in a copy outside the repository on 4 December: each of the 20 mutants turned at least one test red. The mutants and their results are not in this repository, so this sentence cannot be checked from it.
+
+### TypeScript tests
+
+`bun --no-env-file test` in each package, on 7 December at main `4405653` (`docs/SETUP.md`): `packages/core` 125, `packages/keeper` 34, `app` 525 tests passed, 0 failed. `packages/core/test/instructions.test.ts` and `accounts.test.ts` compare the TypeScript encoders byte for byte with `packages/core/test/vectors.json`, which `tests/ts_vectors.rs` writes from the instructions the LiteSVM tests send.
+
+### What ran against mainnet programs, and where
+
+- In LiteSVM: the mainnet binaries of the five Phoenix programs, with rise-public's fixture accounts (above). On the deployed file a `trip` there uses 172,567 compute units with two open positions, 187,835 with three, and 191,666 with two positions and one own resting order that gets cancelled (`docs/DEPLOY.md:90`; SPEC.md section 7).
+- On a local validator with a real mainnet trader account and mainnet's BTC order book cloned: a `trip` sent by the keeper, 302,394 compute units (3 December, on an earlier v3 build, `9b208cd7…`; not measured on the deployed file; `docs/DEPLOY.md:90`). The book on mainnet is fuller than the fixture's (SPEC.md section 7).
+- On mainnet: three executions on the owner's account at small size, the third one in section 7 (`DECISIONS.md:200`), which used 266,286 compute units. On 7 December from 15:04 UTC the keeper on Fly.io simulated `trip` for the one armed rule on every pass, and the program refused with 7042 while the account was above its trigger (`ABOVE_THRESHOLD`, `programs/breaker/src/errors.rs:37`; SPEC.md section 7).
+
+Not tested: an arena with index 1 or above on chain (section 9), and an order outside Phoenix's execution price band (G10, section 4).
 
 ## 9. Limits and trust
 
