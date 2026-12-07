@@ -3,7 +3,8 @@
 // placeholder. Only https addresses are shown; the signature is a transaction on mainnet and is
 // linked to its page on the explorer.
 
-export const DEMO_VIDEO_URL = "";
+// B23 (Auftrag Stufe C 5): set by the owner. SOURCE_CODE_URL stays empty until the owner decides on a public repository.
+export const DEMO_VIDEO_URL = "https://youtu.be/a7jau7mSpRQ";
 export const SOURCE_CODE_URL = "";
 // H32 (Auftrag H32 point 5, set by the owner): the third execution on mainnet and the one in the recording,
 // 6 December 2026, 20:52:40 UTC (signature read from chain). Before: the first one, 5 December, 10:31:35 UTC (H116).
