@@ -33,6 +33,7 @@ import {
 import { appRpcUrl } from "./env";
 import { confirmSignature, getLatestBlockhash, simulateTransaction } from "./rpc";
 import { simulateThenSign } from "./simulate";
+import { hashFor, pageFromHash, type Page } from "./page-address";
 import { askWallet, awaitConfirmation, outcomeOf } from "./send-outcome";
 import { buildArmTransaction, buildRevokeTransaction } from "./actions";
 import { readActivity } from "./activity";
@@ -65,7 +66,6 @@ import { afterTransaction, rereadAfterFailedLoad, applyActivity, armedRuleForAcc
 // ---------------------------------------------------------------------------
 // State
 
-type Page = "stress" | "compare" | "rule" | "activity";
 
 interface View {
   kind: "demo" | "account";
@@ -936,7 +936,7 @@ function bind(id: string, name: string, fn: (e: Event) => void): void {
 function navigate(p: Page): void {
   page = p === "compare" && view.kind !== "demo" ? "stress" : p;
   const url = new URL(location.href);
-  url.hash = page === "stress" ? "" : page;
+  url.hash = hashFor(page);
   history.replaceState(null, "", url);
   render();
   window.scrollTo(0, 0);
@@ -1117,8 +1117,16 @@ function boot(): void {
   setInterval(() => {
     if (view.kind === "account" && page !== "stress" && snapshotStale() && !document.querySelector(".snapshot.warn")) render();
   }, 15_000);
-  const hash = location.hash.slice(1);
-  page = hash === "rule" || hash === "activity" || hash === "compare" ? hash : "stress";
+  // H161 (SPEC 8c "Address and page"): the page from the hash; an unknown hash shows the account page and is replaced
+  // by its own address. A hash edited by hand later shows that page (navigate replaces the address, no hashchange).
+  const start = pageFromHash(location.hash);
+  page = start.page;
+  if (!start.known) {
+    const url = new URL(location.href);
+    url.hash = "";
+    history.replaceState(null, "", url);
+  }
+  window.addEventListener("hashchange", () => navigate(pageFromHash(location.hash).page));
   const account = new URL(location.href).searchParams.get("account");
   render();
   if (account) void loadAccount(account);
