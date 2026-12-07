@@ -89,6 +89,15 @@ function rereading(c: Chain): void {
   c.ruleStale = true;
 }
 
+/**
+ * A load failed (load-flow.ts fail): whether the account still on screen has its rule read again. `onScreen`: the
+ * account on screen (null: the sample); `failed`: the account the load was for.
+ */
+export const rereadAfterFailedLoad = (onScreen: string | null, _failed: string, c: Chain): boolean =>
+  // Any account on screen whose rule is left "being read" (its own Refresh, made old by the failed load or failed
+  // itself): read it again. Not while its activity read runs, which reads the rule itself.
+  onScreen !== null && !!c.ruleStale && c.events === undefined && !c.loadingActivity;
+
 /** "Refresh" pressed for the account on screen. */
 export const onRefresh = (c: Chain): void => rereading(c);
 

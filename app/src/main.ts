@@ -59,7 +59,7 @@ import { indicatorFor, PAGE_NAMES, pageTitle } from "./shell-text";
 import { onAccountShown } from "./account-choice";
 import { createLatest, runLoad } from "./load-flow";
 import { disarmFlow, revokeLeftoverFlow, type RevokeHooks, type RevokeSteps } from "./revoke-flow";
-import { afterTransaction, applyActivity, armedRuleForAccountPage, blockerWhileRuleRead, gateRule, heldRule, liveParts, onRefresh, ruleWayFor, startsActivityRead, type Chain } from "./chain-state";
+import { afterTransaction, rereadAfterFailedLoad, applyActivity, armedRuleForAccountPage, blockerWhileRuleRead, gateRule, heldRule, liveParts, onRefresh, ruleWayFor, startsActivityRead, type Chain } from "./chain-state";
 
 // ---------------------------------------------------------------------------
 // State
@@ -196,7 +196,7 @@ async function loadAccount(authority: string): Promise<void> {
       fail: (message) => {
         pageError = message;
         // H153: a failed "Refresh" keeps the account on screen; its rule is read again so that it does not stay "being read".
-        if (view.kind === "account" && view.authority === authority) void loadChain();
+        if (rereadAfterFailedLoad(view.kind === "account" ? (view.authority ?? null) : null, authority, chain)) void loadChain();
       },
       end: () => {
         loadingFor = null;
