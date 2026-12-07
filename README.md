@@ -1,5 +1,7 @@
 # Breaker
 
+[![ci](https://github.com/raphaelstein39-oss/Breaker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/raphaelstein39-oss/Breaker/actions/workflows/ci.yml)
+
 Breaker is an account-level stop for cross-margin perp accounts on Phoenix, the perpetuals exchange on Solana.
 
 | | |
@@ -35,6 +37,8 @@ solana program show FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro -u https://api.
 ```
 
 The toolchain that gives this hash (Agave 4.1.2, `cargo-build-sbf` 4.1.0 with platform-tools v1.54) is in `docs/SETUP.md`. On 5 December `solana program show` ran with `-k` and a throwaway keypair file; no key of the project is needed. Step by step, with the results of the checks on 5 and 7 December: `docs/VERIFY.md`.
+
+CI builds `main` on every push and checks its sha256 against `deployments/mainnet.json` (`.github/workflows/ci.yml`); [run 47919090394](https://github.com/raphaelstein39-oss/Breaker/actions/runs/47919090394) on 7 December 2026 was the first.
 
 ## How it works
 
@@ -121,9 +125,7 @@ Report a vulnerability as described in `SECURITY.md`. The program's rules, accou
 
 ## Licence
 
-<!-- Placeholder until H43 decides the licence. -->
-
-Source available for review. Not open source.
+Copyright (c) 2026 Raphael Stein. All rights reserved. The source is published for review and for verifying the deployed program; it is not open source. See `LICENSE`.
 
 The program is a fork of the `close-position-and-withdraw` example from [Ellipsis-Labs/rise-public](https://github.com/Ellipsis-Labs/rise-public) (MIT). Its licence notice stays with the derived code in `programs/breaker/LICENSE-rise-public`.
 
