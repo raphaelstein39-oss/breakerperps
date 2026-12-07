@@ -35,6 +35,8 @@ export interface ActivityParts {
   ruleWay?: RuleWay;
   /** The rest of the left column: the rule on chain, the demo's panels, a kept receipt, the keeper, the way to load an account. */
   left: string;
+  /** H145: a failed activity read, above the log. */
+  alert?: string;
   /** The log's rows (or its empty, loading or error line) and the note under it. */
   log: string;
   logNote: string;
@@ -48,7 +50,7 @@ export function activityLayoutHtml(p: ActivityParts): string {
   const dark = p.receipt ? `<div class="lastreceipt"><p class="statechip">Executed once</p>${p.receipt}</div>` : "";
   return (
     `${p.head}<div class="actpage"><div class="actleft">${dark}${p.usedUp ? usedUpHtml(p.canArm, p.ruleWay) : ""}${p.left}</div>` +
-    `<div class="actright"><section class="panel history" aria-labelledby="historytitle"><div class="phead">${icon("doc")}<h2 id="historytitle">Activity log</h2></div>${p.log}${p.logNote}</section>` +
+    `<div class="actright">${p.alert ?? ""}<section class="panel history" aria-labelledby="historytitle"><div class="phead">${icon("doc")}<h2 id="historytitle">Activity log</h2></div>${p.log}${p.logNote}</section>` +
     `${p.rows}${p.after}</div></div>${p.foot}`
   );
 }

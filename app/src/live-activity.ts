@@ -175,6 +175,9 @@ export interface LiveInput {
   ruleUnknown?: boolean;
   events: BoundEvent[];
   eventsStatus: "ok" | "loading" | "error";
+  /** H142, H144, H145: the last read of the activity failed; its reason. */
+  readFailed?: boolean;
+  activityError?: string;
   permission: PermissionState | undefined;
   leftover: bigint | null;
   markets: readonly MarketInfo[] | null;
@@ -202,6 +205,11 @@ export const ruleBeingRead = (c: { events?: unknown; loadingActivity?: boolean }
  */
 export const ruleNotKnown = (c: { rule?: unknown; ruleStale?: boolean }): boolean => c.rule === undefined || c.rule === "error" || !!c.ruleStale;
 
+/** H142, H144 (SPEC 8c): the value of a row whose read failed. */
+const NOT_READ = "Could not be read";
+/** H145 (SPEC 8c): only the reading of the activity failed. */
+export const ACTIVITY_NOT_READ = "Could not read the activity from chain. The account is loaded; rule, permission and executions are unknown until the next read.";
+
 export function liveActivityHtml(i: LiveInput): string {
   const nowText = i.bufferNow === null ? "No open position" : ratio(i.bufferNow);
   const rr = i.rule;
@@ -228,6 +236,8 @@ export function liveActivityHtml(i: LiveInput): string {
   // H138: while the rule is read, "Reading the rule…" in place of its state, and no way to the rule page; the rule
   // main.ts may still hold is the one of the read before.
   if (i.ruleReading) main = `<section class="panel" aria-busy="true"><div class="phead">${icon("doc")}<h2>Reading the rule…</h2></div></section>`;
+  // H142, H144 (SPEC 8c): after a read that failed, no rule state; the message stands above the log.
+  else if (i.readFailed) main = "";
   // H138: after a read that failed, no rule state and no way to the rule page; no new wording.
   else if (i.ruleUnknown) main = "";
   else if (executed) main = "";
@@ -254,8 +264,10 @@ export function liveActivityHtml(i: LiveInput): string {
         : walletGate
       : "";
   // H153, H146 (SPEC 8c): while the rule is being read, no value of the read before.
-  const permText = i.ruleReading ? "Reading…" : !rr && i.leftover != null ? `Granted, rule disarmed (arming nonce ${i.leftover})` : permissionLine(i.permission);
-  const lastExec = i.ruleReading
+  const permText = i.readFailed ? NOT_READ : i.ruleReading ? "Reading…" : !rr && i.leftover != null ? `Granted, rule disarmed (arming nonce ${i.leftover})` : permissionLine(i.permission);
+  const lastExec = i.readFailed
+    ? NOT_READ
+    : i.ruleReading
     ? "Reading…"
     : last
     ? `<a class="txlink" href="${explorer(last.event.signature)}" target="_blank" rel="noopener">${last.event.blockTime ? utc(last.event.blockTime) : short(last.event.signature)}</a>${last.earlier ? " (earlier arming)" : ""}`
@@ -266,7 +278,7 @@ export function liveActivityHtml(i: LiveInput): string {
   const authority = `<p class="reason" style="margin-top:6px">${esc(i.busy)}</p><div id="error" class="error" role="status">${esc(i.revokeNotice)}</div>`;
   const log =
     i.eventsStatus === "error"
-      ? '<p class="bodycopy">Could not read the activity from chain.</p>'
+      ? ""
       : i.eventsStatus === "loading" && i.events.length === 0
         ? '<p class="loading">Reading confirmed transactions…</p>'
         : i.events.length === 0
@@ -278,14 +290,17 @@ export function liveActivityHtml(i: LiveInput): string {
   const bufferValue = showAfter && exec.log.kind === "trip" ? buffer(exec.log.after) : nowText;
   const lines = statusLines([
     // H25 ledger (SPEC 8b, H121): the sentence that the rule is used up stands beside the receipt with "Arm a new rule" (was the Rule row's hint).
-    { label: "Rule", value: i.ruleReading ? "Reading…" : ruleLine(i.state) },
+    { label: "Rule", value: i.readFailed ? NOT_READ : i.ruleReading ? "Reading…" : ruleLine(i.state) },
     { label: "Trading permission", value: permText, action: revokeBlock ? (revokeBlock === walletGate && i.owner === "none" ? `<div class="actcol"><div class="btnrow">${revokeBlock}</div>${PAGE_WAITLINE}</div>` : `<div class="btnrow">${revokeBlock}</div>`) : "" },
     { label: showAfter ? "Buffer immediately after execution" : "Account buffer now", value: bufferValue, note: showAfter ? "Recorded at execution" : i.bufferNote },
   ]);
   return activityLayoutHtml({
     head: `${i.heading}${i.snapshotBar}`,
     receipt: executed ? receipt(exec, armingOf(exec), "") : "",
-    usedUp: !i.ruleReading && !i.ruleUnknown && i.state === "tripped",
+    usedUp: !i.ruleReading && !i.ruleUnknown && !i.readFailed && i.state === "tripped",
+    alert: i.readFailed
+      ? `<div class="snapshot warn" role="alert"><div><strong>${esc(ACTIVITY_NOT_READ)}</strong><small class="note">${esc(i.activityError ?? "")}</small></div><button class="lightbtn" id="refreshactivity">Refresh</button></div>`
+      : "",
     canArm: !!i.canArm,
     ruleWay: i.ruleWay,
     left: `${main}${keeper}`,

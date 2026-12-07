@@ -25,6 +25,8 @@ export interface Chain {
   loadingActivity?: boolean;
   /** H138: the rule is the one read before a transaction (arm, disarm, revoke), until it is read again. */
   ruleStale?: boolean;
+  /** H145: why the last activity read failed; shown on the activity page only. */
+  activityError?: string;
 }
 
 /** The rule account held for the account on screen, or null. */
@@ -40,6 +42,9 @@ export function liveParts(c: Chain, now: bigint) {
     ruleReading: ruleBeingRead(c),
     ruleUnknown: ruleNotKnown(c),
     events: Array.isArray(c.events) ? c.events : [],
+    // H142, H144, H145 (SPEC 8c): the last read failed; rule, permission and executions are unknown until the next.
+    readFailed: c.events === "error",
+    activityError: c.activityError ?? "",
     eventsStatus: (c.events === "error" ? "error" : c.loadingActivity ? "loading" : "ok") as "ok" | "loading" | "error",
     permission: c.permission,
     leftover: c.leftover ?? null,
@@ -53,13 +58,16 @@ export function liveParts(c: Chain, now: bigint) {
 export const startsActivityRead = (c: Chain, loadingFor: string | null): boolean => loadingFor === null && c.events === undefined && !c.loadingActivity;
 
 /**
- * The result of an activity read put into the state. Returns the message to show for a read that failed, else "".
+ * The result of an activity read put into the state. Returns the message for the page's load error ("Could not load"
+ * on every page): none, since H145 (SPEC 8c) keeps a failed activity read on the activity page (activityError).
  */
 export function applyActivity(c: Chain, r: ActivityResult): string {
   if (r.kind === "error") {
     c.events = "error";
-    return r.message;
+    c.activityError = r.message;
+    return "";
   }
+  c.activityError = undefined;
   c.rule = r.rule;
   c.ruleStale = false;
   c.events = r.events;
@@ -76,6 +84,7 @@ export function applyActivity(c: Chain, r: ActivityResult): string {
  */
 function rereading(c: Chain): void {
   c.events = undefined;
+  c.activityError = undefined;
   c.ruleStale = true;
 }
 

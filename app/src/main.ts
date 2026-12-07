@@ -273,6 +273,7 @@ async function loadActivity(): Promise<void> {
     authority,
     () => view.authority === authority && chain === target,
     (r) => {
+      // H145 (SPEC 8c): a failed activity read stays on the activity page (chain.activityError), not in pageError.
       const failed = applyActivity(chain, r);
       if (failed) pageError = failed;
     },
@@ -984,6 +985,8 @@ function render(): void {
   bind("openaccount", "click", openAccount);
   bind("openyouraccount", "click", openAccount);
   bind("refresh", "click", () => view.authority && void loadAccount(view.authority));
+  // H145: the activity page's own "Refresh" after a failed activity read is the same Refresh.
+  bind("refreshactivity", "click", () => view.authority && void loadAccount(view.authority));
   bind("connect", "click", () => void connect());
   paintConnectWait(onTryAgain, false);
   const fold = (id: string, key: keyof typeof folds) =>
