@@ -1,6 +1,6 @@
 # Breaker v1 specification
 
-Status: draft 46, 6 December 2026, after the gate test (`GATE-RESULT.md`), the program review (`REVIEW-programm.md`), the first build of the web app, the Moss Light design handoff, the review of the app's transactions and the keeper, ChatGPT's second review at commit `557b596`, the review of the redesigned app and the keeper at `098f01c`, the first look at the owner's own account in the app, the wide desktop layout of 3 December, the comparison in money values of the same day, the answers to `REPORT-H6.md`, `REPORT-H7.md`, `REPORT-H8.md`, `REPORT-H10.md`, `REPORT-H11.md`, `REPORT-H12.md`, `REPORT-H14.md` and `REPORT-H15.md`, the read of the liquidation fee on 3 December, ChatGPT's review of the published page on 4 December and the reading of the published page by two readers without knowledge of the project on the same day, the owner's look at the published page on 5 December, a browser test of the wallet connection on the build of the same day, the owner's choice of a calmer first screen, a reading of it by four readers without knowledge of the project the answers to `REPORT-H21.md` and `REPORT-H22.md` the same day and to `REPORT-H23.md`, the owner's look at the page on his phone and his choice of an app layout (8b) on 6 December (all in `REVIEW-app-keeper.md`, `REVIEW-app-keeper-2.md` and `REVIEW-app-keeper-3.md`). This file is the single source of truth. Change it first, then the code.
+Status: draft 47, 7 December 2026 (section 8c: answers to `REPORT-H34.md`), after the gate test (`GATE-RESULT.md`), the program review (`REVIEW-programm.md`), the first build of the web app, the Moss Light design handoff, the review of the app's transactions and the keeper, ChatGPT's second review at commit `557b596`, the review of the redesigned app and the keeper at `098f01c`, the first look at the owner's own account in the app, the wide desktop layout of 3 December, the comparison in money values of the same day, the answers to `REPORT-H6.md`, `REPORT-H7.md`, `REPORT-H8.md`, `REPORT-H10.md`, `REPORT-H11.md`, `REPORT-H12.md`, `REPORT-H14.md` and `REPORT-H15.md`, the read of the liquidation fee on 3 December, ChatGPT's review of the published page on 4 December and the reading of the published page by two readers without knowledge of the project on the same day, the owner's look at the published page on 5 December, a browser test of the wallet connection on the build of the same day, the owner's choice of a calmer first screen, a reading of it by four readers without knowledge of the project the answers to `REPORT-H21.md` and `REPORT-H22.md` the same day and to `REPORT-H23.md`, the owner's look at the page on his phone and his choice of an app layout (8b) on 6 December (all in `REVIEW-app-keeper.md`, `REVIEW-app-keeper-2.md` and `REVIEW-app-keeper-3.md`). This file is the single source of truth. Change it first, then the code.
 
 ## 1. Problem and user
 
@@ -201,6 +201,50 @@ Text on the screen. A block shows one short sentence; longer explanations open f
 Look. Moss Light as today; Inter, with tabular figures for every number. No new colours; inner dividers and the segment track use the existing hover and pressed colours; cards with a radius of 18 to 22 px and 1 px lines; one dark green area per view; the pale green of "with the rule" for results with the rule, the critical background for "without" and the worst fill; buttons and rows at least 44 px high.
 
 Replaced in section 8 by this layout: the dark header bar from 900 px and the header's "How it works" button (Navigation above); "First screen" (Account page above; the chart's height follows its card, not the window); in "Said once" the sentence that the comparison carries no button of its own; the way to the rule page reading "Set up a rule"; the button that opens the comparison directly below the finding (section 8, item 1; the ways to the comparison are those under Account page above); the link "How it works" below the stress test's buttons (the top bar and the sidebar carry it).
+
+### 8c. Answers to REPORT-H34 (7 December)
+
+Where this section and an earlier sentence of section 8 differ, this section wins. Finding numbers (H140 to H164) and open points (S1 to S13) are those of `REPORT-H34.md`.
+
+**What was not read is not stated.** A value the page has not read from chain for the account on screen is never shown as a state.
+
+- From the press on "Refresh", and from the moment a transaction sent by the page is confirmed, the rule, the permission and the last confirmed execution count as being read. Their rows say "Reading…", the rule's block says "Reading the rule…" and shows no button to the rule page. The values from the read before are not shown in between (H153, H146).
+- After a read that failed, the rows "Rule", "Trading permission" and "Last confirmed execution" say "Could not be read". They never repeat a value from an earlier read and never say "None", "Armed", "Granted" or "Reading…" (H142, H144).
+- The account page speaks of "your armed rule" only for a rule that was read from chain after the page's last transaction. A rule known from before an arming, a disarming or a revoke counts as unknown until it is read again; until then the account page is drawn as for an account without a rule (H143).
+- While the rule is being read, arming is blocked on the rule page with the reason "Reading the rule…". After a read of the rule that failed, it is blocked with "The rule could not be read. Refresh to try again." (H148).
+- "Disarm and revoke" and "Revoke permission" stay available to the owner's wallet in all of these states: they read the rule again before the transaction is built (section 5). No state of the page leaves them locked. A waiting message is cleared whenever its action ends, with or without a result (H141).
+
+**Deployment not read.** Until the deployment has been read for a loaded account, the page shows no way to the rule page in the header, among the phone's buttons and in the block "No rule armed". The navigation's entry for the rule page stays. "Preview a rule" stands only on the sample account or after a read that found the program not deployed. If the read failed, this holds until "Refresh" (H152).
+
+**A newer choice wins.** The result of loading an account is applied only if, since that request started, the visitor has not chosen another account or the sample (H140).
+
+**Permission without a rule.** Where the account has no rule account, the row "Trading permission" shows the state of the permission of the newest arming the page can read: "Revoked", "Used up", "Expired", or, if it is still granted, the leftover text with its revoke button. "None" stands only where no arming is found. After "Disarm and revoke" the row therefore reads "Revoked", as on the sample (H154). The expectation "None" in activity-check, accepted on 6 December, was wrong.
+
+**Read errors.**
+
+- If only the reading of the activity failed, the message stands on the activity page only, above the log: "Could not read the activity from chain. The account is loaded; rule, permission and executions are unknown until the next read." Then the reason, as today, and "Refresh". The account page and the rule page carry no "Could not load" for it (H145, S13).
+- An address in the link that is not a Solana address is reported on the activity page of the sample as on the other pages (H150).
+- The message of a failed revoke is cleared when an account or the sample is loaded (H151).
+
+**Errors after the wallet was asked** (S11, H147).
+
+- Declined in the wallet: the message says that nothing was sent.
+- Sent and failed on chain, arming: "The transaction failed on chain. No rule was armed and no permission was granted." Disarming or revoking: "The transaction failed on chain. The rule and the permission are as before." Then the reason the chain gave. Each of these is one transaction, so nothing of it took effect.
+- Sent, and the result could not be read: "The transaction was sent, but its result could not be read. Whether the rule is armed is unknown until the next read."
+- After any error that came after sending, the rule counts as unknown and is read again.
+- The message stays until the visitor's next action. Redrawing the page does not remove it.
+
+**Wallet** (S2). The connected wallet is forgotten when another account or the sample is loaded. On the sample the indicator always reads the sample's text (H155). Where the connected wallet does not own the account, the activity page says "The connected wallet does not own this account. Switch to the owner's wallet in your wallet app, then connect again." and offers "Connect wallet" again (H149). The rule page keeps its sentence for now.
+
+**Names.** The account page's heading is "Account" also while loading and for an account without a position (H156). The way to the activity page reads "Activity" everywhere (H157). The demo's text says "on the Account page" (H158). The breadcrumb and "What you sign" call the sample "Sample account, simulated" (H159). The account's name in the breadcrumb is text, not a button; "Load your account" is the only label of that action (H160).
+
+**Address and page** (S1, H161). The page follows the address: a hash edited by hand shows that page, and an unknown hash shows the account page and is replaced by the account page's own address. Moving between Breaker's pages adds no history entries, so "Back" leaves Breaker. That stays for v1.
+
+**Equal bounds** (S12, H162). Where the signed minimum and maximum are equal, the page shows one number: "0.003 ETH", "Breaker can sell 0.003 of your 0.006 ETH once. A successful fill leaves 0.003 ETH."
+
+**Earlier sentences of section 8 that 8b replaced, named here** (S6, S7). The phone's bottom navigation reads Account, Your rule, Activity, not "Stress test, Rule, Activity". The comparison leads back by "Back to account", not "Back to stress test". The paragraph on the card with the buffer from 1200 px, with "Below 1200 px the card is unchanged", no longer applies: from 900 px the chart card's title carries "Buffer now", its value and the line "collateral value ÷ maintenance margin"; below 900 px the card carries the two sentences "The collateral value is 3.11 times the maintenance margin." and "At 1.00× the account can be liquidated." with the account's own value (as built, `REPORT-H34.md` part 0a).
+
+**Left as it is for v1, to be decided after the submission.** Where the focus goes after a change of page, after an action whose button disappears and after loading (S5, H163). "Your trigger" on the rule page of an account with an armed rule, where it names the form's value and not the armed rule's (S8). After an execution the activity page says "Arm a new rule" and the account page "Protect with a rule" for the same way (S9). Below 900 px "Load your account" also stands while an own account is loaded; it loads another one (S10). The sample's demo rule lives in the page only, and a reload starts over (S4). The rule page's sentence for a wallet that does not own the account (S2).
 
 ## 9. Margin math
 
