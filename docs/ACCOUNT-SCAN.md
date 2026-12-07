@@ -30,10 +30,12 @@ Read 2026-12-04T15:36:10.798Z to 2026-12-04T15:38:02.713Z (UTC), 112 s, 102 requ
 | stopFirst, S | 1 |
 | notReached, C | 17 |
 
+Added on 7 December 2026 from the same read, without a new request: of the 31 accounts with two or more markets, 28 have no stop-loss trigger on any position and 3 have at least one. This count needs no model.
+
 N = K + S + C and K = K0 + K1 hold (the script stops otherwise).
 
 Outside N: one market 23, no position 46, no cross account 0, trader PDA index not 0 0, market not modelled 0, maintenance margin zero 0.
 
 Opening scenario of the N accounts: Markets rise 22, Markets fall 9. Stop statuses seen: active 18.
 
-These numbers are not on the page and not in the SPEC; they follow only once they have been checked.
+These numbers are not on the page and not in the SPEC. One sentence from them is in the hackathon submission: 31 of the 100 largest accounts held two or more markets in one cross-margin account, and 28 of those had no stop-loss on Phoenix.

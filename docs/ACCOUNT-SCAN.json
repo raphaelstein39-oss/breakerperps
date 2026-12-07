@@ -41,5 +41,10 @@
   },
   "requests": 102,
   "rateLimited429": 0,
-  "marginSource": "effectiveCollateral and maintenanceMargin of subaccount 0 in /v1/trader/state (the page reads them from Hawkeye; equivalence not verified)"
+  "marginSource": "effectiveCollateral and maintenanceMargin of subaccount 0 in /v1/trader/state (the page reads them from Hawkeye; equivalence not verified)",
+  "addedAfterRun": {
+    "date": "2026-12-07",
+    "multiWithoutAnyStop": 28,
+    "multiWithStop": 3
+  }
 }
