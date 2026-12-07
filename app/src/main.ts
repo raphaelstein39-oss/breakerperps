@@ -572,7 +572,8 @@ function reviewSignature(): void {
   const proceed = () => {
     if (started) return;
     // The full gate again, now with the connected wallet.
-    const w = walletBlocker(gateState(p), wallet?.account.address ?? null);
+    // H148: the confirm step waits for the rule as the rule page does.
+    const w = blockerWhileRuleRead(walletBlocker(gateState(p), wallet?.account.address ?? null), chain);
     if (w || !wallet) {
       $("dlgerror")!.textContent = w;
       return;

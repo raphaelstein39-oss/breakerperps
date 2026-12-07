@@ -390,6 +390,10 @@ export function refreshedDraft(old: Draft, typed: ReadonlySet<Field>, legs: Leg[
  * risk values are still being read and reports the missing cap as a failure.
  * Until they are read, that reason says they are being read.
  */
+/** H148 (SPEC 8c): arming waits for the rule; the two reasons on the rule page and at the confirm step. */
+export const RULE_READING = "Reading the rule…";
+export const RULE_UNREAD = "The rule could not be read. Refresh to try again.";
+
 export function blockerWhileRisksRead(blocker: string, risksLoading: boolean): string {
   return risksLoading && blocker === CAP_UNREAD ? READING_CAP : blocker;
 }

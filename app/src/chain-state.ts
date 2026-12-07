@@ -8,6 +8,7 @@ import type { BoundEvent, Deployment, MarketRisk, RuleOnChain } from "./chain";
 import { gateRuleStatus, ruleView, type ActivityResult, type RuleView } from "./activity";
 import type { DeploymentRecord } from "../../packages/core/src/deployment";
 import { deploymentStatus } from "./rule-form";
+import { RULE_READING, RULE_UNREAD } from "./rule-screen";
 import { ruleBeingRead, ruleNotKnown } from "./live-activity";
 import type { RuleWay } from "./html";
 
@@ -101,14 +102,31 @@ export const afterTransaction = (c: Chain): void => rereading(c);
  */
 export const armedRuleForAccountPage = (c: Chain): RuleAccount | null => (c.ruleStale ? null : heldRule(c));
 
-/** The rule status the arming gate sees (activity.ts gateRuleStatus), undefined while not known. */
-export function gateRule(c: Chain, now: bigint): "armed" | "tripped" | null | undefined {
-  const r = c.rule;
-  return r === undefined || r === "error" ? undefined : gateRuleStatus(r.rule, now);
+/**
+ * H148: whether the rule held is known. "reading" until the first read answers and from a transaction until the rule
+ * is read again; "failed" after the chain read of the rule failed, or a read after a transaction failed.
+ */
+export function ruleReadState(c: Chain): "read" | "reading" | "failed" {
+  if (c.rule === "error" || (c.ruleStale && c.events === "error")) return "failed";
+  if (c.rule === undefined || c.ruleStale) return "reading";
+  return "read";
 }
 
-/** The rule page's reason that arming waits for the rule, given the gate's own reason; "" when none. */
-export const blockerWhileRuleRead = (blocker: string, _c: Chain): string => blocker;
+/** The rule status the arming gate sees (activity.ts gateRuleStatus), undefined while not known (H148: not a rule from before a transaction). */
+export function gateRule(c: Chain, now: bigint): "armed" | "tripped" | null | undefined {
+  const r = c.rule;
+  return r === undefined || r === "error" || ruleReadState(c) !== "read" ? undefined : gateRuleStatus(r.rule, now);
+}
+
+/**
+ * H148 (SPEC 8c): the reason arming waits for the rule, after the gate's own reason (which comes first); "" when the
+ * rule is read.
+ */
+export function blockerWhileRuleRead(blocker: string, c: Chain): string {
+  if (blocker) return blocker;
+  const s = ruleReadState(c);
+  return s === "reading" ? RULE_READING : s === "failed" ? RULE_UNREAD : "";
+}
 
 /**
  * The way to the rule page (SPEC 8 wording rule, REPORT-H7 task 1; H152, SPEC 8c "Deployment not read"): "arm" for an
