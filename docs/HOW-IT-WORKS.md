@@ -186,7 +186,7 @@ The transaction itself (`getTransaction`, 7 December 2026; Solscan's page "Instr
 
 - 660 bytes, version 0 without an address lookup table, one signature, 16 accounts. `trip` itself gets 13 accounts and 8 bytes of data: the instruction's discriminator and nothing else (`lib.rs:133`, `lib.rs:154-160`).
 
-- Signer and fee payer: `F67TL8UECm35Y3ot9zCatBEdGw8K5QZ3nXEjntdDnyKE`, the keeper's wallet on 6 December. The keeper then ran on the owner's machine; it has run on Fly.io since 7 December (section 6).
+- Signer and fee payer: `F67TL8UECm35Y3ot9zCatBEdGw8K5QZ3nXEjntdDnyKE`, the fee payer of this transaction (read from chain); the owner ran the keeper with this wallet on 6 December. The keeper then ran on the owner's machine; it has run on Fly.io since 7 December (section 6).
 - Instructions: two compute budget instructions (150 compute units each), then `trip` (265,986).
 - Inner instructions of `trip`, in order (seven in the transaction's metadata: five at the first level below `trip`, two below the Phoenix order):
   1. `viewMargin` and 2. `viewMarginForAsset`, program `RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj`, Hawkeye. This is the account `trip` compares with `HAWKEYE_PROGRAM_ID` before any call (`trip.rs:171-177`). Steps 4 and 5.
