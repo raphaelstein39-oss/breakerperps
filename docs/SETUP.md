@@ -16,6 +16,8 @@ bun --no-env-file test --cwd app
 bun run --cwd app typecheck
 ```
 
+Or, from the root, all three packages at once: `bun --no-env-file run test` and `bun --no-env-file run typecheck`. Keep `--no-env-file` there too: Bun loads a `.env` from the working directory before it runs a script, and the tests need none.
+
 The program is a different matter: it needs the Solana toolchain below, and its tests read the Phoenix programs from mainnet (section Program); installing the toolchain and the first compile of the test binaries take longer than the tests themselves. To check that mainnet runs this repository's build, see `docs/VERIFY.md`.
 
 ## Toolchain (baseline run, 2 December 2026)
