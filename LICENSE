@@ -1,0 +1,16 @@
+Copyright (c) 2026 Raphael Stein. All rights reserved.
+
+This repository is published so that the Breaker program deployed on
+Solana mainnet can be reviewed and its build verified. No licence is
+granted to use, copy, modify, merge, publish, distribute, sublicense or
+sell this software or any part of it, except to view it and to build it
+in order to verify the deployed program.
+
+This notice applies to every commit in this repository, including
+commits that contain an earlier licence file.
+
+Portions derived from Ellipsis Labs' rise-public repository are under
+the MIT licence; see programs/breaker/LICENSE-rise-public. The
+submodule vendor/rise-public keeps its own licence. The fonts in
+app/public/fonts are under the SIL Open Font License; see OFL.txt
+there.
