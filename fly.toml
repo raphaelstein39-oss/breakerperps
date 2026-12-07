@@ -1,0 +1,45 @@
+# Breaker keeper on Fly.io (H40). One process, no inbound traffic: there is
+# no [http_service] and no [[services]] section on purpose.
+#
+# The app name is the one the keeper runs under on Fly. The owner sets the two
+# secrets (HELIUS_RPC_URL, KEEPER_KEYPAIR_B64) with flyctl; no value is in this
+# file.
+#
+# Deploy with `fly deploy --ha=false`. Without it, Fly also creates a stopped
+# standby Machine for a process group without services (REPORT-H40, 3b).
+# No [build] section: Fly uses the Dockerfile in this folder, and the
+# .dockerignore next to it, by default.
+
+app = "breaker-keeper-rs"
+primary_region = "fra"
+
+[env]
+  # Same path as guest_path in [[files]] below. The dry run never opens it
+  # (packages/keeper/src/mode.ts lines 18 and 19, start.ts lines 51 to 55).
+  KEEPER_KEYPAIR_PATH = "/keeper-secrets/keypair.json"
+
+[processes]
+  # Active: send mode, as the keeper runs on Fly (set by the owner after the
+  # dry run, REPORT-H40 step list).
+  keeper = "bun --no-env-file run src/main.ts --send"
+  # Dry run: finds armed rules, simulates trip, logs; sends nothing.
+  # keeper = "bun --no-env-file run src/main.ts"
+
+# processes is set in every section below: flyctl applies an entry without
+# it only to the default group (REPORT-H40, 3a and 3c).
+
+[[files]]
+  # The secret holds the keypair JSON, base64-encoded; Fly decodes it and
+  # writes the file at boot.
+  guest_path = "/keeper-secrets/keypair.json"
+  secret_name = "KEEPER_KEYPAIR_B64"
+  processes = ["keeper"]
+
+[[restart]]
+  policy = "always"
+  processes = ["keeper"]
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+  processes = ["keeper"]

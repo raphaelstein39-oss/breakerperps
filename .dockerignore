@@ -1,0 +1,23 @@
+# Keeper image (H40). Everything is left out of the build context, then only
+# what the Dockerfile copies is let back in.
+*
+!Dockerfile
+!.dockerignore
+!package.json
+!bun.lock
+!app/package.json
+!packages/core/package.json
+!packages/core/src/
+!packages/keeper/package.json
+!packages/keeper/src/
+
+# Never in the context, even if a rule above is widened later. These come
+# last, so they win over the exceptions above.
+**/.env*
+**/keys
+**/*keypair*
+**/id.json
+**/.git
+**/node_modules
+**/review
+**/dist
