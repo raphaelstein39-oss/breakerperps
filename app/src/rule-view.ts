@@ -67,8 +67,10 @@ export function consequence(p: Parsed, others: Leg[] = []): string[] {
   const held = long ? `${qty(pos, d)} ${sym}` : `${qty(pos, d)} ${sym} short`;
   const left = (n: number) => qty(Math.max(0, pos - n), d);
   const unit = long ? sym : `${sym} short`;
+  // H162 (SPEC 8c "Equal bounds"): one number where the signed minimum and maximum are equal.
+  const span = (a: string, b: string) => (a === b ? a : `${a}–${b}`);
   const out = [
-    `If your buffer falls below ${ratio(p.thresholdBps / 10_000)}, Breaker can ${long ? "sell" : "buy back"} ${qty(p.minUnits, d)}–${qty(p.maxUnits, d)} of your ${held} once. A successful fill leaves ${left(p.maxUnits)}–${left(p.minUnits)} ${unit}.`,
+    `If your buffer falls below ${ratio(p.thresholdBps / 10_000)}, Breaker can ${long ? "sell" : "buy back"} ${span(qty(p.minUnits, d), qty(p.maxUnits, d))} of your ${held} once. A successful fill leaves ${span(left(p.maxUnits), left(p.minUnits))} ${unit}.`,
   ];
   if (p.maxUnits >= pos) out.push(`This rule can close your entire ${sym} ${p.leg.side}.`);
   const open = others.filter((o) => o.units !== 0);

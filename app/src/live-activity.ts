@@ -49,8 +49,9 @@ export function qty(lots: bigint, m: MarketRef): string {
   return m.decimals === null ? `${abs(lots)} lots` : `${units(lots, m.decimals)} ${m.symbol}`;
 }
 
-/** "160–200 SOL", or "16000–20000 lots". */
-function range(min: bigint, max: bigint, m: MarketRef): string {
+/** "160–200 SOL", or "16000–20000 lots"; one number where both bounds are equal (H162, SPEC 8c "Equal bounds"). */
+export function sizeRange(min: bigint, max: bigint, m: MarketRef): string {
+  if (min === max) return qty(min, m);
   return m.decimals === null ? `${min}–${max} lots` : `${units(min, m.decimals)}–${units(max, m.decimals)} ${m.symbol}`;
 }
 
@@ -69,7 +70,7 @@ function priceLimit(side: "long" | "short", bps: number): [string, string] {
 /** The arm entry, in the sample's words (demo-activity.ts demoArmedState). */
 function armDetail(a: { assetId: number; side: "long" | "short"; thresholdBps: number; minBaseLots: bigint; maxBaseLots: bigint; maxSlippageBps: number; expiresAt: bigint }, m: MarketRef): string {
   const [k, v] = priceLimit(a.side, a.maxSlippageBps);
-  return `${m.symbol} ${a.side}, below ${ratio(a.thresholdBps / 10_000)}, ${range(a.minBaseLots, a.maxBaseLots, m)}, ${k.toLowerCase()} ${v.replace(" at execution", "")}, until ${utc(Number(a.expiresAt))}.`;
+  return `${m.symbol} ${a.side}, below ${ratio(a.thresholdBps / 10_000)}, ${sizeRange(a.minBaseLots, a.maxBaseLots, m)}, ${k.toLowerCase()} ${v.replace(" at execution", "")}, until ${utc(Number(a.expiresAt))}.`;
 }
 
 const buffer = (x: Margin) => ratio(Number(x.ecQuoteLots) / Number(x.mmQuoteLots));
@@ -155,7 +156,7 @@ function receipt(e: BoundEvent, a: Arming | undefined, tag: string): string {
   const before = { ec: usd(l.before.ecQuoteLots), mm: usd(l.before.mmQuoteLots) };
   const after = { ec: usd(l.after.ecQuoteLots), mm: usd(l.after.mmQuoteLots) };
   const fill = abs(l.before.baseLots) - abs(l.after.baseLots);
-  return `${head}<div class="receiptvals"><div><small>Buffer before execution</small><b>${ratio(before.ec / before.mm)}</b></div><div><small>Buffer immediately after execution</small><b>${ratio(after.ec / after.mm)}</b></div></div>${pair("Actual fill / signed range", `${esc(qty(fill, m))} / ${a ? esc(range(a.minBaseLots, a.maxBaseLots, m)) : "—"}`)}${pair("Position (recorded)", esc(`${position(l.before.baseLots, m)} → ${position(l.after.baseLots, m)}`))}${pair("Effective collateral (recorded)", moneyPair(before.ec, after.ec))}${pair("Maintenance margin (recorded)", moneyPair(before.mm, after.mm))}${pair("Dollar buffer (recorded)", moneyPair(before.ec - before.mm, after.ec - after.mm))}${pair("Transaction", link(e))}</section>`;
+  return `${head}<div class="receiptvals"><div><small>Buffer before execution</small><b>${ratio(before.ec / before.mm)}</b></div><div><small>Buffer immediately after execution</small><b>${ratio(after.ec / after.mm)}</b></div></div>${pair("Actual fill / signed range", `${esc(qty(fill, m))} / ${a ? esc(sizeRange(a.minBaseLots, a.maxBaseLots, m)) : "—"}`)}${pair("Position (recorded)", esc(`${position(l.before.baseLots, m)} → ${position(l.after.baseLots, m)}`))}${pair("Effective collateral (recorded)", moneyPair(before.ec, after.ec))}${pair("Maintenance margin (recorded)", moneyPair(before.mm, after.mm))}${pair("Dollar buffer (recorded)", moneyPair(before.ec - before.mm, after.ec - after.mm))}${pair("Transaction", link(e))}</section>`;
 }
 
 export interface LiveInput {

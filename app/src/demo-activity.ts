@@ -103,7 +103,7 @@ export function demoArmedState(armed: DemoArmed): DemoState {
   return {
     armed,
     phase: "armed",
-    events: [event("Rule armed", `${armed.symbol} ${armed.side}, below ${ratio(armed.threshold)}, ${armed.minUnits}–${armed.maxUnits} ${armed.symbol}, ${limit.charAt(0).toLowerCase() + limit.slice(1)}, until ${utc(armed.expiresAt)}.`)],
+    events: [event("Rule armed", `${armed.symbol} ${armed.side}, below ${ratio(armed.threshold)}, ${armed.minUnits === armed.maxUnits ? armed.maxUnits : `${armed.minUnits}–${armed.maxUnits}`} ${armed.symbol}, ${limit.charAt(0).toLowerCase() + limit.slice(1)}, until ${utc(armed.expiresAt)}.`)],
   };
 }
 
