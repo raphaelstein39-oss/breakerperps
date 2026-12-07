@@ -58,9 +58,17 @@ export async function rpcCall<T>(url: string, method: string, params: unknown[],
         throw new RequestError("The Solana RPC could not be reached.");
       }
       if (res.status === 429) throw new RequestError("The Solana RPC is rate limiting requests. Wait a few seconds and try again.", 429);
-      if (!res.ok) throw new RequestError(`Solana RPC ${method} failed with HTTP ${res.status}.`, res.status);
+      // B1 (Auftrag Stufe D 1, SPEC 8d draft 60): the texts on the page name no method; the method goes to the console.
+      if (!res.ok) {
+        console.warn(`Solana RPC ${method}: HTTP ${res.status}`);
+        throw new RequestError(`The Solana RPC answered with HTTP ${res.status}.`, res.status);
+      }
       const body = (await res.json()) as { result?: T; error?: { message: string } };
-      if (body.error) throw new RequestError(`Solana RPC ${method}: ${body.error.message}`);
+      if (body.error) {
+        const reason = String(body.error.message ?? "").trim();
+        console.warn(`Solana RPC ${method}: ${reason}`);
+        throw new RequestError(`The Solana RPC returned an error: ${reason.replace(/\.$/, "")}.`);
+      }
       return body.result as T;
     },
     { retryable: isRateLimited, sleep: t.sleep },

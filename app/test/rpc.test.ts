@@ -40,10 +40,10 @@ test("after four 429s the user gets the rate-limit message, without the URL", as
 
 test("other HTTP errors and JSON-RPC errors are not retried", async () => {
   const a = transport([() => new Response("", { status: 503 })]);
-  await expect(rpcCall(URL, "getSlot", [], a.t)).rejects.toThrow("HTTP 503");
+  await expect(rpcCall(URL, "getSlot", [], a.t)).rejects.toThrow("The Solana RPC answered with HTTP 503.");
   expect(a.bodies.length).toBe(1);
   const b = transport([json({ jsonrpc: "2.0", id: 1, error: { code: -32602, message: "Invalid param" } })]);
-  await expect(rpcCall(URL, "getSlot", [], b.t)).rejects.toThrow("getSlot: Invalid param");
+  await expect(rpcCall(URL, "getSlot", [], b.t)).rejects.toThrow("The Solana RPC returned an error: Invalid param."); // B1: SPEC 8d draft 60, no method
   expect(b.bodies.length).toBe(1);
 });
 
