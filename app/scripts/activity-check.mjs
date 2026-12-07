@@ -151,7 +151,8 @@ try {
       sig: t.sig, err: t.err, blockTime: t.blockTime, slot: t.slot, market: `${sym} (asset ${bound[0].asset_id}, ${mk.baseLotsDecimals} lot decimals), ${side}`,
       before: { ec: b.ec, mm: b.mm, lots: b.base_lots }, after: { ec: a.ec, mm: a.mm, lots: a.base_lots },
       title: `Sold ${units(BigInt(b.base_lots) - BigInt(a.base_lots))} of ${units(b.base_lots)} ${sym}`,
-      fill: `${units(BigInt(b.base_lots) - BigInt(a.base_lots))} ${sym} / ${units(bound[0].min_base_lots)}–${units(bound[0].max_base_lots)} ${sym}`,
+      // H162 (SPEC 8c "Equal bounds"): equal signed bounds are one number.
+      fill: `${units(BigInt(b.base_lots) - BigInt(a.base_lots))} ${sym} / ${String(bound[0].min_base_lots) === String(bound[0].max_base_lots) ? units(bound[0].max_base_lots) : `${units(bound[0].min_base_lots)}–${units(bound[0].max_base_lots)}`} ${sym}`,
       position: `${units(b.base_lots)} ${sym} ${side} → ${units(a.base_lots)} ${sym} ${side}`,
       dollars: { ec: [Number(b.ec) / 1e6, Number(a.ec) / 1e6], mm: [Number(b.mm) / 1e6, Number(a.mm) / 1e6], buf: [(Number(b.ec) - Number(b.mm)) / 1e6, (Number(a.ec) - Number(a.mm)) / 1e6] },
       buffers: `${ratio2(b.ec, b.mm)} → ${ratio2(a.ec, a.mm)}`,
