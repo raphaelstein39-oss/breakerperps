@@ -183,7 +183,10 @@ try {
         if (kind === "loaded" && p === "activity") await waitFor(page, () => !/Reading/.test(document.querySelector("#main")?.innerText ?? ""), 60000);
       }
       const shown = await page.evaluate(() => location.hash);
-      if (shown !== `#${p}`) { fail(where, `the page is ${JSON.stringify(shown)}, expected #${p}; not counted`); continue; }
+      // H161 (SPEC 8c "Address and page"): the account page's own address has no hash; "#stress" names no page and is
+      // replaced by it.
+      const want = p === "stress" ? "" : `#${p}`;
+      if (shown !== want) { fail(where, `the page is ${JSON.stringify(shown)}, expected ${JSON.stringify(want)}; not counted`); continue; }
       pass(where, `page ${shown}`);
       await countIds(page, where);
       await windows(page, where);
