@@ -28,6 +28,9 @@ export const MAINNET_INDICATOR = 'Mainnet, <span class="nobr">read-only</span>';
 /** The indicator once a wallet is connected; shortAddress comes escaped, as "Cy2k…YETU". */
 export const walletIndicator = (shortAddress: string): string => `Wallet <span class="nobr">${shortAddress}</span>`;
 
-/** The indicator in the header (not while loading): the connected wallet, else the sample's or mainnet's text. */
+/**
+ * The indicator in the header (not while loading): on the sample always the sample's text (H155, SPEC 8c); on an
+ * account the connected wallet, else mainnet read-only.
+ */
 export const indicatorFor = (kind: "demo" | "account", walletShort: string | null): string =>
-  walletShort ? walletIndicator(walletShort) : kind === "demo" ? SAMPLE_INDICATOR : MAINNET_INDICATOR;
+  kind === "demo" ? SAMPLE_INDICATOR : walletShort ? walletIndicator(walletShort) : MAINNET_INDICATOR;
