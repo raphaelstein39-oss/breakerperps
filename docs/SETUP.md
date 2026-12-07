@@ -2,24 +2,6 @@
 
 How to build and test Breaker, and the toolchain the baseline ran with.
 
-## In ten minutes: the TypeScript part
-
-With Bun 1.4.5 and git, the shared code, the keeper and the web app build and test without Solana tools:
-
-```sh
-git clone --recurse-submodules https://github.com/raphaelstein39-oss/Breaker.git breaker
-cd breaker
-bun install --frozen-lockfile
-bun --no-env-file test --cwd packages/core
-bun --no-env-file test --cwd packages/keeper
-bun --no-env-file test --cwd app
-bun run --cwd app typecheck
-```
-
-Or, from the root, all three packages at once: `bun --no-env-file run test` and `bun --no-env-file run typecheck`. Keep `--no-env-file` there too: Bun loads a `.env` from the working directory before it runs a script, and the tests need none.
-
-The program is a different matter: it needs the Solana toolchain below, and its tests read the Phoenix programs from mainnet (section Program); installing the toolchain and the first compile of the test binaries take longer than the tests themselves. To check that mainnet runs this repository's build, see `docs/VERIFY.md`.
-
 ## Toolchain (baseline run, 2 December 2026)
 
 | Tool | Version |
@@ -36,6 +18,24 @@ The program is a different matter: it needs the Solana toolchain below, and its 
 rise-public is pinned at `930d60041906c64eb388d74dfdccb1fe70138db6` ("sync: Rise Rust v0.14.0", 1 December 2026). Its Rust workspace declares `rust-version = "1.89.0"`; the example declares `1.85.0`. Both built with stable 1.98.1 here.
 
 Work on the Linux filesystem (e.g. `~/breaker` in WSL), not under `/mnt/c`.
+
+## In ten minutes: the TypeScript part
+
+With Bun 1.4.5 and git, the shared code, the keeper and the web app build and test without Solana tools:
+
+```sh
+git clone --recurse-submodules https://github.com/raphaelstein39-oss/Breaker.git breaker
+cd breaker
+bun install --frozen-lockfile
+bun --no-env-file test --cwd packages/core
+bun --no-env-file test --cwd packages/keeper
+bun --no-env-file test --cwd app
+bun run --cwd app typecheck
+```
+
+Or, from the root, all three packages at once: `bun run test` and `bun run typecheck`. The test script passes `--no-env-file` to each test run; the tests need no environment.
+
+The program is a different matter: it needs the Solana toolchain below, and its tests read the Phoenix programs from mainnet (section Program); installing the toolchain and the first compile of the test binaries take longer than the tests themselves. To check that mainnet runs this repository's build, see `docs/VERIFY.md`.
 
 ## Clone
 
@@ -121,22 +121,22 @@ git status --porcelain   # must print nothing
 
 The scripts in `app/scripts/*-check.mjs` (and the layout scripts beside them) drive the built app in a headless Chromium. They are run by hand; the repository has no CI configuration.
 
-- They need `playwright-core` 1.49.1 with its Chromium (build 1148), which is not a dependency of this repository. The scripts load it from the path in `PLAYWRIGHT_CORE` (the file `index.mjs`), by default `~/breaker-tools/node_modules/playwright-core/index.mjs` (for example `app/scripts/arm-check.mjs:50`; `app/scripts/measure-layout.mjs:25-26`). On the machine the checks ran on, `~/breaker-tools/package.json` lists only `"playwright-core": "1.49.1"`, and the browser lies in `~/.cache/ms-playwright/chromium-1148`.
-- Build first. The checks that read mainnet serve a measurement build whose RPC is the placeholder `http://127.0.0.1:9`, so no real RPC address is bundled (`app/scripts/measure-layout.mjs:20-23`). Then run a check from `app/` with the usage line in its header:
+- They need `playwright-core` 1.49.1 with its Chromium (build 1148), which is not a dependency of this repository. The scripts load it from the path in `PLAYWRIGHT_CORE` (the file `index.mjs`), by default `~/breaker-tools/node_modules/playwright-core/index.mjs` (for example `app/scripts/arm-check.mjs:52`; `app/scripts/measure-layout.mjs:27-28`). On the machine the checks ran on, `~/breaker-tools/package.json` lists only `"playwright-core": "1.49.1"`, and the browser lies in `~/.cache/ms-playwright/chromium-1148`.
+- Build first. The checks that read mainnet serve a measurement build whose RPC is the placeholder `http://127.0.0.1:9`, so no real RPC address is bundled (`app/scripts/measure-layout.mjs:22-25`). Then run a check from `app/` with the usage line in its header:
 
   ```sh
   cd app && VITE_RPC_URL=http://127.0.0.1:9 bunx vite build --config measure/vite.config.ts --outDir <dist> --emptyOutDir
-  node scripts/arm-check.mjs <dist> <out dir> [scenarios]          # arm-check.mjs:31
-  node scripts/armed-check.mjs <dist> <out dir>                    # armed-check.mjs:33
-  node scripts/ids-check.mjs <dist> <out dir>                      # ids-check.mjs:17
-  node scripts/activity-check.mjs <dist> <out dir> <screens dir>   # activity-check.mjs:39
-  node scripts/wallet-check.mjs <dist> <screens dir>               # wallet-check.mjs:22
+  node scripts/arm-check.mjs <dist> <out dir> [scenarios]          # arm-check.mjs:33
+  node scripts/armed-check.mjs <dist> <out dir>                    # armed-check.mjs:35
+  node scripts/ids-check.mjs <dist> <out dir>                      # ids-check.mjs:19
+  node scripts/activity-check.mjs <dist> <out dir> <screens dir>   # activity-check.mjs:41
+  node scripts/wallet-check.mjs <dist> <screens dir>               # wallet-check.mjs:24
   ```
 
-- `arm-check`, `armed-check`, `ids-check` and `activity-check` read mainnet and send nothing. The page's RPC requests go to Solana's public RPC (reading methods only), its Phoenix API requests to the Phoenix API, one at a time 1.1 s apart; any other method or address fails the run. Every request and its raw answer is written as JSON lines to `<out dir>` (headers of the four scripts: `arm-check.mjs:1-12`, `armed-check.mjs:4-8`, `ids-check.mjs:1-5`, `activity-check.mjs:1-14`).
-- `wallet-check` reads nothing outside: it answers the page's Phoenix API and RPC requests with stubs and aborts every other outside request (`wallet-check.mjs:13-20`).
-- `activity-check` and `wallet-check` also import `@solana/kit` from the path in `SOLANA_KIT`, by default `~/breaker/app/node_modules/@solana/kit/dist/index.node.mjs` (`activity-check.mjs:56`, `wallet-check.mjs:37`). In another clone, set `SOLANA_KIT` to that clone's `app/node_modules/...`.
-- Where a check needs a wallet, it is the test wallet `app/scripts/fixtures/fakewallet.js`, which holds no key and refuses every signature (`arm-check.mjs:9-13`, `wallet-check.mjs:14-15`). The five scripts read no env file; the only environment variables they read are the paths above and switches of the check itself.
+- `arm-check`, `armed-check`, `ids-check` and `activity-check` read mainnet and send nothing. The page's RPC requests go to Solana's public RPC (reading methods only), its Phoenix API requests to the Phoenix API, one at a time 1.1 s apart; any other method or address fails the run. Every request and its raw answer is written as JSON lines to `<out dir>` (headers of the four scripts: `arm-check.mjs:3-14`, `armed-check.mjs:6-10`, `ids-check.mjs:3-7`, `activity-check.mjs:3-16`).
+- `wallet-check` reads nothing outside: it answers the page's Phoenix API and RPC requests with stubs and aborts every other outside request (`wallet-check.mjs:15-22`).
+- `activity-check` and `wallet-check` also import `@solana/kit` from the path in `SOLANA_KIT`, by default `~/breaker/app/node_modules/@solana/kit/dist/index.node.mjs` (`activity-check.mjs:58`, `wallet-check.mjs:39`). In another clone, set `SOLANA_KIT` to that clone's `app/node_modules/...`.
+- Where a check needs a wallet, it is the test wallet `app/scripts/fixtures/fakewallet.js`, which holds no key and refuses every signature (`arm-check.mjs:11-15`, `wallet-check.mjs:16-17`). The five scripts read no env file; the only environment variables they read are the paths above and switches of the check itself.
 
 ## Recorder
 
