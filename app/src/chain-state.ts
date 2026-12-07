@@ -94,8 +94,12 @@ export const onRefresh = (c: Chain): void => rereading(c);
 /** A transaction the page sent is confirmed. */
 export const afterTransaction = (c: Chain): void => rereading(c);
 
-/** The rule the account page's chart and sentence refer to as armed on chain (H137), or null. */
-export const armedRuleForAccountPage = (c: Chain): RuleAccount | null => heldRule(c);
+/**
+ * The rule the account page's chart and sentence refer to as armed on chain (H137), or null. H143 (SPEC 8c): only a
+ * rule read after the page's last transaction; one from before counts as unknown, and the page is drawn as for an
+ * account without a rule.
+ */
+export const armedRuleForAccountPage = (c: Chain): RuleAccount | null => (c.ruleStale ? null : heldRule(c));
 
 /** The rule status the arming gate sees (activity.ts gateRuleStatus), undefined while not known. */
 export function gateRule(c: Chain, now: bigint): "armed" | "tripped" | null | undefined {
