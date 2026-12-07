@@ -32,7 +32,7 @@
 //
 // H32, Nachtrag 43 (state read from the page on 6 December 22:19 UTC): a rule armed from the phone at 21:49 UTC was
 // disarmed and its permission revoked at 21:53 UTC; the rule account is closed. So the account has no rule and no
-// permission: "Rule" and "Trading permission" read "None" (were "Executed once", "Used up"); the panel says "No rule
+// permission: "Rule" reads "None" and "Trading permission" "Revoked" (H36, SPEC 8c H154; were "Executed once", "Used up", then "None"); the panel says "No rule
 // armed" with its way to the rule page, and the sentence on the used-up rule stands nowhere (was once, beside the
 // receipt); the receipt of 5USM…27ye is headed "Execution receipt, earlier rule" and carries the tag of its arming.
 //
@@ -281,8 +281,10 @@ try {
       if (statuses.some((s) => s !== 200)) { notRun.push(`${where}: an answer was not 200 (${[...new Set(statuses)].join(",")}); the page's values are not checked`); await ctx.close(); continue; }
       const main = got.main;
       // Rule and permission state.
-      // H32, Nachtrag 43: no rule and no permission (were "Executed once" and "Used up").
-      for (const [label, value] of [["Rule", "None"], ["Trading permission", "None"]]) {
+      // H32, Nachtrag 43: no rule (was "Executed once"). H36 (SPEC 8c "Permission without a rule", H154): the
+      // permission row shows the newest arming's permission, revoked at 21:53 UTC: "Revoked" (was "None", accepted on
+      // 6 December; 8c says that expectation was wrong).
+      for (const [label, value] of [["Rule", "None"], ["Trading permission", "Revoked"]]) {
         if (!new RegExp(`${label}\\s*\\n\\s*${value}`).test(main)) fail(where, `"${label}" is not "${value}"`);
         else pass(where, `${label}: ${value}`);
       }

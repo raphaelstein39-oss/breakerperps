@@ -165,7 +165,8 @@ test("activity read: no rule, a granted permission left from an earlier arming i
   };
   let out: unknown = null;
   await readActivity(deps, "A", () => true, (r) => (out = r));
-  expect(out).toMatchObject({ kind: "ok", leftover: 7n, permission: "none" });
+  // H154 (SPEC 8c "Permission without a rule"): the newest arming (8) is revoked; was "none".
+  expect(out).toMatchObject({ kind: "ok", leftover: 7n, permission: "revoked" });
 });
 
 test("last confirmed execution: the newest successful trip of any arming, marked when it is not the rule on chain's (SPEC 8.3)", () => {

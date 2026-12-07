@@ -104,7 +104,7 @@ export type ActivityResult =
       kind: "ok";
       rule: RuleOnChain;
       events: BoundEvent[];
-      /** The permission of the rule on chain, or "none" when there is no rule. */
+      /** The permission of the rule on chain; with no rule, of the newest arming found (H154), "none" if none is. */
       permission: PermissionState;
       permissionExpiresAt: bigint | undefined;
       /** With no rule: the nonce of an earlier arming whose permission is still granted. */
@@ -134,9 +134,16 @@ export async function readActivity(deps: ActivityDeps, authority: string, stillC
       permissionExpiresAt = p?.expiresAt;
       permission = permissionState({ permission: p, rule: rule.rule.status, now });
     } else {
-      for (const nonce of leftoverNonces(events, null).slice(0, LEFTOVER_CHECKS)) {
+      // H154 (SPEC 8c "Permission without a rule"): the row shows the state of the newest arming's permission;
+      // "used up" where that arming's own trip is in the activity. An older arming whose permission is still granted
+      // keeps its revoke button (leftover), as before.
+      const nonces = leftoverNonces(events, null).slice(0, LEFTOVER_CHECKS);
+      for (const [i, nonce] of nonces.entries()) {
         const p = await deps.permissionFor(authority, rule.traderAccount, nonce);
-        if (permissionState({ permission: p, rule: "closed", now }) === "granted") {
+        const tripped = events.some((e) => !e.failed && e.instruction === "trip" && e.arming === nonce);
+        const state = permissionState({ permission: p, rule: tripped ? "tripped" : "closed", now });
+        if (i === 0) permission = state;
+        if (state === "granted") {
           leftover = nonce;
           permissionExpiresAt = p?.expiresAt;
           break;
