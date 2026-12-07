@@ -33,6 +33,7 @@ import {
 import { appRpcUrl } from "./env";
 import { confirmSignature, getLatestBlockhash, simulateTransaction } from "./rpc";
 import { simulateThenSign } from "./simulate";
+import { askWallet, awaitConfirmation, outcomeOf } from "./send-outcome";
 import { buildArmTransaction, buildRevokeTransaction } from "./actions";
 import { readActivity } from "./activity";
 import { ruleInput } from "./armed-rule";
@@ -451,6 +452,7 @@ function rule(): string {
     form,
     blocker: form.error ? "" : ruleBlocker(form.ok),
     busy,
+    notice: armNotice,
     risk: l ? riskFor(l.symbol) : null,
     risksLoading: chain.risks === undefined,
     account: view.account,
@@ -615,6 +617,7 @@ function reviewSignature(): void {
 
 async function armRule(p: Parsed, expiresAt: bigint, signer: Connected): Promise<void> {
   const authority = view.authority!;
+  armNotice = "";
   try {
     busy = "Preparing the transaction…";
     render();
@@ -640,19 +643,26 @@ async function armRule(p: Parsed, expiresAt: bigint, signer: Connected): Promise
     // H98: simulate exactly these bytes first; on failure the wallet is not opened.
     busy = "Checking the transaction…";
     render();
-    const signature = await simulateThenSign(tx, "arm", { simulate: (b) => simulateTransaction(rpcUrl, b), waiting: (note) => { busy = note ? `${note} Waiting for the wallet…` : "Waiting for the wallet…"; render(); }, sign: (b) => signAndSend(signer, b) });
+    const signature = await simulateThenSign(tx, "arm", { simulate: (b) => simulateTransaction(rpcUrl, b), waiting: (note) => { busy = note ? `${note} Waiting for the wallet…` : "Waiting for the wallet…"; render(); }, sign: (b) => askWallet(() => signAndSend(signer, b)) });
     busy = "Waiting for confirmation…";
     render();
-    await confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight);
+    await awaitConfirmation(() => confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight));
     busy = "";
     if (view.authority !== authority) return;
     afterTransaction(chain);
     navigate("activity");
   } catch (e) {
     busy = "";
+    if (view.authority !== authority) return render();
+    // H147 (SPEC 8d): declined, failed on chain, the wallet's other error, or not confirmed (send-outcome.ts). The
+    // notice is state, so a redraw keeps it (8c); after sending, the rule counts as unknown and is read again.
+    const o = outcomeOf(e, "arm");
+    armNotice = o.message;
+    if (o.reread) {
+      afterTransaction(chain);
+      void loadChain();
+    }
     render();
-    const el = $("error");
-    if (el) el.textContent = (e as Error).message;
   }
 }
 
@@ -727,6 +737,8 @@ function activityPage(): string {
 }
 
 let revokeNotice = "";
+/** H147: the message of the last arming that failed; it stays until the next arming or until an account is shown. */
+let armNotice = "";
 
 /** SPEC 5 (disarm): read the rule again and build for the nonce found on chain. */
 async function revokeRule(): Promise<void> {
@@ -748,10 +760,10 @@ function revokeSteps(authority: string, kind: "disarm" | "revoke", build: (nonce
     send: async (nonce, waiting) => {
       const lifetime = await getLatestBlockhash(rpcUrl);
       const tx = await build(nonce, lifetime);
-      const signature = await simulateThenSign(tx, kind, { simulate: (b) => simulateTransaction(rpcUrl, b), waiting, sign: (b) => signAndSend(signer, b) });
+      const signature = await simulateThenSign(tx, kind, { simulate: (b) => simulateTransaction(rpcUrl, b), waiting, sign: (b) => askWallet(() => signAndSend(signer, b)) });
       return { signature, lastValidBlockHeight: lifetime.lastValidBlockHeight };
     },
-    confirm: (s) => confirmSignature(rpcUrl, s.signature, s.lastValidBlockHeight),
+    confirm: (s) => awaitConfirmation(() => confirmSignature(rpcUrl, s.signature, s.lastValidBlockHeight)),
   };
 }
 
@@ -772,6 +784,7 @@ function revokeHooks(authority: string): RevokeHooks {
       chain.events = undefined;
     },
     confirmed: () => afterTransaction(chain),
+    reread: () => afterTransaction(chain),
   };
 }
 
@@ -837,6 +850,7 @@ function shown(before: string | null, now: string | null): void {
   const k = onAccountShown(before, now, { wallet, revokeNotice });
   wallet = k.wallet;
   revokeNotice = k.revokeNotice;
+  armNotice = "";
   if (k.endConnections) {
     connections.supersede();
     connectWait.clear();

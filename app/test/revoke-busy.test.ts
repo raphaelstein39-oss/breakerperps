@@ -19,6 +19,7 @@ function hooks(current: () => boolean) {
     current,
     changed: () => {},
     confirmed: () => {},
+    reread: () => {},
   };
   return { s, h };
 }

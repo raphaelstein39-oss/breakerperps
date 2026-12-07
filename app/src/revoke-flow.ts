@@ -4,6 +4,7 @@
 
 import type { RuleOnChain } from "./chain";
 import { revokeDecision } from "./activity";
+import { outcomeOf } from "./send-outcome";
 
 export interface Sent {
   signature: string;
@@ -28,6 +29,8 @@ export interface RevokeHooks {
   changed(fresh: RuleOnChain): void;
   /** The transaction is confirmed: the rule is read again. */
   confirmed(): void;
+  /** H147 (SPEC 8d): after an error that came after sending, the rule counts as unknown and is read again. */
+  reread(): void;
 }
 
 const waitingFor = (h: RevokeHooks) => (note: string) => {
@@ -49,7 +52,10 @@ async function confirmThenReread(sent: Sent, steps: RevokeSteps, h: RevokeHooks)
 function failed(e: unknown, h: RevokeHooks): void {
   h.setBusy("");
   if (!h.current()) return;
-  h.setNotice((e as Error).message);
+  // H147 (SPEC 8d): declined, failed on chain, the wallet's other error, or not confirmed (send-outcome.ts).
+  const o = outcomeOf(e, "revoke");
+  h.setNotice(o.message);
+  if (o.reread) h.reread();
   h.render();
 }
 

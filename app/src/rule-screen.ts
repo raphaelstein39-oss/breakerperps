@@ -159,6 +159,8 @@ export interface RuleScreenInput {
   /** The gate's reason (empty for the demo or when the form has an error). */
   blocker: string;
   busy: string;
+  /** H147: the message of the last arming that failed (SPEC 8c, 8d); drawn on every redraw, so a redraw keeps it. */
+  notice?: string;
   /** Risk of the selected market; null if unknown. */
   risk: MarketRisk | null;
   risksLoading: boolean;
@@ -261,7 +263,7 @@ export function ruleScreenHtml(i: RuleScreenInput): string {
     `<div class="signrow signbar"><small class="reason" id="reason">${esc(error || blocker || i.busy || hint)}</small><div class="btnrow">${action}</div>` +
     // H97: on the account page only; the demo button signs and spends nothing.
     (demo ? "" : `<p class="note armcost">${esc(ARM_COST)}</p>`) +
-    `</div><div id="error" class="error" role="status"></div></div></div>` +
+    `</div><div id="error" class="error" role="status">${esc(i.notice ?? "")}</div></div></div>` +
     i.footer
   );
 }

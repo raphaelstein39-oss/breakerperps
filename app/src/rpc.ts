@@ -14,6 +14,13 @@ export class RequestError extends Error {
   }
 }
 
+/** H147 (SPEC 8d): the transaction landed and failed on chain; `err` is the chain's reason. */
+export class ChainFailure extends RequestError {
+  constructor(readonly err: unknown) {
+    super(`The transaction failed on chain: ${JSON.stringify(err)}`);
+  }
+}
+
 export interface Transport {
   fetch: (input: string, init?: RequestInit) => Promise<Response>;
   sleep: (ms: number) => Promise<void>;
@@ -124,7 +131,7 @@ export async function confirmSignature(url: string, signature: string, lastValid
     getBlockHeight: async () => BigInt(await rpcCall<number>(url, "getBlockHeight", [{ commitment: "confirmed" }], t)),
     sleep: t.sleep,
   });
-  if (outcome.status === "failed") throw new RequestError(`The transaction failed on chain: ${JSON.stringify(outcome.err)}`);
+  if (outcome.status === "failed") throw new ChainFailure(outcome.err);
   if (outcome.status === "expired")
     throw new RequestError("The transaction expired before it was confirmed: its blockhash is no longer valid, so it will not land. Nothing changed; you can try again.");
 }
