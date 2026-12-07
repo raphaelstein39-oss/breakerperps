@@ -157,6 +157,8 @@ try {
     const sym = armingInWindow ? sym0 : "lots", units = armingInWindow ? units0 : absLots;
     trips.push({
       inWindow: WINDOW.has(t.sig), armingInWindow,
+      // The order's numbers are in the market's units; compared in those units whatever the page shows (8d window).
+      unitTitle: `Sold ${units0(BigInt(b.base_lots) - BigInt(a.base_lots))} of ${units0(b.base_lots)} ${sym0}`,
       sig: t.sig, err: t.err, blockTime: t.blockTime, slot: t.slot, market: `${sym} (asset ${bound[0].asset_id}, ${mk.baseLotsDecimals} lot decimals), ${side}`,
       before: { ec: b.ec, mm: b.mm, lots: b.base_lots }, after: { ec: a.ec, mm: a.mm, lots: a.base_lots },
       title: `Sold ${units(BigInt(b.base_lots) - BigInt(a.base_lots))} of ${units(b.base_lots)} ${sym}`,
@@ -191,8 +193,8 @@ if (expected)
   for (const t of expected.trips) {
     const w = `order ${t.text}`;
     if (t.err !== null) fail(w, `the transaction failed: ${JSON.stringify(t.err)}`);
-    if (t.title !== t.orderTitle) fail(w, `from the logs the title is "${t.title}", the order says "${t.orderTitle}"`);
-    else pass(w, `logs give "${t.title}" as the order says`);
+    if (t.unitTitle !== t.orderTitle) fail(w, `from the logs the title is "${t.unitTitle}", the order says "${t.orderTitle}"`);
+    else pass(w, `logs give "${t.unitTitle}" as the order says${t.unitTitle === t.title ? "" : ` (the page shows "${t.title}", its arming is outside the window)`}`);
     if (t.buffers !== t.orderBuffers) fail(w, `from the logs the buffers are ${t.buffers}, the order says ${t.orderBuffers}`);
     else pass(w, `logs give ${t.buffers} as the order says`);
     if (t.arming.length !== 1) fail(w, `the trip names ${t.arming.length} armings' delegates`);
