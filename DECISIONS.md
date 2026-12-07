@@ -223,3 +223,4 @@ One line per decision: date, decision, reason. Newest at the bottom. See `CLAUDE
 | 2026-12-07 | B23: DEMO_VIDEO_URL = https://youtu.be/a7jau7mSpRQ (owner); SOURCE_CODE_URL stays empty until the owner decides on a public repository | REVIEW-GESAMT B23; Auftrag Stufe C 5 |
 | 2026-12-07 | RPC texts without the method: "The Solana RPC did not answer within 30 seconds.", "The Solana RPC could not be reached."; the method goes to the console | SPEC 8d draft 54; owner's answer to Stage C |
 | 2026-12-07 | Below 900 px an armed rule whose line does not reach the liquidation level in the scenario has no row "With Breaker" (code unchanged, armed-check follows) | SPEC 8d draft 54; owner's answer to armed-check |
+| 2026-12-07 | Errors without a reason: "The request failed and gave no reason." follows the 8d sentence of its place (load, before the wallet, RPC address of the build); errors with a reason keep it | SPEC 8d draft 55; owner's answer to Stage C |
