@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { parseDeploymentRecord } from "../src/deployment";
 import { matchDumpedProgram } from "../src/dump-compare";
+import { BREAKER_PROGRAM_ID } from "../src/program-id";
+import { readFileSync } from "node:fs";
 
 const valid = {
   commit: "8814d6d0c1a2b3c4d5e6f708192a3b4c5d6e7f80",
@@ -34,6 +36,22 @@ describe("deployments/mainnet.json", () => {
 
   test("a complete record is read as is, hash in lower case", () => {
     expect(parseDeploymentRecord(JSON.stringify({ ...valid, sha256: valid.sha256.toUpperCase() }))).toEqual(valid);
+  });
+
+  // B5 (SPEC 11b, draft 60): the record may carry more fields; they are for people and scripts, and the app reads
+  // program ID and upgrade authority from chain, so the parsed record stays the four fields.
+  test("a record with more fields is read, and the parsed record keeps only the four", () => {
+    const more = { ...valid, program_id: BREAKER_PROGRAM_ID, upgrade_authority: "88zqz3Bi4J7Xwcc4djFCQBB8VBR6Kx5mm5g6hQ8Ki5ar" };
+    expect(parseDeploymentRecord(JSON.stringify(more))).toEqual(valid);
+  });
+
+  // B5 (SPEC 11b, draft 60; review\i2\REPORT-H38.md 1c): the repository's record names the program and its upgrade authority.
+  test("deployments/mainnet.json records program_id and upgrade_authority", () => {
+    const text = readFileSync(new URL("../../../deployments/mainnet.json", import.meta.url), "utf8");
+    const raw = JSON.parse(text) as Record<string, unknown>;
+    expect(raw.program_id).toBe(BREAKER_PROGRAM_ID);
+    expect(raw.upgrade_authority).toBe("88zqz3Bi4J7Xwcc4djFCQBB8VBR6Kx5mm5g6hQ8Ki5ar");
+    expect(parseDeploymentRecord(text)).not.toBeNull();
   });
 });
 

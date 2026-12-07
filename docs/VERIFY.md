@@ -11,7 +11,7 @@ The Breaker program on Solana mainnet is byte for byte the default build of this
 | Deployed | 4 December 2026, slot 477545939 |
 | Program file | 166,488 bytes, sha256 `551b51b778d7192f4967261c3f87fe6d5c941060b20ac0a386e5772069aa831b` |
 
-`deployments/mainnet.json` records the commit, the sha256, the date and the slot. Program ID and upgrade authority are read from chain.
+`deployments/mainnet.json` records the commit, the sha256, the date, the slot, the program ID and the upgrade authority. The web app uses only the first four; it reads program ID and upgrade authority from chain.
 
 ## What you need
 

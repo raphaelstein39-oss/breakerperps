@@ -2,5 +2,7 @@
   "commit": "ba378ea27131d7c94a2c575b219ef1a13d59954d",
   "sha256": "551b51b778d7192f4967261c3f87fe6d5c941060b20ac0a386e5772069aa831b",
   "date": "2026-12-04",
-  "slot": 477545939
+  "slot": 477545939,
+  "program_id": "FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro",
+  "upgrade_authority": "88zqz3Bi4J7Xwcc4djFCQBB8VBR6Kx5mm5g6hQ8Ki5ar"
 }

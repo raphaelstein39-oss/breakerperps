@@ -177,7 +177,9 @@ After the deploy, the owner records it in `deployments/mainnet.json`:
   "commit": "<full git commit of the build>",
   "sha256": "<sha256sum of programs/breaker/target/deploy/breaker.so>",
   "date": "<YYYY-MM-DD>",
-  "slot": <slot of the deploy transaction>
+  "slot": <slot of the deploy transaction>,
+  "program_id": "<program ID>",
+  "upgrade_authority": "<upgrade authority after the deploy>"
 }
 ```
 
@@ -185,7 +187,8 @@ The web app reads this file at build time (SPEC.md section 11b). While it is
 missing, empty or incomplete, the app says "Not deployed on mainnet" and
 blocks arming, whatever the chain shows. With it, the app shows the commit
 as recorded in the repo; program address and upgrade authority come from
-chain.
+chain. `program_id` and `upgrade_authority` are in the file for people and
+scripts; the app does not use them (SPEC.md section 11b).
 
 After adding the file, build the app and check that the record was picked
 up (the glob reads it from outside the Vite root; checked on 3 December in a
