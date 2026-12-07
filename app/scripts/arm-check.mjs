@@ -417,6 +417,30 @@ try {
           else pass(where, `the link is ${g.link.h} px high`);
           if (g.link.left < 0 || g.link.right > g.vw) fail(where, `the link stands outside the window (${g.link.left}-${g.link.right})`);
         }
+
+        // H165 (SPEC 8c "Open in a wallet app"): "Open in Solflare" beside "Open in Phantom", the same url and ref.
+        {
+          const s = await page.evaluate((sel) => {
+            const a = document.querySelector(`${sel} a.opensolflare`);
+            const p = document.querySelector(`${sel} a.openphantom`);
+            if (!a) return null;
+            const r = a.getBoundingClientRect();
+            const q = p ? p.getBoundingClientRect() : null;
+            return { text: a.textContent, href: a.getAttribute("href"), target: a.getAttribute("target"), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right), besidePhantom: q ? Math.abs(q.top - r.top) < 2 || r.top >= q.bottom : null, vw: innerWidth };
+          }, "#dialog");
+          const wantS = `https://solflare.com/ul/v1/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(new URL(url).origin)}`;
+          out[`${where} H165`] = { s, wantS };
+          if (!s || s.text !== "Open in Solflare") fail(where, `H165: no link "Open in Solflare" (${JSON.stringify(s)})`);
+          else {
+            if (s.href !== wantS) fail(where, `H165: the Solflare link goes to ${s.href}, expected ${wantS}`);
+            else pass(where, `H165: the Solflare link goes to ${s.href}`);
+            if (s.target) fail(where, `H165: the Solflare link opens a window (${s.target})`);
+            if (s.h < 44) fail(where, `H165: the Solflare link is ${s.h} px high`);
+            else pass(where, `H165: the Solflare link is ${s.h} px high`);
+            if (s.left < 0 || s.right > s.vw) fail(where, `H165: the Solflare link stands outside the window (${s.left}-${s.right})`);
+            if (!s.besidePhantom) fail(where, "H165: the Solflare link does not follow the Phantom link");
+          }
+        }
         if (g.wide > g.vw + 1) fail(where, `something is ${g.wide} px wide in a ${g.vw} px window`);
         else pass(where, `nothing wider than the window (${g.wide} of ${g.vw} px)`);
         if (after !== url) fail(where, `the page went to ${after} by itself`);

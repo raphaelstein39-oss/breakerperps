@@ -349,6 +349,30 @@ try {
     const after = page.url();
     const want = `https://phantom.app/ul/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(new URL(url).origin)}`;
     out["H131 touch"] = { url, got, after, want };
+
+    // H165 (SPEC 8c "Open in a wallet app"): "Open in Solflare" beside "Open in Phantom", the same url and ref.
+    {
+      const s = await page.evaluate((sel) => {
+        const a = document.querySelector(`${sel} a.opensolflare`);
+        const p = document.querySelector(`${sel} a.openphantom`);
+        if (!a) return null;
+        const r = a.getBoundingClientRect();
+        const q = p ? p.getBoundingClientRect() : null;
+        return { text: a.textContent, href: a.getAttribute("href"), target: a.getAttribute("target"), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right), besidePhantom: q ? Math.abs(q.top - r.top) < 2 || r.top >= q.bottom : null, vw: innerWidth };
+      }, LINE);
+      const wantS = `https://solflare.com/ul/v1/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(new URL(url).origin)}`;
+      out["H165 touch"] = { s, wantS };
+      if (!s || s.text !== "Open in Solflare") fail(where, `H165: no link "Open in Solflare" (${JSON.stringify(s)})`);
+      else {
+        if (s.href !== wantS) fail(where, `H165: the Solflare link goes to ${s.href}, expected ${wantS}`);
+        else pass(where, `H165: the Solflare link goes to ${s.href}`);
+        if (s.target) fail(where, `H165: the Solflare link opens a window (${s.target})`);
+        if (s.h < 44) fail(where, `H165: the Solflare link is ${s.h} px high`);
+        else pass(where, `H165: the Solflare link is ${s.h} px high`);
+        if (s.left < 0 || s.right > s.vw) fail(where, `H165: the Solflare link stands outside the window (${s.left}-${s.right})`);
+        if (!s.besidePhantom) fail(where, "H165: the Solflare link does not follow the Phantom link");
+      }
+    }
     const SENT = "No Solana wallet was found in this browser. On a phone, open Breaker in your wallet app's browser.";
     if (!got.text?.startsWith(SENT)) fail(where, `the line says ${JSON.stringify(got.text)}`);
     else pass(where, `the line says "${SENT}"`);

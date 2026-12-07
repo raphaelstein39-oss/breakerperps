@@ -28,7 +28,7 @@ const realTimers: Timers = {
 export type LineState =
   | { kind: "slow" | "waiting"; wallet: string }
   | { kind: "failed"; wallet: string; text: string }
-  | { kind: "nowallet"; phantom: string }
+  | { kind: "nowallet"; phantom: string; solflare: string }
   | null;
 
 /** The slot for the line on the activity page, right after the row with "Connect wallet". */
@@ -51,17 +51,27 @@ export const NO_WALLET_PHONE = "No Solana wallet was found in this browser. On a
 export const phantomBrowseUrl = (href: string, origin: string): string =>
   `https://phantom.app/ul/browse/${encodeURIComponent(href)}?ref=${encodeURIComponent(origin)}`;
 
-const openInPhantom = (href: string, origin: string) =>
-  `<a class="lightbtn openphantom" href="${esc(phantomBrowseUrl(href, origin))}">Open in Phantom</a>`;
+/**
+ * H165 (SPEC 8c "Open in a wallet app", draft 52): https://solflare.com/ul/v1/browse/<url>?ref=<ref>, both
+ * URL-encoded, the same values as in the Phantom link (Solflare's documentation of the browse deeplink).
+ */
+export const solflareBrowseUrl = (href: string, origin: string): string =>
+  `https://solflare.com/ul/v1/browse/${encodeURIComponent(href)}?ref=${encodeURIComponent(origin)}`;
+
+/** "Open in Phantom" and, beside it, "Open in Solflare" (H165), after the one sentence. */
+const walletApps = (phantom: string, solflare: string) =>
+  `<span class="walletapps"><a class="lightbtn openphantom" href="${esc(phantom)}">Open in Phantom</a><a class="lightbtn opensolflare" href="${esc(solflare)}">Open in Solflare</a></span>`;
 
 /** The line below "Connect wallet" when the browser has no wallet; `coarse`: matchMedia("(pointer: coarse)"). */
 export const noWalletLine = (coarse: boolean, href: string, origin: string): LineState =>
-  coarse ? { kind: "nowallet", phantom: phantomBrowseUrl(href, origin) } : { kind: "failed", wallet: "", text: NO_WALLET_TEXT };
+  coarse
+    ? { kind: "nowallet", phantom: phantomBrowseUrl(href, origin), solflare: solflareBrowseUrl(href, origin) }
+    : { kind: "failed", wallet: "", text: NO_WALLET_TEXT };
 
 /** The note in the arm dialog when the browser has no wallet. */
 export const noWalletNote = (coarse: boolean, href: string, origin: string): string =>
   coarse
-    ? `<div class="nowallet"><span class="note">${esc(NO_WALLET_PHONE)}</span>${openInPhantom(href, origin)}</div>`
+    ? `<div class="nowallet"><span class="note">${esc(NO_WALLET_PHONE)}</span>${walletApps(phantomBrowseUrl(href, origin), solflareBrowseUrl(href, origin))}</div>`
     : `<span class="note">${NO_WALLET_TEXT}</span>`;
 
 export function waitLineView(s: LineState): { html: string; cls: string } | null {
@@ -69,7 +79,7 @@ export function waitLineView(s: LineState): { html: string; cls: string } | null
   if (s.kind === "failed") return { html: esc(s.text), cls: "waitline error" };
   // H131: a hint with the next step, not an error.
   if (s.kind === "nowallet")
-    return { html: `${esc(NO_WALLET_PHONE)}<a class="lightbtn openphantom" href="${esc(s.phantom)}">Open in Phantom</a>`, cls: "waitline note nowallet" };
+    return { html: `${esc(NO_WALLET_PHONE)}${walletApps(s.phantom, s.solflare)}`, cls: "waitline note nowallet" };
   if (s.kind === "waiting") return { html: `Waiting for ${esc(s.wallet)}…`, cls: "waitline note" };
   return {
     html: `${esc(s.wallet)} has not answered yet. Unlock it or answer in its window, or try again. <button type="button" class="lightbtn tryagain">Try again</button>`,
