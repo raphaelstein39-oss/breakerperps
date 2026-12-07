@@ -26,7 +26,8 @@
 //       is smaller), not the typed 0.01; the typed trigger 3.10× stands nowhere. The chart puts a label that has no
 //       free place in the legend below it (src/chart.ts), so both are read.
 //     - below 900 px the levels card ends with the row "With Breaker" as text (owner's answer of 6 December): the
-//       same sale, no way to the sample's comparison; the page has no way to the comparison at any width.
+//       same sale, no way to the sample's comparison; the page has no way to the comparison at any width. Where the
+//       line with the rule does not reach the liquidation level in the scenario, the row is absent (SPEC 8d, draft 54).
 //     Pictures of the head and of the chart card.
 //  3. "View your rule" opens the Activity page, whose rule summary names the same trigger and maximum.
 //
@@ -277,7 +278,12 @@ try {
     if (g.compareWays) fail(where2, `${g.compareWays} ways to the comparison on a loaded account`);
     if (w < 900) {
       const m2 = /^With Breaker Sells ([\d,.]+) (\S+) at (.+); the liquidation level moves to (.+)\.$/.exec(g.armedRow?.text ?? "");
-      if (!g.armedRow?.shown) fail(where2, `no row "With Breaker" in the levels card (${JSON.stringify(g.armedRow)})`);
+      // SPEC 8d "Levels card with an armed rule, below 900 px" (draft 54): where the line with the armed rule does not
+      // reach the liquidation level within the scenario, the card has no row "With Breaker"; the finding says so.
+      const staysAbove = /^With your armed rule, the account stays above the liquidation level up to /.test(g.finding ?? "");
+      if (staysAbove && g.armedRow?.shown) fail(where2, `the finding says the account stays above the liquidation level, but the card has the row "${g.armedRow.text}"`);
+      else if (staysAbove) pass(where2, `no row "With Breaker": the line with the rule does not reach the liquidation level in the scenario (SPEC 8d); the finding: "${g.finding}"`);
+      else if (!g.armedRow?.shown) fail(where2, `no row "With Breaker" in the levels card (${JSON.stringify(g.armedRow)})`);
       else if (!m2) fail(where2, `the row "With Breaker" reads "${g.armedRow.text}"`);
       else if (sells !== null && Math.abs(Number(m2[1].replace(/,/g, "")) - sells) < 1e-9 && m2[2] === symbol && sale && m2[3] === sale[3])
         pass(where2, `levels card: "${g.armedRow.text}" (the rule's ${sells} ${symbol})`);
