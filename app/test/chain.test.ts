@@ -36,15 +36,36 @@ function message(ixs: { program: string; accounts: string[]; data: Uint8Array }[
   return { accountKeys: keys, instructions };
 }
 
+/**
+ * C1 (REVIEW-GESAMT): activity() keeps only entries whose signature is a Solana signature (intro.ts isSignature), so
+ * the fixtures' short names ("trip1") go out as real-looking base58 signatures (64 bytes) and come back by name.
+ */
+function fixtureSignature(name: string): string {
+  const bytes = new Uint8Array(64).fill(0x7f);
+  bytes[0] = 0xff;
+  bytes.set(new TextEncoder().encode(name).slice(0, 62), 1);
+  return getBase58Decoder().decode(bytes);
+}
+
 /** A JSON-RPC endpoint answering from fixed accounts, signatures and transactions. */
 function fakeRpc(opts: {
   accounts?: Record<string, FakeAccount>;
   signatures?: { signature: string; confirmationStatus: string | null; err?: unknown }[];
   transactions?: Record<string, { err: unknown; logs: string[]; blockTime?: number; message?: FakeMessage }>;
-}): Transport & { methods: string[] } {
+  /** C1: send the signatures as written, not as fixture signatures. */
+  rawSignatures?: boolean;
+}): Transport & { methods: string[]; name: (signature: string) => string } {
   const methods: string[] = [];
+  const names = new Map<string, string>();
+  const out = (name: string) => {
+    if (opts.rawSignatures) return name;
+    const s = fixtureSignature(name);
+    names.set(s, name);
+    return s;
+  };
   return {
     methods,
+    name: (signature) => names.get(signature) ?? signature,
     sleep: async () => undefined,
     fetch: (async (_url: string, init: RequestInit) => {
       const { method, params } = JSON.parse(String(init.body)) as { method: string; params: unknown[] };
@@ -54,9 +75,9 @@ function fakeRpc(opts: {
         const a = opts.accounts?.[params[0] as string];
         result = { context: { slot: 1 }, value: a ? { data: [b64(a.data), "base64"], owner: a.owner, executable: a.executable ?? false } : null };
       } else if (method === "getSignaturesForAddress") {
-        result = (opts.signatures ?? []).map((s, i) => ({ slot: 100 - i, blockTime: 1_796_000_000 + i, err: s.err ?? null, ...s }));
+        result = (opts.signatures ?? []).map((s, i) => ({ slot: 100 - i, blockTime: 1_796_000_000 + i, err: s.err ?? null, ...s, signature: out(s.signature) }));
       } else if (method === "getTransaction") {
-        const t = opts.transactions?.[params[0] as string];
+        const t = opts.transactions?.[names.get(params[0] as string) ?? (params[0] as string)];
         result = t ? { slot: 1, blockTime: t.blockTime ?? null, meta: { err: t.err, logMessages: t.logs }, transaction: t.message ? { message: t.message } : undefined } : null;
       } else throw new Error(`unexpected ${method}`);
       return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }));
@@ -185,7 +206,7 @@ test("activity: confirmed Breaker transactions only, newest first; arm carries i
     },
   });
   const events = await activity(URL, RULE, 12, rpc);
-  expect(events.map((e) => [e.signature, e.instruction, e.log.kind, e.failed])).toEqual([
+  expect(events.map((e) => [rpc.name(e.signature), e.instruction, e.log.kind, e.failed])).toEqual([
     ["trip1", "trip", "trip", false],
     ["refused", "trip", "refused", true],
     ["arm7", "arm", "arm", false],
@@ -211,7 +232,7 @@ test("activity: each entry is bound to one arming, a trip by its delegate, an ar
     },
   });
   const bound = await bindArmings(await activity(URL, RULE, 12, rpc), TRADER);
-  expect(bound.map((e) => [e.signature, e.arming])).toEqual([
+  expect(bound.map((e) => [rpc.name(e.signature), e.arming])).toEqual([
     ["arm8", 8n],
     ["trip7", 7n],
     ["arm7", 7n],
@@ -236,7 +257,7 @@ test("activity: the keeper's real trip on the validator (two ComputeBudget instr
     },
   });
   const events = await activity(URL, rule, 12, rpc);
-  expect(events.map((e) => [e.signature, e.instruction, e.log.kind])).toEqual([
+  expect(events.map((e) => [rpc.name(e.signature), e.instruction, e.log.kind])).toEqual([
     ["real", "trip", "trip"],
     ["truncated", "trip", "other"],
   ]);
@@ -244,4 +265,25 @@ test("activity: the keeper's real trip on the validator (two ComputeBudget instr
   if (log.kind !== "trip") throw new Error("not a trip");
   expect([log.before.baseLots, log.after.baseLots, log.after.mmQuoteLots, log.after.ecQuoteLots]).toEqual([-5405n, 0n, 0n, 3_489_571_953n]);
   expect(events[0]!.delegate).toBe(keeperTrip.accountKeys[trip.accounts[5]!]!);
+});
+
+// C1 (review\i3\REVIEW-GESAMT.md): a signature from the RPC goes into href and link text on the activity page. An
+// entry whose signature is not a Solana signature (intro.ts isSignature) is dropped before its transaction is read.
+test("C1: activity drops an entry whose signature is not a Solana signature, and reads no transaction for it", async () => {
+  const crafted = '5x"><img src=x onerror=alert(1)>';
+  const good = fixtureSignature("arm7");
+  const rpc = fakeRpc({
+    rawSignatures: true,
+    signatures: [
+      { signature: crafted, confirmationStatus: "confirmed" },
+      { signature: good, confirmationStatus: "confirmed" },
+    ],
+    transactions: {
+      [crafted]: { err: null, logs: frame(B, [armLog(7n)]), message: message([await armIx(7n)]) },
+      [good]: { err: null, logs: frame(B, [armLog(7n)]), message: message([await armIx(7n)]) },
+    },
+  });
+  const events = await activity(URL, RULE, 12, rpc);
+  expect(events.map((e) => e.signature)).toEqual([good]);
+  expect(rpc.methods.filter((m) => m === "getTransaction").length).toBe(1);
 });

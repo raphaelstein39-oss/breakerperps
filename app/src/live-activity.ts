@@ -135,7 +135,8 @@ function eventDetail(e: BoundEvent, marketOf: (assetId: number) => MarketRef, m:
   return e.failed ? "" : UNREADABLE_LOG;
 }
 
-const link = (e: BoundEvent) => `<a class="txlink" href="${explorer(e.signature)}" target="_blank" rel="noopener">${short(e.signature)}</a>${e.blockTime ? ` <span class="txtime">${utc(e.blockTime)}</span>` : ""}`;
+// C1: the signature is escaped in both sinks, also after chain.ts dropped every one that is not a signature.
+const link = (e: BoundEvent) => `<a class="txlink" href="${esc(explorer(e.signature))}" target="_blank" rel="noopener">${esc(short(e.signature))}</a>${e.blockTime ? ` <span class="txtime">${utc(e.blockTime)}</span>` : ""}`;
 
 function eventRow(row: LogRow, marketOf: (assetId: number) => MarketRef, a: Arming | undefined): string {
   const e = row.event;
@@ -277,7 +278,7 @@ export function liveActivityHtml(i: LiveInput): string {
     : i.ruleReading
     ? "Reading…"
     : last
-    ? `<a class="txlink" href="${explorer(last.event.signature)}" target="_blank" rel="noopener">${last.event.blockTime ? utc(last.event.blockTime) : short(last.event.signature)}</a>${last.earlier ? " (earlier arming)" : ""}`
+    ? `<a class="txlink" href="${esc(explorer(last.event.signature))}" target="_blank" rel="noopener">${last.event.blockTime ? utc(last.event.blockTime) : esc(short(last.event.signature))}</a>${last.earlier ? " (earlier arming)" : ""}`
     : i.eventsStatus === "loading"
       ? "Reading…"
       : "None";

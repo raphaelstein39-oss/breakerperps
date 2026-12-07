@@ -15,6 +15,7 @@ import { discriminator } from "../../packages/core/src/discriminator";
 import { parseBreakerLogs, programFrameLogs, type BreakerLog } from "../../packages/core/src/receipt";
 import { withRetry } from "../../packages/core/src/retry";
 import { defaultTransport, getAccount, getSignatures, getTransaction, RequestError, type TransactionInfo, type Transport } from "./rpc";
+import { isSignature } from "./intro";
 
 type Sdk = typeof import("@ellipsis-labs/rise");
 let sdk: Promise<Sdk> | null = null;
@@ -181,8 +182,10 @@ function parsed(logs: string[]): BreakerLog {
  * Text logged by any other program, or by another instruction, is never read.
  */
 export async function activity(rpcUrl: string, rule: string, limit = 12, t: Transport = defaultTransport): Promise<ActivityEvent[]> {
+  // C1 (review REVIEW-GESAMT): an entry whose signature is not a Solana signature is dropped; the signature goes into
+  // links on the activity page.
   const sigs = (await getSignatures(rpcUrl, rule, limit, t)).filter(
-    (s) => s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized",
+    (s) => (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized") && isSignature(s.signature),
   );
   const out: ActivityEvent[] = [];
   for (const s of sigs) {
