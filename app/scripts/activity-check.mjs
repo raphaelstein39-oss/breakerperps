@@ -37,7 +37,8 @@
 // receipt); the receipt of 5USM…27ye is headed "Execution receipt, earlier rule" and carries the tag of its arming.
 //
 // Usage: node activity-check.mjs <dist> <out dir> <screens dir>   (EXPECT_WRONG=1: one expected value made
-// wrong on purpose, to show the check can fail)
+// wrong on purpose, to show the check can fail; EXPECT_UNBOUND=1: every arming dropped before binding, to show that
+// an execution bound to no arming fails the run)
 import { createServer } from "node:http";
 import { readFile, mkdir, appendFile, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
@@ -134,8 +135,15 @@ try {
     const afterLine = t.logs.find((l) => /breaker: tripped (after )?ec=\d+ mm=\d+ base_lots=/.test(l));
     if (!beforeLine || !afterLine) throw new Error(`not run: ${T.sig.slice(0, 8)}… has no before/after log line`);
     const b = kv(beforeLine), a = kv(afterLine.replace(/.*tripped (after )?/, ""));
-    const bound = arms.filter((x) => t.keys.includes(x.delegate));
-    if (bound.length !== 1) throw new Error(`not run: ${T.sig.slice(0, 8)}… names ${bound.length} armings' delegates, so its market is not known`);
+    // H34 (Auftrag H34 Teil 0b, Nachtrag 44 point 5): the page binds every execution to one arming (market, "Earlier
+    // arming"); an execution this check binds to none or to several is a deviation (FAIL), not a run that did not
+    // happen. Its page rows are then not checked; the run fails. EXPECT_UNBOUND=1 drops every arming before binding,
+    // to show this failure.
+    const bound = process.env.EXPECT_UNBOUND === "1" ? [] : arms.filter((x) => t.keys.includes(x.delegate));
+    if (bound.length !== 1) {
+      fail(`order ${T.sig}`, `the execution ${T.sig} is bound by its delegate to ${bound.length} armings, not to exactly one${bound.length ? ` (${bound.map((x) => `nonce ${x.nonce}`).join(", ")})` : ""}`);
+      continue;
+    }
     const mk = marketOf(bound[0].asset_id);
     if (!mk) throw new Error(`not run: the Phoenix API names no market with asset id ${bound[0].asset_id}`);
     const sym = mk.symbol, side = String(bound[0].side).toLowerCase(), units = unitsIn(mk.baseLotsDecimals);
@@ -198,7 +206,8 @@ const browser = await pw.chromium.launch();
 let chainP = Promise.resolve();
 let rpcP = Promise.resolve();
 try {
-  if (expected)
+  // H34: without one execution bound to its arming there is nothing of the page to compare.
+  if (expected && expected.trips.length)
     // Auftrag H26: ACTIVITY_SIZES (e.g. "390x844" or "1800x880") runs only those sizes, so that 1800x880 can run
     // once on its own at the end, after a pause (a 429 there means "not run", no retry).
     for (const [w, h] of (process.env.ACTIVITY_SIZES ?? "1800x880,390x844").split(",").map((s) => s.split("x").map(Number))) {
