@@ -58,7 +58,6 @@ CI builds `main` on every push and checks its sha256 against `deployments/mainne
 | `deployments/mainnet.json` | The record of the mainnet deploy: commit, sha256, date, slot |
 | `docs` | Setup, verification, deploy record, how it works, the program, mainnet facts, account scan |
 | `docs/gate` | The gate test of 2 December: can a program address with a Phoenix permission reduce a position? |
-| `docs/notes` | Working notes and reviews from development, in German, kept as they were written |
 | `scripts` | `compare-deployed.ts` (program on chain against the record), `check-dist.sh` (a built web app), `scan-accounts.ts` |
 | `Dockerfile`, `fly.toml` | The keeper's image and its Fly.io configuration |
 | `.github/workflows/ci.yml` | CI: TypeScript tests and typechecks, the web app build, the default program build with its sha256 against the deploy record |
@@ -116,8 +115,8 @@ The program started as a copy of the `close-position-and-withdraw` example in ri
 - The rule's price limit is the only bound on a bad fill. In the gate test (LiteSVM fixture), Phoenix rejected a very bad fill only on a thinly collateralized account; an execution price band was not hit.
 - Anyone can trigger a rule whose condition holds, and whoever triggers it can also be the buyer, at any price up to the trader's limit.
 - The program only accepts a sale that raises the buffer. If the account is already below its maintenance margin when the sale happens, a sale with slippage can fail that check, and then nothing is sold.
-- Whether a third party can move Hawkeye's mark price, or the funding, within one slot is untested. The trigger rests on Hawkeye's margin read, and the price limit is a percentage of Hawkeye's mark at the moment of the trip (`programs/breaker/src/trip.rs:84-117`; open point in `docs/notes/REVIEW-programm.md:123`).
-- A trip needs someone to send it in time. One keeper runs, on Fly.io, and simulates every armed rule on each pass, by default one pass every five seconds (`packages/keeper/README.md:9`). It hands each transaction to its RPC node once, without its own retries, and leaves resending to the node (`packages/keeper/src/keeper.ts:227-236`). While a transaction is in flight, the rule at that address is skipped until the transaction is confirmed, fails or its blockhash expires (`packages/keeper/src/keeper.ts:129-130`), at most about one and a half minutes; that also holds for a rule armed again at the same address (`docs/notes/REVIEW-app-keeper.md:118`, H8 b and c). If the keeper is down and no one else sends `trip`, the rule does not execute (`docs/notes/REVIEW-app-keeper-3.md:342`).
+- Whether a third party can move Hawkeye's mark price, or the funding, within one slot is untested. The trigger rests on Hawkeye's margin read, and the price limit is a percentage of Hawkeye's mark at the moment of the trip (`programs/breaker/src/trip.rs:84-117`).
+- A trip needs someone to send it in time. One keeper runs, on Fly.io, and simulates every armed rule on each pass, by default one pass every five seconds (`packages/keeper/README.md:9`). It hands each transaction to its RPC node once, without its own retries, and leaves resending to the node (`packages/keeper/src/keeper.ts:227-236`). While a transaction is in flight, the rule at that address is skipped until the transaction is confirmed, fails or its blockhash expires (`packages/keeper/src/keeper.ts:129-130`), at most about one and a half minutes; that also holds for a rule armed again at the same address. If the keeper is down and no one else sends `trip`, the rule does not execute (SPEC.md section 7).
 
 ## Security
 
