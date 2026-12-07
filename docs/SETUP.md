@@ -2,6 +2,22 @@
 
 How to build and test Breaker, and the toolchain the baseline ran with.
 
+## In ten minutes: the TypeScript part
+
+With Bun 1.4.5 and git, the shared code, the keeper and the web app build and test without Solana tools:
+
+```sh
+git clone --recurse-submodules https://github.com/raphaelstein39-oss/Breaker.git breaker
+cd breaker
+bun install --frozen-lockfile
+bun --no-env-file test --cwd packages/core
+bun --no-env-file test --cwd packages/keeper
+bun --no-env-file test --cwd app
+bun run --cwd app typecheck
+```
+
+The program is a different matter: it needs the Solana toolchain below, and its tests read the Phoenix programs from mainnet (section Program); installing the toolchain and the first compile of the test binaries take longer than the tests themselves. To check that mainnet runs this repository's build, see `docs/VERIFY.md`.
+
 ## Toolchain (baseline run, 2 December 2026)
 
 | Tool | Version |
@@ -42,7 +58,9 @@ cargo build-sbf --manifest-path programs/breaker/Cargo.toml --arch v3 --features
 
 # program tests: run both. Without --features test-only the gate and inherited
 # tests are not compiled (required-features) and nextest does not list them,
-# not even as skipped.
+# not even as skipped. Both read mainnet: PHOENIX_MAINNET_BPF_PROGRAMS=1
+# downloads the Phoenix programs over Solana's public RPC (see below).
+# Measured on 7 December, once compiled: about 55 s and 75 s.
 PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture
 PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml --no-capture --features test-only
 
@@ -58,8 +76,6 @@ bun --no-env-file test --cwd app
 bun run --cwd packages/core typecheck
 bun run --cwd packages/keeper typecheck
 bun run --cwd app typecheck
-# 7 December, at main 4405653: core 125, keeper 34, app 525 tests passed, 0 failed;
-# all three typechecks clean
 
 # regenerate the TS golden vectors after changing an instruction or the rule layout
 BREAKER_WRITE_VECTORS=1 PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 cargo nextest run --manifest-path programs/breaker/Cargo.toml -E 'binary(ts_vectors)'
@@ -75,7 +91,7 @@ BREAKER_WRITE_VECTORS=1 PHOENIX_MAINNET_BPF_PROGRAMS=1 RISE_SDK_LOCALNET_REQUIRE
 - Check that tests ran: the nextest summary must list every test as passed with `0 skipped`. The run without `--features test-only` lists fewer tests, because the inherited and gate tests are not built. The output must contain no line with `skipping`, and it must show `Program FSsNu7qNaWPr3C3SwdQKNGzhxpv4gxW61KGUok8KbHro invoke` lines. The counts the owner's run on the deployed file must show are in `docs/DEPLOY.md` (section c, lines 299-311; table at line 90).
 - Check the build log for `overflows`: a function over the 4 KB stack frame prints `Error: Function ... overflows the maximum allowed frame space` but `cargo build-sbf` still exits 0.
 
-Cached mainnet binaries used on 2 December 2026 (sha256):
+Cached mainnet binaries as of 2 December 2026 (sha256):
 
 | Program | ID | sha256 |
 |---|---|---|
@@ -84,6 +100,8 @@ Cached mainnet binaries used on 2 December 2026 (sha256):
 | Ember | `EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy` | `cbf33bb02b0f6b30dcc8083e80ee7e3e9565647236b084074fc754aa6753ded0` |
 | Flight | `F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W` | `67a53143990b2af3f024c370e34b3faaa9f71ce7936d48574dc4a7881020e615` |
 | Flicker | `FLickryJ5sBSyBRj7sSzMnsP93jvPxEqNKjvG49q9CEU` | `54dd251a33a678519163264249160ab6f3d7d0ef1b93ec576483aa364e4c4208` |
+
+Phoenix has updated Eternal and Flight since. Their program data was last deployed on 2 December 2026 at 20:42 UTC (Eternal, slot 476,706,611) and 22:59 UTC (Flight, slot 476,744,910), after this table was committed (`0add1af`, 19:14 UTC); read with `getAccountInfo` and `getBlockTime` on Solana's public RPC on 7 December. The binaries fetched on 4 December 2026 have Eternal `de072ffb995179fc20629f9eed1537ae43e02521edc0cba3d4c724d2409f4698` and Flight `4346e812ddcd996c2d924a462099f73e27a61e0416ee181343b4621c47f27b08`; Ember, Hawkeye and Flicker are unchanged. With these 4 December binaries, both test runs on the deployed commit `ba378ea` passed on 7 December, 0 skipped.
 
 ### Baseline: the unmodified example
 
