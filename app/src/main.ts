@@ -194,6 +194,8 @@ async function loadAccount(authority: string): Promise<void> {
       apply: (r) => applyAccount(authority, r),
       fail: (message) => {
         pageError = message;
+        // H153: a failed "Refresh" keeps the account on screen; its rule is read again so that it does not stay "being read".
+        if (view.kind === "account" && view.authority === authority) void loadChain();
       },
       end: () => {
         loadingFor = null;

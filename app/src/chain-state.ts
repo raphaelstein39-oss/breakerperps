@@ -46,8 +46,11 @@ export function liveParts(c: Chain, now: bigint) {
   };
 }
 
-/** The activity page starts a read of the activity when nothing has been read since the last reset. */
-export const startsActivityRead = (c: Chain, _loadingFor: string | null): boolean => c.events === undefined && !c.loadingActivity;
+/**
+ * The activity page starts a read of the activity when nothing has been read since the last reset, and no account is
+ * being loaded: a load ends with a new state and a read of its own (H153: no second read during "Refresh").
+ */
+export const startsActivityRead = (c: Chain, loadingFor: string | null): boolean => loadingFor === null && c.events === undefined && !c.loadingActivity;
 
 /**
  * The result of an activity read put into the state. Returns the message to show for a read that failed, else "".
@@ -66,14 +69,21 @@ export function applyActivity(c: Chain, r: ActivityResult): string {
   return "";
 }
 
-/** "Refresh" pressed for the account on screen: the state until the account's new read is applied. */
-export function onRefresh(_c: Chain): void {}
-
-/** A transaction the page sent is confirmed: the rule and its activity are read again. */
-export function afterTransaction(c: Chain): void {
+/**
+ * H153, H146 (SPEC 8c): from the press on "Refresh" and from a confirmed transaction, the rule, the permission and the
+ * last execution count as being read: the activity is cleared and the rule held is the one from before. Rule and
+ * leftover stay in the state for "Disarm and revoke" and "Revoke permission", which read the rule again themselves.
+ */
+function rereading(c: Chain): void {
   c.events = undefined;
   c.ruleStale = true;
 }
+
+/** "Refresh" pressed for the account on screen. */
+export const onRefresh = (c: Chain): void => rereading(c);
+
+/** A transaction the page sent is confirmed. */
+export const afterTransaction = (c: Chain): void => rereading(c);
 
 /** The rule the account page's chart and sentence refer to as armed on chain (H137), or null. */
 export const armedRuleForAccountPage = (c: Chain): RuleAccount | null => heldRule(c);

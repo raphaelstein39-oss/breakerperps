@@ -253,8 +253,11 @@ export function liveActivityHtml(i: LiveInput): string {
         ? `<button class="lightbtn" id="revokeleft" ${i.busy ? "disabled" : ""}>Revoke permission</button>`
         : walletGate
       : "";
-  const permText = !rr && i.leftover != null ? `Granted, rule disarmed (arming nonce ${i.leftover})` : permissionLine(i.permission);
-  const lastExec = last
+  // H153, H146 (SPEC 8c): while the rule is being read, no value of the read before.
+  const permText = i.ruleReading ? "Reading…" : !rr && i.leftover != null ? `Granted, rule disarmed (arming nonce ${i.leftover})` : permissionLine(i.permission);
+  const lastExec = i.ruleReading
+    ? "Reading…"
+    : last
     ? `<a class="txlink" href="${explorer(last.event.signature)}" target="_blank" rel="noopener">${last.event.blockTime ? utc(last.event.blockTime) : short(last.event.signature)}</a>${last.earlier ? " (earlier arming)" : ""}`
     : i.eventsStatus === "loading"
       ? "Reading…"
