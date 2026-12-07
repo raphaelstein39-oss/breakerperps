@@ -18,12 +18,13 @@ data/
 keypair*.json
 id.json
 *.key
+*.pem
+keys/
 
 # editors and OS
 .DS_Store
 .idea/
 .vscode/
-.env
 
 # build output of the app
 dist/
