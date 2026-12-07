@@ -289,7 +289,7 @@ async function loadActivity(): Promise<void> {
 // Shared pieces
 
 function accountLabel(): string {
-  return view.kind === "demo" ? "Sample cross-margin account (simulated)" : `Account ${short(view.authority!)}`;
+  return view.kind === "demo" ? "Sample account, simulated" : `Account ${short(view.authority!)}`;
 }
 
 function heading(name: string, action = "", lede = ""): string {
@@ -414,7 +414,7 @@ const openingRuleScenario = () => (view.kind === "demo" ? DEMO_SCENARIOS[0]! : o
 
 const deploymentRows = () => deploymentRowsHtml(view.kind, deploymentRecord, chain.deployment);
 
-const accountName = () => (view.kind === "demo" ? "Sample account (simulated)" : view.authority!);
+const accountName = () => (view.kind === "demo" ? "Sample account, simulated" : view.authority!);
 
 function gateState(p: Parsed | null): GateInput {
   return gateInputFor({

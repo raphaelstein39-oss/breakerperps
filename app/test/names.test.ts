@@ -34,3 +34,12 @@ test("H158: the demo's note names the Account page", () => {
   expect(main.includes("Change the scenario or the point on the Account page.")).toBe(true);
   expect(main.includes("Stress test page")).toBe(false);
 });
+
+// H159 (SPEC 8c "Names"): the breadcrumb and "What you sign" call the sample "Sample account, simulated", as the
+// indicator and the chip do. main.ts draws both names (accountLabel, accountName).
+test("H159: the breadcrumb and \"What you sign\" call the sample \"Sample account, simulated\"", () => {
+  expect(main.includes('view.kind === "demo" ? "Sample account, simulated" : `Account ${short(view.authority!)}`')).toBe(true);
+  expect(main.includes('const accountName = () => (view.kind === "demo" ? "Sample account, simulated" : view.authority!);')).toBe(true);
+  expect(main.includes("Sample cross-margin account (simulated)")).toBe(false);
+  expect(main.includes("Sample account (simulated)")).toBe(false);
+});
