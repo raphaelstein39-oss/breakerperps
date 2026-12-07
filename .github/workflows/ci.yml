@@ -1,0 +1,74 @@
+# What runs here, and what does not (docs/SETUP.md):
+# - typescript: tests and typechecks of packages/core, packages/keeper and app; the web app built with a
+#   placeholder RPC address, and scripts/check-dist.sh on the build.
+# - program: the default program build (the only one that may be deployed) and its sha256 against
+#   deployments/mainnet.json. This fails when the program's code changes without a new deploy record, on purpose:
+#   mainnet then no longer runs main's build. Clippy runs after it and reports only.
+# - Not here: the program tests. They need the Phoenix programs, which are not in this repository; rise-public
+#   downloads them from mainnet only outside CI (vendor/rise-public/rust/litesvm-test/src/context.rs:79). Run them
+#   locally as docs/SETUP.md says. Not here either: the browser checks in app/scripts (playwright-core outside the
+#   repository; several read mainnet).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  typescript:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: tests
+        run: |
+          bun --no-env-file test --cwd packages/core
+          bun --no-env-file test --cwd packages/keeper
+          bun --no-env-file test --cwd app
+      - name: typechecks
+        run: |
+          bun run --cwd packages/core typecheck
+          bun run --cwd packages/keeper typecheck
+          bun run --cwd app typecheck
+      - name: web app build with a placeholder RPC address
+        run: cd app && VITE_RPC_URL=https://example.invalid bunx vite build
+      - name: no keyed RPC address in the build
+        run: bash scripts/check-dist.sh app/dist
+
+  program:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Solana CLI 4.1.2 (Agave), the toolchain of docs/SETUP.md
+        run: |
+          sh -c "$(curl -sSfL https://release.anza.xyz/v4.1.2/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - name: versions
+        run: |
+          solana --version
+          cargo build-sbf --version
+      - name: default build
+        shell: bash  # with pipefail, so a failed build fails the step despite tee
+        run: cargo build-sbf --manifest-path programs/breaker/Cargo.toml --arch v3 2>&1 | tee build.log
+      - name: no stack frame overflow
+        run: "! grep -q overflows build.log"
+      - name: sha256 against deployments/mainnet.json
+        run: |
+          want=$(jq -r .sha256 deployments/mainnet.json)
+          got=$(sha256sum programs/breaker/target/deploy/breaker.so | cut -d' ' -f1)
+          echo "recorded $want"
+          echo "built    $got"
+          test "$want" = "$got"
+      - name: clippy (reports only)
+        continue-on-error: true
+        run: cargo clippy --manifest-path programs/breaker/Cargo.toml
