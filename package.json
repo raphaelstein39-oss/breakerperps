@@ -1,5 +1,13 @@
 {
   "name": "breaker",
   "private": true,
-  "workspaces": ["app", "packages/core", "packages/keeper"]
+  "workspaces": [
+    "app",
+    "packages/core",
+    "packages/keeper"
+  ],
+  "scripts": {
+    "test": "bun --no-env-file test --cwd packages/core && bun --no-env-file test --cwd packages/keeper && bun --no-env-file test --cwd app",
+    "typecheck": "bun run --cwd packages/core typecheck && bun run --cwd packages/keeper typecheck && bun run --cwd app typecheck"
+  }
 }
