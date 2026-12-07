@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { sourceFiles } from "./src-files";
 import type { RuleAccount } from "../../packages/core/src/accounts";
 import type { BreakerLog } from "../../packages/core/src/receipt";
 import type { MarketInfo } from "../src/account";
@@ -127,8 +128,10 @@ test("H120: every label Hawkeye can return reads as words (rise-public ts/src/ha
 });
 
 test("H120: main.ts words the risk tier only through riskTierText", async () => {
-  const src = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
-  expect(src).not.toContain('" Risk tier "');
+  // B9: no file of app/src words the tier on its own; main.ts's call stays where it is.
+  const files = sourceFiles("src");
+  for (const { name, text } of files) expect({ name, has: text.includes('" Risk tier "') }).toEqual({ name, has: false });
+  const src = files.find((f) => f.name === "src/main.ts")!.text;
   expect(src).toContain("riskTierText(view.riskTier)");
 });
 

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { sourceFiles } from "./src-files";
 import { DEMO_ACCOUNT, DEMO_RULE, DEMO_RULE_OPTIONS, DEMO_SCENARIOS } from "../../packages/core/src/demo";
 import { comparePageHtml } from "../src/compare-view";
 import { stressPageHtml, type StressPageInput } from "../src/stress-page";
@@ -30,9 +31,12 @@ test("H78: a loaded account keeps the note on where the buffer comes from", () =
   expect(card(stressPageHtml(input({ kind: "account", nowSource: "From a Hawkeye simulation at load." })))).toContain('<p class="note">From a Hawkeye simulation at load.</p>');
 });
 
-test("H78: main.ts passes no note for the sample account", async () => {
-  const src = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
-  expect(src).not.toContain('"Sample account, simulated."');
+test("H78: main.ts passes no note for the sample account", () => {
+  // B9: every file of app/src, so that the place that passes the note is read wherever it stands.
+  const files = sourceFiles("src");
+  for (const { name, text } of files) expect({ name, has: text.includes('"Sample account, simulated."') }).toEqual({ name, has: false });
+  // positive check: the place that passes the note is among the files read
+  expect(files.filter((f) => f.text.includes("nowSource:")).map((f) => f.name)).toContain("src/main.ts");
 });
 
 test("H78: Liquidation on Phoenix keeps heading, rate and date, and the sentence on dollar amounts, without the 1.00× sentence", () => {

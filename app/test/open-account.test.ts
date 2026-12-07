@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { headingHtml, OPEN_ACCOUNT } from "../src/stress-page";
+import { sourceFiles } from "./src-files";
 
 // H108 (SPEC 8 "First visit", line 153, draft 34): the button reads "Load your account" on every page where
 // it stands, and the window it opens is titled "Load your account"; beside it no note (the window says that
@@ -17,10 +18,14 @@ test("H108: the window it opens is titled Load your account and says that nothin
 });
 
 test("H108: no source renders the old label or the read-only note", () => {
-  for (const f of ["../src/main.ts", "../src/stress-page.ts", "../measure/stress-account.ts", "../src/styles.css"]) {
-    const src = readFileSync(new URL(f, import.meta.url), "utf8");
-    expect({ f, old: /Open your account|Open account<|readonly note|Read-only: you enter/.test(src) }).toEqual({ f, old: false });
-  }
+  // B9: every file of app/src and app/measure, not a fixed list.
+  const files = [...sourceFiles("src", [".ts", ".css"]), ...sourceFiles("measure", [".ts"])];
+  const old = /Open your account|Open account<|readonly note|Read-only: you enter/;
+  for (const { name, text } of files) expect({ name, old: old.test(text) }).toEqual({ name, old: false });
+  // positive checks: the files were read, the new label is among them, and the pattern finds the old label
+  expect(files.map((f) => f.name)).toEqual(expect.arrayContaining(["src/main.ts", "src/stress-page.ts", "src/styles.css", "measure/stress-account.ts"]));
+  expect(files.some((f) => f.text.includes("Load your account"))).toBe(true);
+  expect(old.test('<button class="lightbtn">Open your account</button>')).toBe(true);
 });
 
 // H99 (SPEC 8 "Said once", line 158, draft 34): where the rule page and the activity page do not show the

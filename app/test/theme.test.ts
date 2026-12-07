@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { sourceFiles } from "./src-files";
 
 // Moss Light tokens (design/Breaker-Claude-Design-Handoff.md) and the contrast
 // rules of SPEC.md section 8: text on the dark area at least 4.5:1 against the
@@ -7,13 +8,9 @@ import { readFileSync } from "node:fs";
 // from styles.css itself, not from a copy.
 
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-const sources = ["main.ts", "stress-view.ts", "compare-view.ts", "rule-view.ts", "demo-activity.ts"].flatMap((f) => {
-  try {
-    return [readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8")];
-  } catch {
-    return [];
-  }
-});
+// B9: every .ts file of app/src (was a fixed list whose missing files were skipped without a word).
+const files = sourceFiles("src");
+const sources = files.map((f) => f.text);
 
 const root = /:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
 const tokens = new Map([...root.matchAll(/--([\w-]+)\s*:\s*(#[0-9a-fA-F]{6})\b/g)].map((m) => [m[1]!, m[2]!.toUpperCase()]));
@@ -97,8 +94,10 @@ test("input borders at least 3:1; the decorative line colour is not used for the
 test("colours come only from tokens: no hex outside :root, none in the page code", () => {
   const outside = css.replace(/:root\s*\{[^}]*\}/, "");
   expect(outside.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).toEqual([]);
-  expect(sources.length).toBeGreaterThan(0);
-  for (const src of sources) expect(src.match(/["'(:\s]#[0-9a-fA-F]{6}\b/g) ?? []).toEqual([]);
+  // positive checks: the page code was read, and the pattern finds a colour written in a string
+  expect(files.map((f) => f.name)).toEqual(expect.arrayContaining(["src/main.ts", "src/stress-view.ts", "src/compare-view.ts", "src/rule-view.ts", "src/demo-activity.ts", "src/live-activity.ts"]));
+  expect('color:"#ff925e"'.match(/["'(:\s]#[0-9a-fA-F]{6}\b/g)).toEqual(['"#ff925e']);
+  for (const { name, text } of files) expect({ name, hex: text.match(/["'(:\s]#[0-9a-fA-F]{6}\b/g) ?? [] }).toEqual({ name, hex: [] });
 });
 
 test("no orange: the old theme's colours are gone and no token is a saturated orange", () => {
