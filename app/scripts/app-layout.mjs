@@ -1,4 +1,4 @@
-// What this checks: the app layout in a browser: first screens, no sideways scrolling from 360 to 1920 px, the account indicator. Local build and fixtures; a request leaving the machine fails the run unless outside.mjs lists it.
+// What this checks: the app layout in a browser: first screens, no sideways scrolling from 360 to 1920 px, the account indicator. Local build and fixtures; nothing leaves the machine.
 //
 // Auftrag H25, SPEC 8b "Goal" (draft 39): the app layout's first screens and its widths, in a browser.
 //   - 390x844 (touch), sample account: the finding, the line "Stops watch one price. Breaker watches the whole
