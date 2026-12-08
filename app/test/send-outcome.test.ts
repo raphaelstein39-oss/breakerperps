@@ -61,7 +61,8 @@ test("(1) an error before the wallet is called keeps its message after the state
   const notConnected = new Error("Phantom is not connected to Cy2kRRYbLWnBN6bwgTbwk5xJ7tim8561xD8fAreMYETU. Nothing was signed.");
   const e = await fails(askWallet(() => Promise.reject(notConnected)));
   expect(e).toBe(notConnected);
-  expect(outcomeOf(e, "arm", "before")).toEqual({ message: `${BEFORE_WALLET} ${notConnected.message}`, reread: false });
+  // SPEC 8d (draft 61): the reason ends with "Nothing was signed.", so that sentence is not repeated.
+  expect(outcomeOf(e, "arm", "before")).toEqual({ message: `${BEFORE_WALLET} Phantom is not connected to Cy2kRRYbLWnBN6bwgTbwk5xJ7tim8561xD8fAreMYETU.`, reread: false });
 });
 
 test("(3) any other error from the wallet: unknown, the wallet's reason, read again", async () => {

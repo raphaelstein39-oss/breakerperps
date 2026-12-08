@@ -69,6 +69,19 @@ test("before the wallet the state sentence comes first, with or without a reason
   expect(beforeWalletText(undefined)).toBe(`${BEFORE} ${NO_REASON}`);
 });
 
+// SPEC 8d (draft 61): "Where the reason itself ends with "Nothing was signed.", that sentence is not repeated."
+// (wallet.ts:73, frozen: "<wallet> is not connected to <address>. Nothing was signed.")
+test("a reason that ends with \"Nothing was signed.\" does not repeat it after the state sentence", () => {
+  const beforeWalletText = (et as unknown as { beforeWalletText: (e: unknown) => string }).beforeWalletText;
+  const BEFORE = "Nothing was signed or sent. The rule and the permission are as before.";
+  expect(beforeWalletText(new Error("Phantom is not connected to Cy2kRRYbLWnBN6bwgTbwk5xJ7tim8561xD8fAreMYETU. Nothing was signed."))).toBe(`${BEFORE} Phantom is not connected to Cy2kRRYbLWnBN6bwgTbwk5xJ7tim8561xD8fAreMYETU.`);
+  // only at the end of the reason
+  expect(beforeWalletText(new Error("Nothing was signed. Try again."))).toBe(`${BEFORE} Nothing was signed. Try again.`);
+  // a reason that is only this sentence (not covered by SPEC 61; the smallest result): the state sentence alone, not
+  // "gave no reason", because the error did give one
+  expect(beforeWalletText(new Error("Nothing was signed."))).toBe(BEFORE);
+});
+
 test("no file in app/src reads (e as Error).message; errorText is used where it was", () => {
   const dir = new URL("../src/", import.meta.url);
   const files = readdirSync(dir).filter((f) => f.endsWith(".ts"));

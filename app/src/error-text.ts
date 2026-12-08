@@ -20,8 +20,11 @@ export const loadErrorText = (e: unknown): string => errorText(e) || `${LOAD_UNR
 /** The notice for an error of arming, disarming or revoking before the wallet was asked. B2 (Auftrag Stufe D 2,
  * SPEC 8d draft 60): the state sentence comes first also when the error has a reason of its own. */
 export const beforeWalletText = (e: unknown): string => {
-  const reason = errorText(e);
-  return reason ? `${BEFORE_WALLET} ${reason}` : `${BEFORE_WALLET} ${NO_REASON}`;
+  // SPEC 8d (draft 61): a reason that ends with "Nothing was signed." (wallet.ts line 73) does not repeat it.
+  const own = errorText(e);
+  const reason = own.replace(/(^|\s+)Nothing was signed\.$/, "");
+  if (reason) return `${BEFORE_WALLET} ${reason}`;
+  return own ? BEFORE_WALLET : `${BEFORE_WALLET} ${NO_REASON}`;
 };
 /** The page's error for the RPC address of the build. */
 export const configErrorText = (e: unknown): string => errorText(e) || `${NOT_SET_UP} ${NO_REASON}`;
