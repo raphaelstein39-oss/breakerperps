@@ -35,7 +35,7 @@ import { appRpcUrl } from "./env";
 import { confirmSignature, getLatestBlockhash, simulateTransaction } from "./rpc";
 import { simulateThenSign } from "./simulate";
 import { hashFor, pageFromHash, type Page } from "./page-address";
-import { askWallet, awaitConfirmation, outcomeOf } from "./send-outcome";
+import { askWallet, awaitConfirmation, outcomeOf, type SendPhase } from "./send-outcome";
 import { buildArmTransaction, buildRevokeTransaction } from "./actions";
 import { readActivity } from "./activity";
 import { ruleInput } from "./armed-rule";
@@ -619,6 +619,8 @@ function reviewSignature(): void {
 async function armRule(p: Parsed, expiresAt: bigint, signer: Connected): Promise<void> {
   const authority = view.authority!;
   armNotice = "";
+  // B2b (SPEC 8d draft 61): how far the transaction got, for the wording of an error.
+  let phase: SendPhase = "before";
   try {
     busy = "Preparing the transaction…";
     render();
@@ -645,9 +647,11 @@ async function armRule(p: Parsed, expiresAt: bigint, signer: Connected): Promise
     busy = "Checking the transaction…";
     render();
     const signature = await simulateThenSign(tx, "arm", { simulate: (b) => simulateTransaction(rpcUrl, b), waiting: (note) => { busy = note ? `${note} Waiting for the wallet…` : "Waiting for the wallet…"; render(); }, sign: (b) => askWallet(() => signAndSend(signer, b)) });
+    phase = "sent";
     busy = "Waiting for confirmation…";
     render();
     await awaitConfirmation(() => confirmSignature(rpcUrl, signature, lifetime.lastValidBlockHeight));
+    phase = "confirmed";
     busy = "";
     if (view.authority !== authority) return render();
     afterTransaction(chain);
@@ -657,11 +661,15 @@ async function armRule(p: Parsed, expiresAt: bigint, signer: Connected): Promise
     if (view.authority !== authority) return render();
     // H147 (SPEC 8d): declined, failed on chain, the wallet's other error, or not confirmed (send-outcome.ts). The
     // notice is state, so a redraw keeps it (8c); after sending, the rule counts as unknown and is read again.
-    const o = outcomeOf(e, "arm");
+    const o = outcomeOf(e, "arm", phase);
     armNotice = o.message;
-    // render() starts the read of the rule (rereadsOnAnyPage).
-    if (o.reread) afterTransaction(chain);
-    render();
+    // render() starts the read of the rule (rereadsOnAnyPage). The notice is set first; a failing read-again neither
+    // skips the redraw nor is swallowed.
+    try {
+      if (o.reread) afterTransaction(chain);
+    } finally {
+      render();
+    }
   }
 }
 

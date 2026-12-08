@@ -8,6 +8,9 @@
 //      not say that an expired transaction can no longer take effect: the wallet may have sent it with another
 //      blockhash than the page's.
 // After 2, 3 and 4 the rule counts as unknown and is read again (8c: after any error that came after sending; 8d).
+// B2b (SPEC 8d draft 61): the caller says how far the transaction got (SendPhase). Once the wallet returned a
+// signature, no error is worded as before the wallet: an error of the page before the confirmation is outcome 4, one
+// after it the fifth outcome (CONFIRMED_PAGE_FAILED), then the page's reason; after both the rule is read again.
 // main.ts wraps the wallet's call in askWallet and the confirmation in awaitConfirmation, for arming and for both
 // revokes, and words the error with outcomeOf.
 
@@ -21,6 +24,12 @@ export const WALLET_UNKNOWN =
   "The wallet returned an error and did not say whether the transaction was sent. Whether the rule is armed is unknown until the next read.";
 export const NOT_CONFIRMED =
   "The transaction was sent, but it was not confirmed while the page waited. Whether the rule is armed is unknown until the next read.";
+/** SPEC 8d (draft 61): the fifth outcome, confirmed, and the page failed afterwards. */
+export const CONFIRMED_PAGE_FAILED =
+  "The transaction was confirmed. The page failed while showing the result. Reload the page to read the rule again.";
+
+/** How far a transaction got: "sent" once the wallet returned a signature, "confirmed" once the confirmation returned. */
+export type SendPhase = "before" | "sent" | "confirmed";
 
 /** The wallet was asked to sign and send, and answered with an error (outcome 1 if it marks a refusal, else 3). */
 export class WalletFailed extends Error {
@@ -83,7 +92,11 @@ export async function awaitConfirmation(confirm: () => Promise<void>): Promise<v
 }
 
 /** The message for an error of arming or of a revoke, and whether the rule is read again. */
-export function outcomeOf(e: unknown, action: "arm" | "revoke"): { message: string; reread: boolean } {
+export function outcomeOf(e: unknown, action: "arm" | "revoke", phase: SendPhase): { message: string; reread: boolean } {
+  if (phase === "confirmed") {
+    const reason = errorText(e);
+    return { message: reason ? `${CONFIRMED_PAGE_FAILED} ${reason}` : CONFIRMED_PAGE_FAILED, reread: true };
+  }
   if (e instanceof WalletFailed) {
     if (isWalletRefusal(e.original)) return { message: DECLINED, reread: false };
     // B8: a wallet error without a reason gets the sentence alone.
@@ -91,5 +104,7 @@ export function outcomeOf(e: unknown, action: "arm" | "revoke"): { message: stri
   }
   if (e instanceof ChainFailure) return { message: `${action === "arm" ? CHAIN_FAILED_ARM : CHAIN_FAILED_REVOKE} ${JSON.stringify(e.err)}`, reread: true };
   if (e instanceof NotConfirmed) return { message: NOT_CONFIRMED, reread: true };
+  // SPEC 8d (draft 61): an error of the page between the wallet's answer and the confirmation.
+  if (phase === "sent") return { message: NOT_CONFIRMED, reread: true };
   return { message: beforeWalletText(e), reread: false };
 }

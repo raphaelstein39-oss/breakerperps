@@ -47,8 +47,8 @@ const fails = async (p: Promise<unknown>) => p.then(() => null, (e: unknown) => 
 test("(1) a refusal marked by the wallet: declined, nothing sent, no read", async () => {
   for (const r of [phantomRefusal, plainRefusal, standardRefusal]) {
     const e = await fails(askWallet(() => Promise.reject(r)));
-    expect(outcomeOf(e, "arm")).toEqual({ message: DECLINED, reread: false });
-    expect(outcomeOf(e, "revoke")).toEqual({ message: DECLINED, reread: false });
+    expect(outcomeOf(e, "arm", "before")).toEqual({ message: DECLINED, reread: false });
+    expect(outcomeOf(e, "revoke", "before")).toEqual({ message: DECLINED, reread: false });
   }
   expect(DECLINED).toBe("Declined in the wallet. Nothing was sent.");
 });
@@ -56,40 +56,40 @@ test("(1) a refusal marked by the wallet: declined, nothing sent, no read", asyn
 // B2 (Auftrag Stufe D 2, SPEC 8d draft 60): the state sentence first, then the error's own message.
 const BEFORE_WALLET = "Nothing was signed or sent. The rule and the permission are as before.";
 test("(1) an error before the wallet is called keeps its message after the state sentence and reads nothing", async () => {
-  expect(outcomeOf(new Error("The simulation shows the arming would fail: …"), "arm")).toEqual({ message: `${BEFORE_WALLET} The simulation shows the arming would fail: …`, reread: false });
+  expect(outcomeOf(new Error("The simulation shows the arming would fail: …"), "arm", "before")).toEqual({ message: `${BEFORE_WALLET} The simulation shows the arming would fail: …`, reread: false });
   // wallet.ts line 73 throws before the wallet is asked to sign; it passes through askWallet unchanged.
   const notConnected = new Error("Phantom is not connected to Cy2kRRYbLWnBN6bwgTbwk5xJ7tim8561xD8fAreMYETU. Nothing was signed.");
   const e = await fails(askWallet(() => Promise.reject(notConnected)));
   expect(e).toBe(notConnected);
-  expect(outcomeOf(e, "arm")).toEqual({ message: `${BEFORE_WALLET} ${notConnected.message}`, reread: false });
+  expect(outcomeOf(e, "arm", "before")).toEqual({ message: `${BEFORE_WALLET} ${notConnected.message}`, reread: false });
 });
 
 test("(3) any other error from the wallet: unknown, the wallet's reason, read again", async () => {
   const e = await fails(askWallet(() => Promise.reject(new Error("Something went wrong within Phantom."))));
-  expect(outcomeOf(e, "arm")).toEqual({ message: `${WALLET_UNKNOWN} Something went wrong within Phantom.`, reread: true });
+  expect(outcomeOf(e, "arm", "before")).toEqual({ message: `${WALLET_UNKNOWN} Something went wrong within Phantom.`, reread: true });
   expect(WALLET_UNKNOWN).toBe("The wallet returned an error and did not say whether the transaction was sent. Whether the rule is armed is unknown until the next read.");
   // An unmarked "rejected" text is not a documented mark: outcome (3).
   const unmarked = await fails(askWallet(() => Promise.reject(new Error("User rejected the request."))));
-  expect(outcomeOf(unmarked, "revoke").reread).toBe(true);
-  expect(outcomeOf(unmarked, "revoke").message.startsWith(WALLET_UNKNOWN)).toBe(true);
+  expect(outcomeOf(unmarked, "revoke", "before").reread).toBe(true);
+  expect(outcomeOf(unmarked, "revoke", "before").message.startsWith(WALLET_UNKNOWN)).toBe(true);
   // A wallet that answers with a plain object and no code.
   const obj = await fails(askWallet(() => Promise.reject({ message: "Internal error" })));
-  expect(outcomeOf(obj, "arm")).toEqual({ message: `${WALLET_UNKNOWN} Internal error`, reread: true });
+  expect(outcomeOf(obj, "arm", "before")).toEqual({ message: `${WALLET_UNKNOWN} Internal error`, reread: true });
 });
 
 test("(2) sent and failed on chain: the sentences of 8c, then the chain's reason, read again", async () => {
   const e = await fails(awaitConfirmation(() => Promise.reject(new ChainFailure({ InstructionError: [0, { Custom: 6003 }] }))));
-  expect(outcomeOf(e, "arm")).toEqual({ message: `${CHAIN_FAILED_ARM} {"InstructionError":[0,{"Custom":6003}]}`, reread: true });
-  expect(outcomeOf(e, "revoke").message.startsWith(CHAIN_FAILED_REVOKE)).toBe(true);
+  expect(outcomeOf(e, "arm", "before")).toEqual({ message: `${CHAIN_FAILED_ARM} {"InstructionError":[0,{"Custom":6003}]}`, reread: true });
+  expect(outcomeOf(e, "revoke", "before").message.startsWith(CHAIN_FAILED_REVOKE)).toBe(true);
   expect(CHAIN_FAILED_ARM).toBe("The transaction failed on chain. No rule was armed and no permission was granted.");
   expect(CHAIN_FAILED_REVOKE).toBe("The transaction failed on chain. The rule and the permission are as before.");
 });
 
 test("(4) sent and not confirmed (result unreadable or lifetime ran out): the sentence of 8d, nothing about expiry, read again", async () => {
   const expired = await fails(awaitConfirmation(() => Promise.reject(new Error("The transaction expired before it was confirmed: its blockhash is no longer valid, so it will not land. Nothing changed; you can try again."))));
-  expect(outcomeOf(expired, "arm")).toEqual({ message: NOT_CONFIRMED, reread: true });
+  expect(outcomeOf(expired, "arm", "before")).toEqual({ message: NOT_CONFIRMED, reread: true });
   const unreadable = await fails(awaitConfirmation(() => Promise.reject(new Error("RPC getSignatureStatuses failed: 429"))));
-  expect(outcomeOf(unreadable, "revoke")).toEqual({ message: NOT_CONFIRMED, reread: true });
+  expect(outcomeOf(unreadable, "revoke", "before")).toEqual({ message: NOT_CONFIRMED, reread: true });
   expect(NOT_CONFIRMED).toBe("The transaction was sent, but it was not confirmed while the page waited. Whether the rule is armed is unknown until the next read.");
   expect(NOT_CONFIRMED).not.toContain("will not land");
 });
@@ -152,7 +152,7 @@ test("main.ts asks the wallet and waits for the confirmation through send-outcom
   const count = (s: string) => main.split(s).length - 1;
   expect(count("sign: (b) => askWallet(() => signAndSend(signer, b))")).toBe(2);
   expect(count("awaitConfirmation(() => confirmSignature(")).toBe(2);
-  expect(main.includes('outcomeOf(e, "arm")')).toBe(true);
+  expect(main.includes('outcomeOf(e, "arm", phase)')).toBe(true);
   expect(main.includes("reread: () => afterTransaction(chain)")).toBe(true);
   // The arming's notice is state, drawn on every redraw of the rule page (8c: redrawing does not remove it).
   expect(main.includes("notice: armNotice,")).toBe(true);

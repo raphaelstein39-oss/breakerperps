@@ -47,15 +47,15 @@ test("an activity read that throws a value without a message gives a string reas
 test("the wallet's error without a message: the sentence of 8d alone, no \"undefined\"", async () => {
   for (const v of [undefined, {}, { code: -32603 }]) {
     const e = await askWallet(() => Promise.reject(v)).then(() => null, (x: unknown) => x);
-    expect(outcomeOf(e, "arm")).toEqual({ message: WALLET_UNKNOWN, reread: true });
+    expect(outcomeOf(e, "arm", "before")).toEqual({ message: WALLET_UNKNOWN, reread: true });
   }
   // SPEC 8d (draft 55): an error before the wallet was asked, without a reason: the sentence, then the reason.
   const BEFORE = "Nothing was signed or sent. The rule and the permission are as before.";
-  expect(outcomeOf(undefined, "revoke")).toEqual({ message: `${BEFORE} ${NO_REASON}`, reread: false });
-  expect(outcomeOf({}, "arm")).toEqual({ message: `${BEFORE} ${NO_REASON}`, reread: false });
+  expect(outcomeOf(undefined, "revoke", "before")).toEqual({ message: `${BEFORE} ${NO_REASON}`, reread: false });
+  expect(outcomeOf({}, "arm", "before")).toEqual({ message: `${BEFORE} ${NO_REASON}`, reread: false });
   // B2 (Auftrag Stufe D 2, N4; SPEC 8d draft 60): an error before the wallet with its own reason keeps it, after the
   // state sentence, which comes first also then. Until draft 59 the reason stood alone ("messages as today").
-  expect(outcomeOf(new Error("The simulation shows the arming would fail."), "arm").message).toBe(`${BEFORE} The simulation shows the arming would fail.`);
+  expect(outcomeOf(new Error("The simulation shows the arming would fail."), "arm", "before").message).toBe(`${BEFORE} The simulation shows the arming would fail.`);
 });
 
 // B2 (Auftrag Stufe D 2, N4 of review\i3\REVIEW-STUFE-AB.md; SPEC 8d draft 60): "Before the wallet is asked, the state

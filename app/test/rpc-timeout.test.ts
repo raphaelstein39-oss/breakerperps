@@ -67,7 +67,7 @@ test("while a sent transaction is confirmed: outcome 4 of 8d, read again", async
   const warn = spyOn(console, "warn").mockImplementation(() => {});
   for (const t of [hanging([], 30), offline]) {
     const e = await fails(awaitConfirmation(() => confirmSignature(URL, "5ig", 10n, t)));
-    expect(outcomeOf(e, "arm")).toEqual({ message: NOT_CONFIRMED, reread: true });
+    expect(outcomeOf(e, "arm", "before")).toEqual({ message: NOT_CONFIRMED, reread: true });
   }
   warn.mockRestore();
 });

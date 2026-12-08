@@ -4,7 +4,7 @@
 
 import type { RuleOnChain } from "./chain";
 import { revokeDecision } from "./activity";
-import { outcomeOf } from "./send-outcome";
+import { outcomeOf, type SendPhase } from "./send-outcome";
 
 export interface Sent {
   signature: string;
@@ -38,25 +38,36 @@ const waitingFor = (h: RevokeHooks) => (note: string) => {
   h.render();
 };
 
+/** B2b (SPEC 8d draft 61): how far the transaction got, for the wording of an error. */
+interface Progress {
+  phase: SendPhase;
+}
+
 /** After sending: the confirmation, then the rule is read again. */
-async function confirmThenReread(sent: Sent, steps: RevokeSteps, h: RevokeHooks): Promise<void> {
+async function confirmThenReread(sent: Sent, steps: RevokeSteps, h: RevokeHooks, p: Progress): Promise<void> {
   h.setBusy("Waiting for confirmation…");
   h.render();
   await steps.confirm(sent);
+  p.phase = "confirmed";
   h.setBusy("");
   if (!h.current()) return;
   h.confirmed();
   h.render();
 }
 
-function failed(e: unknown, h: RevokeHooks): void {
+function failed(e: unknown, h: RevokeHooks, phase: SendPhase): void {
   h.setBusy("");
   if (!h.current()) return;
-  // H147 (SPEC 8d): declined, failed on chain, the wallet's other error, or not confirmed (send-outcome.ts).
-  const o = outcomeOf(e, "revoke");
+  // H147 (SPEC 8d): declined, failed on chain, the wallet's other error, not confirmed, or (B2b, draft 61) confirmed and
+  // the page failed (send-outcome.ts). The notice is set first; a failing read-again neither skips the redraw nor is
+  // swallowed.
+  const o = outcomeOf(e, "revoke", phase);
   h.setNotice(o.message);
-  if (o.reread) h.reread();
-  h.render();
+  try {
+    if (o.reread) h.reread();
+  } finally {
+    h.render();
+  }
 }
 
 /** H141 (SPEC 8c): the waiting line is cleared on every way out, also when another account was chosen meanwhile. */
@@ -73,6 +84,7 @@ async function clearingBusy(h: RevokeHooks, run: () => Promise<void>): Promise<v
 export const disarmFlow = (shown: bigint | null, steps: RevokeSteps, h: RevokeHooks): Promise<void> => clearingBusy(h, () => disarm(shown, steps, h));
 
 async function disarm(shown: bigint | null, steps: RevokeSteps, h: RevokeHooks): Promise<void> {
+  const p: Progress = { phase: "before" };
   try {
     h.setBusy("Reading the rule from chain…");
     h.setNotice("");
@@ -90,9 +102,10 @@ async function disarm(shown: bigint | null, steps: RevokeSteps, h: RevokeHooks):
     h.setBusy("Waiting for the wallet…");
     h.render();
     const sent = await steps.send(d.nonce, waitingFor(h));
-    await confirmThenReread(sent, steps, h);
+    p.phase = "sent";
+    await confirmThenReread(sent, steps, h, p);
   } catch (e) {
-    failed(e, h);
+    failed(e, h, p.phase);
   }
 }
 
@@ -100,13 +113,15 @@ async function disarm(shown: bigint | null, steps: RevokeSteps, h: RevokeHooks):
 export const revokeLeftoverFlow = (nonce: bigint, steps: RevokeSteps, h: RevokeHooks): Promise<void> => clearingBusy(h, () => revokeLeftover(nonce, steps, h));
 
 async function revokeLeftover(nonce: bigint, steps: RevokeSteps, h: RevokeHooks): Promise<void> {
+  const p: Progress = { phase: "before" };
   try {
     h.setBusy("Waiting for the wallet…");
     h.setNotice("");
     h.render();
     const sent = await steps.send(nonce, waitingFor(h));
-    await confirmThenReread(sent, steps, h);
+    p.phase = "sent";
+    await confirmThenReread(sent, steps, h, p);
   } catch (e) {
-    failed(e, h);
+    failed(e, h, p.phase);
   }
 }
