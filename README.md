@@ -55,7 +55,7 @@ CI builds `main` on every push and checks its sha256 against `deployments/mainne
 | `packages/keeper` | The keeper (Bun), which calls `trip` when a rule's condition holds |
 | `app` | The web app (Vite) |
 | `vendor/rise-public` | Ellipsis Labs' rise-public at commit `930d600`, as a git submodule, unchanged |
-| `deployments/mainnet.json` | The record of the mainnet deploy: commit, sha256, date, slot |
+| `deployments/mainnet.json` | The record of the mainnet deploy: commit, sha256, date, slot, program ID, upgrade authority |
 | `docs` | Setup, verification, deploy record, how it works, the program, mainnet facts, account scan |
 | `docs/gate` | The gate test of 2 December: can a program address with a Phoenix permission reduce a position? |
 | `scripts` | `compare-deployed.ts` (program on chain against the record), `check-dist.sh` (a built web app), `scan-accounts.ts` |

@@ -225,7 +225,7 @@ The arming of the same rule is transaction `2HP5ENjVnYxvJ9DhSR54F9WZ8HAhMiG36Et8
 
 - `PHOENIX_MAINNET_BPF_PROGRAMS=1` loads the five Phoenix programs from mainnet and caches them; `docs/SETUP.md` has the sha256 of the binaries used on 2 December. `RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1` makes a test fail instead of returning silently when a binary is missing.
 - The trader accounts and order books in LiteSVM come from rise-public's test fixture (`phoenix_rise_litesvm_test`, `program.rs:16`), not from mainnet.
-- The run on the deployed file: 79 and 95 passed, 0 skipped (4 December, on the file with sha256 `551b51b7…`; `docs/DEPLOY.md:90`, `docs/DEPLOY.md:299-311`).
+- The run on the deployed file: 79 and 95 passed, 0 skipped (4 December, on the file with sha256 `551b51b7…`; `docs/DEPLOY.md:90`, `docs/DEPLOY.md:304-316`).
 - The native tests of `post_check` and `price_limit` were checked by hand-made changes to `trip.rs` ("mutants") in a copy outside the repository on 4 December: each of the 20 mutants turned at least one test red. The mutants and their results are not in this repository, so this sentence cannot be checked from it.
 
 ### TypeScript tests
@@ -236,7 +236,7 @@ The arming of the same rule is transaction `2HP5ENjVnYxvJ9DhSR54F9WZ8HAhMiG36Et8
 
 - In LiteSVM: the mainnet binaries of the five Phoenix programs, with rise-public's fixture accounts (above). On the deployed file a `trip` there uses 172,567 compute units with two open positions, 187,835 with three, and 191,666 with two positions and one own resting order that gets cancelled (`docs/DEPLOY.md:92-93`; SPEC.md section 7).
 - On a local validator with a real mainnet trader account and mainnet's BTC order book cloned: a `trip` sent by the keeper, 302,394 compute units (3 December, on an earlier v3 build, `9b208cd7…`; not measured on the deployed file; `docs/DEPLOY.md:94`). The book on mainnet is fuller than the fixture's (SPEC.md section 7).
-- On mainnet: three executions on the owner's account at small size, the third one in section 7 (`DECISIONS.md:200`), which used 266,286 compute units. On 7 December from 15:04 UTC the keeper on Fly.io simulated `trip` for the one armed rule on every pass, and the program refused with 7042 while the account was above its trigger (`ABOVE_THRESHOLD`, `programs/breaker/src/errors.rs:37`; SPEC.md section 7).
+- On mainnet: three executions on the owner's account at small size, the third one in section 7 (`DECISIONS.md:200`), which used 266,286 compute units. On 7 December from 15:04 UTC the keeper on Fly.io simulated `trip` for the one armed rule on every pass, and the program refused with 7042 while the account was above its trigger (`ABOVE_THRESHOLD`, `programs/breaker/src/errors.rs:37`).
 
 Not tested: an arena with index 1 or above on chain (section 9), and an order outside Phoenix's execution price band (G10, section 4).
 
